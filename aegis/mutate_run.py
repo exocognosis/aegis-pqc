@@ -31,3 +31,33 @@ def run_mutation_gate(tree, timeout=120):
     return {"baseline_tests_pass":baseline,"mutants":results,"applicable":len(applicable),
             "killed":killed,"kill_rate":(killed/len(applicable) if applicable else 0),
             "passed": baseline and applicable and killed==len(applicable)}
+
+RS_MUTANTS = [
+ ("downgrade-strip-ml-dsa-verify", "src/hybrid.rs",
+  "self.ml_pk.verify_digest(|d| Ok(d.update(payload)), &ml_sig).is_ok()", "true /* MUTANT: PQC verify stripped */"),
+ ("bitflip-signature-slice", "src/hybrid.rs",
+  "let (ed_part, ml_part) = body.split_at(64);", "let (ed_part, ml_part) = body.split_at(63); // MUTANT: off-by-one slice"),
+ ("accept-all-verify", "src/hybrid.rs",
+  "if !signature.starts_with(HDR) { return false; }", "if false { return false; } // MUTANT: header check removed"),
+]
+def _run_cmd(tree, cmd, timeout):
+    import os as _os
+    env=dict(_os.environ); env["PATH"]=env.get("PATH","") + chr(58) + _os.path.expanduser("~/.cargo/bin")
+    r=subprocess.run(cmd, cwd=tree, capture_output=True, text=True, timeout=timeout, env=env, shell=isinstance(cmd,str))
+    return r.returncode==0
+def run_mutation_gate_cmd(tree, mutants, cmd, timeout=600):
+    baseline=_run_cmd(tree, cmd, timeout); results=[]
+    for name, fn, old, new in mutants:
+        if old not in open(os.path.join(tree,fn)).read():
+            results.append({"mutant":name,"status":"NOT_APPLICABLE"}); continue
+        with tempfile.TemporaryDirectory() as td:
+            copy=os.path.join(td,"tree")
+            shutil.copytree(tree, copy, ignore=shutil.ignore_patterns("__pycache__",".venv","target"))
+            p=os.path.join(copy,fn); open(p,"w").write(open(p).read().replace(old,new))
+            passed=_run_cmd(copy, cmd, timeout)
+        results.append({"mutant":name,"status":"SURVIVED" if passed else "KILLED"})
+    applicable=[r for r in results if r["status"]!="NOT_APPLICABLE"]
+    killed=sum(1 for r in applicable if r["status"]=="KILLED")
+    return {"baseline_tests_pass":baseline,"mutants":results,"applicable":len(applicable),"killed":killed,
+            "kill_rate":(killed/len(applicable) if applicable else 0),
+            "passed": baseline and bool(applicable) and killed==len(applicable)}

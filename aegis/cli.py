@@ -7,12 +7,14 @@ def main(argv=None):
     argv=argv or sys.argv[1:]
     if argv and argv[0]=="migrate":
         return migrate_cmd(argv[1:])
+    if argv and argv[0]=="migrate-rs":
+        return migrate_rs_cmd(argv[1:])
     if argv and argv[0]=="verify-bundle":
         import json as _j
         from .signing import verify_bundle
         ok,msg=verify_bundle(_j.load(open(argv[1]))); print(msg); return 0 if ok else 1
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis verify-bundle <attestation-bundle.json>")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis verify-bundle <attestation-bundle.json>")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -58,4 +60,26 @@ def migrate_cmd(argv):
     print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
     print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
     print(f"Full run record: {out_dir}/aegis-run.json")
+    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
+
+def migrate_rs_cmd(argv):
+    import json as _json
+    from .mapper import map_dependencies
+    from .refactor_rs import refactor_rs_ed25519
+    from .mutate_run import run_mutation_gate_cmd, RS_MUTANTS
+    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-rs"
+    inv=scan_path(src); depmap=map_dependencies(inv)
+    ref=refactor_rs_ed25519(src, out_dir)
+    mg=run_mutation_gate_cmd(out_dir, RS_MUTANTS, ["cargo","test","--quiet"])
+    pl=plan(inv)
+    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
+                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
+    b=bundle(inv, pl, gate_summary)
+    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
+    print(f"Refactor: {ref['pattern']} -> {out_dir}")
+    print(f"Baseline cargo tests pass: {mg['baseline_tests_pass']}")
+    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
+    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
+    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
     return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1

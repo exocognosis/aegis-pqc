@@ -3,3 +3,5 @@ __pycache__/
 target/
 *.pyc
 reports/*/reference/
+reports/*/target/
+examples/rs-token-service/target/

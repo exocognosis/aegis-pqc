@@ -22,6 +22,9 @@ fn rules() -> Vec<(&'static str, Regex, &'static str, u8, bool, &'static str)> {
         ("SHA1_MD5", mk(r"SHA-?1|MD5|sha1\(|md5\("), "SHA-1/MD5", 6, false, "SHA-256/SHA3-256"),
         ("JWT", mk(r"jsonwebtoken|jwt\.sign|RS256|ES256"), "JWT RS256/ES256", 8, false, "Hybrid ML-DSA JWT"),
         ("X509", mk(r"x509|X509|ASN\.1"), "X.509 / ASN.1", 7, false, "PQC / hybrid X.509"),
+        ("TLS", mk(r"tls|TLS|openssl|rustls|boringssl"), "TLS stack reference", 7, true, "TLS 1.3 with hybrid ML-KEM key exchange"),
+        ("DSA_DH", mk(r"\bDSA\b|DiffieHellman|\bdh_key|modp"), "DSA/DH", 8, true, "ML-DSA-65 / ML-KEM-1024"),
+        ("AES_ECB", mk(r"AES.*ECB|MODE_ECB|aes-.*-ecb"), "AES-ECB / weak mode", 5, false, "AES-256-GCM"),
     ]
 }
 const EXTS: [&str; 11] = ["rs","go","py","ts","js","java","cpp","cc","c","h","rb"];
@@ -67,6 +70,14 @@ fn main() {
     println!("files={} lines={} findings={} harvest_now_decrypt_later={}", files, loc, findings.len(), hndl);
     println!("merkle_root={}", merkle_root(&leaves));
     for f in &findings { println!("  [sev {}] {} {}:{} -> {}", f.severity, f.algorithm, f.file, f.line, f.replacement); }
+    // Planner parity: per-algorithm migration plan, P0 = any HNDL site in the group.
+    let mut groups: std::collections::BTreeMap<&str, (usize, bool, &str)> = std::collections::BTreeMap::new();
+    for f in &findings { let e = groups.entry(f.algorithm).or_insert((0, false, f.replacement));
+        e.0 += 1; e.1 = e.1 || f.harvest_now_decrypt_later; }
+    let mut plan: Vec<_> = groups.iter().collect();
+    plan.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(b.1.0.cmp(&a.1.0)));
+    println!("migration plan:");
+    for (alg, (n, hndl, rep)) in plan { println!("  [{}] {} x{} -> {}", if *hndl { "P0" } else { "P1" }, alg, n, rep); }
 }
 #[cfg(test)]
 mod tests {

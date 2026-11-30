@@ -8,6 +8,15 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.3
+
+    .venv/bin/python -m aegis migrate-rs examples/rs-token-service reports/migrated-rs-token-service
+    rust/aegis-migrate/target/release/aegis-migrate scan <repo>   # Rust scanner, parity with Python (16/16 on the sample)
+
+Two refactor pattern families now ship: PY-ED25519-001 (Python) and
+RS-ED25519-001 (Rust, real ML-DSA-65 via RustCrypto ml-dsa). Both end in a
+real mutation gate and an ML-DSA-65 signed attestation bundle.
+
 ## Run v0.2 (reference engine, Python)
 
     .venv/bin/python -m aegis migrate examples/py-token-service reports/migrated-token-service
