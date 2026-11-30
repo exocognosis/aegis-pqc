@@ -1,0 +1,30 @@
+{
+  "scan": {
+    "sample_files": 2,
+    "sample_lines": 23,
+    "wall_ms": 9.2
+  },
+  "ml_dsa_65_fips_204": {
+    "public_key_bytes": 1952,
+    "signature_bytes": 3309,
+    "sign_ms_median": 14.539,
+    "verify_ms_median": 14.951
+  },
+  "slh_dsa_sha2_128f_fips_205": {
+    "public_key_bytes": 32,
+    "signature_bytes": 17088,
+    "sign_ms_median": 23.444
+  },
+  "ml_kem_768_fips_203": {
+    "public_key_bytes": 1184,
+    "encaps_ms_median": 0.107
+  },
+  "classical_baseline": {
+    "ed25519_signature_bytes": 64,
+    "x25519_public_key_bytes": 32
+  },
+  "hybrid_overhead": {
+    "ed25519_plus_ml_dsa_65_signature_bytes": 3373,
+    "note": "Hybrid signatures carry both classical and PQC material; overhead is the price of surviving both worlds during transition."
+  }
+}

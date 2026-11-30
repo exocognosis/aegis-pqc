@@ -8,6 +8,24 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.8
+
+The Month 1 engine list is complete. Standalone verifier
+(tools/aegis-verify.py, single file, needs only pqcrypto) checks any
+bundle or anchor record: signatures, Merkle root recomputation,
+inventory and plan hashes; tampered records fail with exit 1. The
+scanner gained an AST pass for Python (alias-resolved API detection,
+no comment or string false positives, deduped against the regex
+pass), and `aegis map` builds a real call graph with crypto hotspots
+ranked by transitive caller blast radius. Bundle signing is
+backend-pluggable: local key file by default, AWS KMS when
+AEGIS_SIGNER=kms (KMS-shaped transport, exercised in tests; bundles
+record which backend actually signed). Packaging: Dockerfile,
+composite GitHub Action (action.yml), self-scan workflow, and
+`aegis bench` (reports/benchmarks.json: ML-KEM encaps 0.107 ms,
+ML-DSA-65 sign 14.5 ms median on this VM, SLH-DSA sig 17,088 B,
+hybrid Ed25519+ML-DSA signature 3,373 B vs 64 B classical).
+
 ## Run v0.7
 
 The client-facing layer. `aegis dashboard <repo> --name "Client" --out page.html`

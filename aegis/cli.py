@@ -7,6 +7,23 @@ def main(argv=None):
     argv=argv or sys.argv[1:]
     if argv and argv[0]=="migrate":
         return migrate_cmd(argv[1:])
+    if argv and argv[0]=="bench":
+        from .bench import run_benchmarks
+        sample=argv[1] if len(argv)>1 else "examples/vuln-sample"
+        res=run_benchmarks(sample)
+        os.makedirs("reports", exist_ok=True)
+        json.dump(res, open("reports/benchmarks.json","w"), indent=2)
+        print(json.dumps(res, indent=2)); return 0
+    if argv and argv[0]=="kms-check":
+        from .kms_signer import kms_status
+        print(json.dumps(kms_status(), indent=2)); return 0
+    if argv and argv[0]=="map":
+        from .callgraph import build_callgraph
+        inv=scan_path(argv[1]); cg=build_callgraph(argv[1], inv["findings"])
+        print(f"Call graph: {cg['nodes']} functions, {cg['edges']} edges")
+        for hs in cg["hotspots"][:10]:
+            print(f"  {hs['function']} ({hs['file']}) crypto={','.join(hs['crypto_algorithms'])} direct_callers={hs['direct_callers']} transitive_callers={hs['transitive_callers']}")
+        return 0
     if argv and argv[0]=="dashboard":
         from .cbom import build_cbom
         from .dashboard import build_dashboard
@@ -72,7 +89,7 @@ def migrate_cmd(argv):
                   "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
     b=bundle(inv, pl, gate_summary)
     os.makedirs("reports", exist_ok=True)
-    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
                open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
     print(f"Refactor: {ref['pattern']} -> {out_dir}")
     print(f"Dependency map order: {depmap['migration_order']}")
@@ -96,7 +113,7 @@ def migrate_rs_cmd(argv):
     gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
                   "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
     b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
                open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
     print(f"Refactor: {ref['pattern']} -> {out_dir}")
     print(f"Baseline cargo tests pass: {mg['baseline_tests_pass']}")
@@ -118,7 +135,7 @@ def migrate_kex_cmd(argv):
     gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
                   "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
     b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
                open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
     print(f"Refactor: {ref['pattern']} -> {out_dir}")
     print(f"Baseline tests pass: {mg['baseline_tests_pass']}")
@@ -140,7 +157,7 @@ def migrate_go_cmd(argv):
     gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
                   "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
     b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
                open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
     print(f"Refactor: {ref['pattern']} -> {out_dir}")
     print(f"Baseline go tests pass: {mg['baseline_tests_pass']}")

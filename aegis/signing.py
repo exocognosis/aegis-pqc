@@ -16,9 +16,12 @@ def ensure_keypair():
     os.chmod(KEY_PATH, 0o600)
     return bytes(pk), bytes(sk)
 def sign_root(merkle_root_hex):
+    if os.environ.get("AEGIS_SIGNER")=="kms":
+        from .kms_signer import KMSSigner
+        return KMSSigner().sign_root(merkle_root_hex)
     ml=_load(); pk, sk = ensure_keypair()
     sig = ml.sign(sk, merkle_root_hex.encode())
-    return {"algorithm":"ML-DSA-65 (FIPS 204)","status":"SIGNED",
+    return {"algorithm":"ML-DSA-65 (FIPS 204)","status":"SIGNED","backend":"local-key-file",
             "public_key_b64":base64.b64encode(pk).decode(),
             "signature_b64":base64.b64encode(bytes(sig)).decode(),
             "signed_payload":merkle_root_hex}

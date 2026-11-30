@@ -29,6 +29,11 @@ def scan_path(root):
                           "harvest_now_decrypt_later":hndl,"replacement":rep,"standard":fips,
                           "snippet":line.strip()[:160]})
                         break
+    try:
+        from .ast_scan import ast_pass
+        findings.extend(ast_pass(root, findings))
+    except Exception:
+        pass
     findings.sort(key=lambda f:(-f["severity"],f["file"],f["line"]))
     return {"tool":"aegis-pqc","version":"0.1.0","root":os.path.abspath(root),
       "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),

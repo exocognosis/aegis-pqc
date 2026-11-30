@@ -14,8 +14,9 @@ def bundle(inventory, plan, mutation_result):
         sig=sign_root(root)
     except Exception as e:
         sig={"algorithm":"ML-DSA-65 (FIPS 204)","status":f"UNSIGNED - signer unavailable ({type(e).__name__})","note":"Run with the project venv (pqcrypto installed) to sign."}
-    return {"bundle_version":"0.3","merkle_root":root,
+    return {"bundle_version":"0.4","merkle_root":root,
       "standards_coverage":{"FIPS 203":"ML-KEM-768 key establishment","FIPS 204":"ML-DSA-65 signatures + bundle signing","FIPS 205":"SLH-DSA-SHA2-128f long-lived anchors (see aegis reanchor)"},"leaf_count":len(leaves),
+      "plan_hash":_h(json.dumps(plan,sort_keys=True).encode()),
       "inventory_hash":_h(json.dumps(inventory,sort_keys=True).encode()),
       "mutation_gate":mutation_result,
       "signature":sig,
