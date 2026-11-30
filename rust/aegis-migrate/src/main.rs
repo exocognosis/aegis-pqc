@@ -10,7 +10,12 @@ use walkdir::WalkDir;
 
 #[derive(Serialize, Clone)]
 struct Finding { rule: &'static str, file: String, line: usize, algorithm: &'static str,
-    severity: u8, harvest_now_decrypt_later: bool, replacement: &'static str }
+    severity: u8, harvest_now_decrypt_later: bool, replacement: &'static str,
+    trust_now_forge_later: bool, tnfl_long_lived: bool }
+const TNFL_KEYWORDS: [&str; 20] = ["cert","checkpoint","audit","attest","notar","timestamp",
+    "archive","ledger","evidence","finality","finalized","block","root","codesign",
+    "code_sign","code-sign","firmware","release","provenance","history"];
+fn tnfl_base(rule: &str) -> bool { matches!(rule, "RSA_KEYGEN"|"ECDSA"|"ED25519"|"DSA_DH"|"JWT"|"X509") }
 
 fn rules() -> Vec<(&'static str, Regex, &'static str, u8, bool, &'static str)> {
     let mk = |p: &str| Regex::new(p).unwrap();
@@ -41,8 +46,13 @@ fn scan(root: &Path) -> (Vec<Finding>, usize, usize) {
         for (i, line) in text.lines().enumerate() { loc += 1;
             if line.len() > 2000 { continue; }
             for (id, rx, alg, sev, hndl, rep) in &rs { if rx.is_match(line) {
-                out.push(Finding { rule: id, file: p.strip_prefix(root).unwrap_or(p).display().to_string(),
-                    line: i + 1, algorithm: alg, severity: *sev, harvest_now_decrypt_later: *hndl, replacement: rep });
+                let rel = p.strip_prefix(root).unwrap_or(p).display().to_string();
+                let tnfl = tnfl_base(id);
+                let ctx = format!("{} {}", line, rel).to_lowercase();
+                let long_lived = tnfl && TNFL_KEYWORDS.iter().any(|k| ctx.contains(k));
+                out.push(Finding { rule: id, file: rel, line: i + 1, algorithm: alg, severity: *sev,
+                    harvest_now_decrypt_later: *hndl, replacement: rep,
+                    trust_now_forge_later: tnfl, tnfl_long_lived: long_lived });
                 break; } } }
     }
     out.sort_by(|a, b| b.severity.cmp(&a.severity).then(a.file.cmp(&b.file)).then(a.line.cmp(&b.line)));
@@ -67,7 +77,9 @@ fn main() {
     let hndl = findings.iter().filter(|f| f.harvest_now_decrypt_later).count();
     let leaves: Vec<String> = findings.iter().map(|f| serde_json::to_string(f).unwrap()).collect();
     println!("aegis-migrate 0.2.0 (Rust) scan of {}", root.display());
-    println!("files={} lines={} findings={} harvest_now_decrypt_later={}", files, loc, findings.len(), hndl);
+    let tnfl = findings.iter().filter(|f| f.trust_now_forge_later).count();
+    let tnfl_ll = findings.iter().filter(|f| f.tnfl_long_lived).count();
+    println!("files={} lines={} findings={} harvest_now_decrypt_later={} trust_now_forge_later={} tnfl_long_lived={}", files, loc, findings.len(), hndl, tnfl, tnfl_ll);
     println!("merkle_root={}", merkle_root(&leaves));
     for f in &findings { println!("  [sev {}] {} {}:{} -> {}", f.severity, f.algorithm, f.file, f.line, f.replacement); }
     // Planner parity: per-algorithm migration plan, P0 = any HNDL site in the group.
@@ -92,5 +104,9 @@ mod tests {
         let (f, files, _) = scan(&dir);
         assert_eq!(files, 1); assert_eq!(f.len(), 2);
         assert!(f.iter().any(|x| x.harvest_now_decrypt_later));
+        let ed = f.iter().find(|x| x.algorithm == "Ed25519").unwrap();
+        assert!(ed.trust_now_forge_later, "Ed25519 is a TNFL surface");
+        let kex = f.iter().find(|x| x.algorithm == "X25519/ECDH").unwrap();
+        assert!(!kex.trust_now_forge_later, "key agreement is HNDL, not TNFL");
     }
 }

@@ -1,5 +1,5 @@
 import os, re, json, hashlib
-from .rules import RULES, LANGUAGES, SKIP_DIRS
+from .rules import RULES, LANGUAGES, SKIP_DIRS, TNFL_BASE, TNFL_LONG_LIVED
 COMPILED = [(rid, re.compile(pat), alg, cat, sev, hndl, rep, fips) for rid,pat,alg,cat,sev,hndl,rep,fips in RULES]
 
 def scan_path(root):
@@ -17,7 +17,14 @@ def scan_path(root):
                 if len(line)>2000: continue
                 for rid,rx,alg,cat,sev,hndl,rep,fips in COMPILED:
                     if rx.search(line):
-                        findings.append({"rule":rid,"file":os.path.relpath(p,root),"line":i,
+                        rel=os.path.relpath(p,root)
+                        tnfl=TNFL_BASE.get(rid, False)
+                        ctx=(line+" "+rel).lower()
+                        long_lived=tnfl and any(k in ctx for k in TNFL_LONG_LIVED)
+                        findings.append({"rule":rid,"file":rel,"line":i,
+                          "trust_now_forge_later":tnfl,
+                          "tnfl_horizon":("long-lived" if long_lived else ("standard" if tnfl else "n/a")),
+                          "tnfl_reason":("Signed evidence trusted today becomes forgeable after CRQC; long-lived context means the forgery rewrites history that must still verify past 2035." if long_lived else ("Classical signature: forgeable after CRQC for any verifier still accepting it." if tnfl else "Not an authenticity surface (confidentiality/integrity axis instead).")),
                           "language":LANGUAGES[ext],"algorithm":alg,"category":cat,"severity":sev,
                           "harvest_now_decrypt_later":hndl,"replacement":rep,"standard":fips,
                           "snippet":line.strip()[:160]})
@@ -26,6 +33,8 @@ def scan_path(root):
     return {"tool":"aegis-pqc","version":"0.1.0","root":os.path.abspath(root),
       "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),
       "hndl_exposures":sum(1 for f in findings if f["harvest_now_decrypt_later"]),
+      "tnfl_exposures":sum(1 for f in findings if f["trust_now_forge_later"]),
+      "tnfl_long_lived":sum(1 for f in findings if f.get("tnfl_horizon")=="long-lived"),
       "by_algorithm":{a:sum(1 for f in findings if f["algorithm"]==a) for a in sorted({f["algorithm"] for f in findings})},
       "nist_ir_8547":{"deprecate_quantum_vulnerable_after":"2030","disallow_after":"2035"},
       "findings":findings}

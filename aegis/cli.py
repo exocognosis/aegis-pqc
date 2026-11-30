@@ -30,11 +30,13 @@ def main(argv=None):
     for name,data in [("inventory.json",inv),("migration-plan.json",pl),("attestation-bundle.json",b)]:
         open(os.path.join(out,name),"w").write(json.dumps(data,indent=2))
     md=["# Aegis-PQC Migration Report","",f"Repo: `{inv['root']}`  |  Files scanned: {inv['files_scanned']}  |  Lines: {inv['lines_scanned']}",
-        f"**Findings: {inv['finding_count']}**  |  Harvest-now-decrypt-later exposures: **{inv['hndl_exposures']}**","",
+        f"**Findings: {inv['finding_count']}**  |  Harvest-now-decrypt-later exposures: **{inv['hndl_exposures']}**  |  Trust-now-forge-later exposures: **{inv.get('tnfl_exposures',0)}** (long-lived: **{inv.get('tnfl_long_lived',0)}**)","",
         "NIST IR 8547 (final): quantum-vulnerable public-key crypto deprecated after 2030, disallowed after 2035.","","## By algorithm"]
     for a,c in inv["by_algorithm"].items(): md.append(f"- {a}: {c}")
     md+=["","## Migration plan"]
-    for s in pl["steps"]: md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
+    for s in pl["steps"]:
+        md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
+        if s.get("tnfl_action"): md.append(f"  - TNFL: {s['tnfl_action']}")
     md+=["",f"## Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['total_mutants']} mutants killed, 100% required)",
           "",f"## Attestation bundle",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
     open(os.path.join(out,"REPORT.md"),"w").write("\n".join(md)+"\n")

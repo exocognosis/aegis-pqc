@@ -1,4 +1,17 @@
 # Detection rules: (id, pattern, algorithm, category, severity, hndl, replacement, fips)
+# TNFL (trust now, forge later) base flag by rule id: authenticity surfaces whose
+# signatures an adversary can forge after a cryptographically relevant quantum
+# computer exists, breaking trust in anything signed today. Key agreement and
+# hashes are NOT TNFL (they are the HNDL / Grover axes instead).
+TNFL_BASE = {"RSA_KEYGEN":True, "ECDSA":True, "ED25519":True, "DSA_DH":True,
+             "JWT_CLASSICAL":True, "X509":True, "ECDH_X25519":False,
+             "SHA1_MD5":False, "AES_WEAK_ECB":False, "TLS_CLASSICAL":False}
+# Context that makes signed evidence long-lived: it must still be trusted years
+# from now, past the NIST IR 8547 horizon, so a later forgery rewrites history.
+TNFL_LONG_LIVED = ["cert", "checkpoint", "audit", "attest", "notar", "timestamp",
+  "archive", "ledger", "evidence", "finality", "finalized", "block", "root",
+  "codesign", "code_sign", "code-sign", "firmware", "release", "provenance",
+  "history", "record"]
 RULES = [
  ("RSA_KEYGEN", r"\bRSA\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1|pkcs1", "RSA", "signature/encryption", 9, True, "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "FIPS 204/203"),
  ("ECDSA", r"\becdsa\b|ECDSA|P256|P384|secp256k1|secp256r1|nist256p1", "ECDSA/ECDH", "signature/key-agreement", 9, True, "ML-DSA-65 / ML-KEM-768 hybrid", "FIPS 204/203"),

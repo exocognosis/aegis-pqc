@@ -8,6 +8,18 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.5
+
+Every finding now carries both risk axes. HNDL (harvest now, decrypt later)
+covers confidentiality: key agreement and encrypted data recorded today,
+decrypted after CRQC. TNFL (trust now, forge later) covers authenticity:
+classical signatures trusted today become forgeable after CRQC, and for
+long-lived signed evidence (certificates, checkpoints, audit logs, finalized
+history) the forgery rewrites the past. The fixes differ: HNDL migrates key
+exchange to hybrid ML-KEM; TNFL additionally RE-ANCHORS existing evidence by
+countersigning it with ML-DSA-65 now, while the classical signature is still
+unforgeable. Sample scan: 9 HNDL and 12 TNFL exposures, 2 long-lived.
+
 ## Run v0.4
 
     .venv/bin/python -m aegis migrate-kex examples/py-key-exchange reports/migrated-key-exchange
