@@ -1,0 +1,31 @@
+{
+  "tool": "aegis-pqc",
+  "version": "0.1.0",
+  "root": "/home/hatch/workspace/observatory",
+  "files_scanned": 5,
+  "lines_scanned": 424,
+  "finding_count": 1,
+  "hndl_exposures": 1,
+  "by_algorithm": {
+    "DSA/DH": 1
+  },
+  "nist_ir_8547": {
+    "deprecate_quantum_vulnerable_after": "2030",
+    "disallow_after": "2035"
+  },
+  "findings": [
+    {
+      "rule": "DSA_DH",
+      "file": "build_page.py",
+      "line": 238,
+      "language": "Python",
+      "algorithm": "DSA/DH",
+      "category": "signature/key-agreement",
+      "severity": 8,
+      "harvest_now_decrypt_later": true,
+      "replacement": "ML-DSA-65 / ML-KEM-1024",
+      "standard": "FIPS 204/203",
+      "snippet": "<p class=\"sub\">The sidecar follows each live chain, verifies the chain's own validator signatures, and stamps checkpoints with ML-DSA-65 certificates. Hover any"
+    }
+  ]
+}

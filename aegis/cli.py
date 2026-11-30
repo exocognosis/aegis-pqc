@@ -1,0 +1,61 @@
+import sys, json, os
+from .scanner import scan_path
+from .planner import plan
+from .mutation import run_gate
+from .attest import bundle
+def main(argv=None):
+    argv=argv or sys.argv[1:]
+    if argv and argv[0]=="migrate":
+        return migrate_cmd(argv[1:])
+    if argv and argv[0]=="verify-bundle":
+        import json as _j
+        from .signing import verify_bundle
+        ok,msg=verify_bundle(_j.load(open(argv[1]))); print(msg); return 0 if ok else 1
+    if not argv or argv[0] not in ("scan",):
+        print("Usage:\n  python -m aegis scan <repo> [--out dir]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis verify-bundle <attestation-bundle.json>")
+        return 2
+    root=argv[1] if len(argv)>1 else "."
+    out="reports"
+    if "--out" in argv: out=argv[argv.index("--out")+1]
+    os.makedirs(out,exist_ok=True)
+    inv=scan_path(root); pl=plan(inv); mg=run_gate(inv,pl); b=bundle(inv,pl,mg)
+    for name,data in [("inventory.json",inv),("migration-plan.json",pl),("attestation-bundle.json",b)]:
+        open(os.path.join(out,name),"w").write(json.dumps(data,indent=2))
+    md=["# Aegis-PQC Migration Report","",f"Repo: `{inv['root']}`  |  Files scanned: {inv['files_scanned']}  |  Lines: {inv['lines_scanned']}",
+        f"**Findings: {inv['finding_count']}**  |  Harvest-now-decrypt-later exposures: **{inv['hndl_exposures']}**","",
+        "NIST IR 8547 (final): quantum-vulnerable public-key crypto deprecated after 2030, disallowed after 2035.","","## By algorithm"]
+    for a,c in inv["by_algorithm"].items(): md.append(f"- {a}: {c}")
+    md+=["","## Migration plan"]
+    for s in pl["steps"]: md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
+    md+=["",f"## Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['total_mutants']} mutants killed, 100% required)",
+          "",f"## Attestation bundle",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
+    open(os.path.join(out,"REPORT.md"),"w").write("\n".join(md)+"\n")
+    print("\n".join(md)); print(f"\nArtifacts written to {out}/")
+    return 0 if mg["passed"] else 1
+if __name__=="__main__": raise SystemExit(main())
+
+def migrate_cmd(argv):
+    """scan -> map -> refactor (PY-ED25519-001) -> differential tests -> real mutation gate -> signed bundle"""
+    import json as _json
+    from .mapper import map_dependencies
+    from .refactor import refactor_py_ed25519
+    from .mutate_run import run_mutation_gate
+    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated"
+    inv=scan_path(src); depmap=map_dependencies(inv)
+    ref=refactor_py_ed25519(src, out_dir)
+    mg=run_mutation_gate(out_dir)
+    pl=plan(inv)
+    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
+                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
+    b=bundle(inv, pl, gate_summary)
+    os.makedirs("reports", exist_ok=True)
+    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
+    print(f"Refactor: {ref['pattern']} -> {out_dir}")
+    print(f"Dependency map order: {depmap['migration_order']}")
+    print(f"Baseline tests pass: {mg['baseline_tests_pass']}")
+    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
+    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
+    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
+    print(f"Full run record: {out_dir}/aegis-run.json")
+    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1

@@ -1,0 +1,23 @@
+{
+  "phases": [
+    "1. Inventory (done by scanner)",
+    "2. Hybrid migration per algorithm, smallest blast radius first",
+    "3. Mutation-gated verification",
+    "4. Attestation bundle + PR",
+    "5. Pure PQC cutover after interop window"
+  ],
+  "steps": [
+    {
+      "algorithm": "DSA/DH",
+      "sites": 1,
+      "replacement": "ML-DSA-65 / ML-KEM-1024",
+      "priority": "P0 - harvest-now-decrypt-later",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    }
+  ]
+}

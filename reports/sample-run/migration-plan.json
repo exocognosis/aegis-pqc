@@ -1,0 +1,107 @@
+{
+  "phases": [
+    "1. Inventory (done by scanner)",
+    "2. Hybrid migration per algorithm, smallest blast radius first",
+    "3. Mutation-gated verification",
+    "4. Attestation bundle + PR",
+    "5. Pure PQC cutover after interop window"
+  ],
+  "steps": [
+    {
+      "algorithm": "ECDSA/ECDH",
+      "sites": 4,
+      "replacement": "ML-DSA-65 / ML-KEM-768 hybrid",
+      "priority": "P0 - harvest-now-decrypt-later",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "RSA",
+      "sites": 2,
+      "replacement": "ML-DSA-65 (sign) / ML-KEM-768 (enc)",
+      "priority": "P0 - harvest-now-decrypt-later",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "X25519/ECDH",
+      "sites": 2,
+      "replacement": "Hybrid X25519 + ML-KEM-768",
+      "priority": "P0 - harvest-now-decrypt-later",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "TLS stack reference",
+      "sites": 1,
+      "replacement": "TLS 1.3 with hybrid ML-KEM key exchange",
+      "priority": "P0 - harvest-now-decrypt-later",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "Ed25519",
+      "sites": 2,
+      "replacement": "ML-DSA-65 (hybrid Ed25519+ML-DSA during transition)",
+      "priority": "P1",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "JWT RS256/ES256",
+      "sites": 2,
+      "replacement": "Hybrid ML-DSA JWT (alg migration plan required)",
+      "priority": "P1",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "X.509 / ASN.1",
+      "sites": 2,
+      "replacement": "PQC / hybrid X.509 (ML-DSA certs)",
+      "priority": "P1",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    },
+    {
+      "algorithm": "SHA-1/MD5",
+      "sites": 1,
+      "replacement": "SHA-256/SHA3-256 (hashes are Grover-weakened, not Shor-broken)",
+      "priority": "P1",
+      "approach": "hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
+      "verification": [
+        "differential fuzz vs classical implementation",
+        "mutation gate: tests must fail when PQC fix is reverted",
+        "byte-for-byte behavioral equivalence on non-crypto outputs"
+      ]
+    }
+  ]
+}

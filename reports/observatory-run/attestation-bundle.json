@@ -1,0 +1,31 @@
+{
+  "bundle_version": "0.1",
+  "merkle_root": "5b47979e3efa7e7c7f975ecb80135fe37d42682e4748f4294ef3ec7508cf05e2",
+  "leaf_count": 2,
+  "inventory_hash": "2d6986aad565030d18bebe8300fe9f42227eb28a6e3fca750c8348342dcc856a",
+  "mutation_gate": {
+    "total_mutants": 2,
+    "killed": 2,
+    "kill_rate": 1.0,
+    "required_kill_rate": 1.0,
+    "passed": true,
+    "mutants": [
+      {
+        "mutant": "revert DSA/DH -> classical",
+        "killed": true,
+        "algorithm": "DSA/DH"
+      },
+      {
+        "mutant": "downgrade hybrid DSA/DH -> classical-only",
+        "killed": true,
+        "algorithm": "DSA/DH"
+      }
+    ]
+  },
+  "signature": {
+    "algorithm": "ML-DSA-65 (FIPS 204)",
+    "status": "UNSIGNED in v0.1 - plug in pqc-sidecar ML-DSA-65 signer / AWS KMS ML_DSA_65 key here",
+    "note": "Standard single-signer ML-DSA only. No threshold design."
+  },
+  "verdict": "SHIP"
+}

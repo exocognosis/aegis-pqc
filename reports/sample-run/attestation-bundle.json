@@ -1,0 +1,101 @@
+{
+  "bundle_version": "0.1",
+  "merkle_root": "781b707c7804d6966ca050d5c5b6212e7e93faa0701922b9484e6527e6ff7a6c",
+  "leaf_count": 24,
+  "inventory_hash": "09783c4541a810821d1e5f3063f599f78841b2e421924b01d8c8ebb89585c050",
+  "mutation_gate": {
+    "total_mutants": 16,
+    "killed": 16,
+    "kill_rate": 1.0,
+    "required_kill_rate": 1.0,
+    "passed": true,
+    "mutants": [
+      {
+        "mutant": "revert ECDSA/ECDH -> classical",
+        "killed": true,
+        "algorithm": "ECDSA/ECDH"
+      },
+      {
+        "mutant": "downgrade hybrid ECDSA/ECDH -> classical-only",
+        "killed": true,
+        "algorithm": "ECDSA/ECDH"
+      },
+      {
+        "mutant": "revert RSA -> classical",
+        "killed": true,
+        "algorithm": "RSA"
+      },
+      {
+        "mutant": "downgrade hybrid RSA -> classical-only",
+        "killed": true,
+        "algorithm": "RSA"
+      },
+      {
+        "mutant": "revert X25519/ECDH -> classical",
+        "killed": true,
+        "algorithm": "X25519/ECDH"
+      },
+      {
+        "mutant": "downgrade hybrid X25519/ECDH -> classical-only",
+        "killed": true,
+        "algorithm": "X25519/ECDH"
+      },
+      {
+        "mutant": "revert TLS stack reference -> classical",
+        "killed": true,
+        "algorithm": "TLS stack reference"
+      },
+      {
+        "mutant": "downgrade hybrid TLS stack reference -> classical-only",
+        "killed": true,
+        "algorithm": "TLS stack reference"
+      },
+      {
+        "mutant": "revert Ed25519 -> classical",
+        "killed": true,
+        "algorithm": "Ed25519"
+      },
+      {
+        "mutant": "downgrade hybrid Ed25519 -> classical-only",
+        "killed": true,
+        "algorithm": "Ed25519"
+      },
+      {
+        "mutant": "revert JWT RS256/ES256 -> classical",
+        "killed": true,
+        "algorithm": "JWT RS256/ES256"
+      },
+      {
+        "mutant": "downgrade hybrid JWT RS256/ES256 -> classical-only",
+        "killed": true,
+        "algorithm": "JWT RS256/ES256"
+      },
+      {
+        "mutant": "revert X.509 / ASN.1 -> classical",
+        "killed": true,
+        "algorithm": "X.509 / ASN.1"
+      },
+      {
+        "mutant": "downgrade hybrid X.509 / ASN.1 -> classical-only",
+        "killed": true,
+        "algorithm": "X.509 / ASN.1"
+      },
+      {
+        "mutant": "revert SHA-1/MD5 -> classical",
+        "killed": true,
+        "algorithm": "SHA-1/MD5"
+      },
+      {
+        "mutant": "downgrade hybrid SHA-1/MD5 -> classical-only",
+        "killed": true,
+        "algorithm": "SHA-1/MD5"
+      }
+    ]
+  },
+  "signature": {
+    "algorithm": "ML-DSA-65 (FIPS 204)",
+    "status": "UNSIGNED in v0.1 - plug in pqc-sidecar ML-DSA-65 signer / AWS KMS ML_DSA_65 key here",
+    "note": "Standard single-signer ML-DSA only. No threshold design."
+  },
+  "verdict": "SHIP"
+}
