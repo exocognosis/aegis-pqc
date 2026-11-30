@@ -7,6 +7,16 @@ def main(argv=None):
     argv=argv or sys.argv[1:]
     if argv and argv[0]=="migrate":
         return migrate_cmd(argv[1:])
+    if argv and argv[0]=="dashboard":
+        from .cbom import build_cbom
+        from .dashboard import build_dashboard
+        target=argv[1]; name=argv[argv.index("--name")+1] if "--name" in argv else os.path.basename(os.path.abspath(target))
+        out=argv[argv.index("--out")+1] if "--out" in argv else "aegis-dashboard.html"
+        inv=scan_path(target); cb=build_cbom(inv, name)
+        open(out.replace(".html","-cbom.json"),"w").write(json.dumps(cb,indent=2))
+        open(out,"w").write(build_dashboard(inv, plan(inv)["steps"], cb, target, name))
+        print(f"Dashboard: {out} | CBOM: {out.replace('.html','-cbom.json')} | assets={cb['summary']['assets']} progress steps={len(plan(inv)['steps'])}")
+        return 0
     if argv and argv[0]=="reanchor":
         return reanchor_cmd(argv[1:])
     if argv and argv[0]=="fuzz":

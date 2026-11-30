@@ -1,0 +1,330 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-30T16:51:54.271251+00:00",
+    "component": {
+      "type": "application",
+      "name": "Demo Client Estate",
+      "bom-ref": "root"
+    }
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "name": "ECDSA/ECDH",
+      "bom-ref": "cbom:ECDSA/ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature/key-agreement",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "ML-DSA-65 / ML-KEM-768 hybrid"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-KEM-768 (FIPS 203)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL,TNFL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:3",
+          "src/auth.rs:9",
+          "src/payments.go:2",
+          "src/payments.go:6"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "Ed25519",
+      "bom-ref": "cbom:Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "ML-DSA-65 (hybrid Ed25519+ML-DSA during transition)"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-DSA-65 (FIPS 204)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "TNFL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "reports/migrated/hybrid_signer.py:1",
+          "reports/migrated/hybrid_signer.py:3",
+          "reports/migrated/hybrid_signer.py:5",
+          "reports/migrated/hybrid_signer.py:10",
+          "reports/migrated/hybrid_signer.py:14",
+          "reports/migrated/reference/reference_original.py:1",
+          "reports/migrated/reference/reference_original.py:2",
+          "reports/migrated/reference/reference_original.py:5",
+          "reports/migrated/token_service.py:1",
+          "reports/migrated/token_service.py:7",
+          "src/auth.rs:4",
+          "src/auth.rs:10",
+          "token-service/token_service.py:1",
+          "token-service/token_service.py:2",
+          "token-service/token_service.py:5"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "JWT RS256/ES256",
+      "bom-ref": "cbom:JWT RS256/ES256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "token signing",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "Hybrid ML-DSA JWT (alg migration plan required)"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-DSA-65 (FIPS 204)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "TNFL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:6",
+          "src/auth.rs:12"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "RSA",
+      "bom-ref": "cbom:RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature/encryption",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "ML-DSA-65 (sign) / ML-KEM-768 (enc)"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-DSA-65 (FIPS 204)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL,TNFL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:2",
+          "src/auth.rs:8"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "SHA-1/MD5",
+      "bom-ref": "cbom:SHA-1/MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "SHA-256/SHA3-256 (hashes are Grover-weakened, not Shor-broken)"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-DSA-65 (FIPS 204)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "none"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:14"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "TLS stack reference",
+      "bom-ref": "cbom:TLS stack reference",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "transport",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "TLS 1.3 with hybrid ML-KEM key exchange"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-DSA-65 (FIPS 204)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/payments.go:4"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X.509 / ASN.1",
+      "bom-ref": "cbom:X.509 / ASN.1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "certificate",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "SLH-DSA-SHA2-128f (FIPS 205)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "TNFL-long-lived"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:13",
+          "src/payments.go:7"
+        ]
+      }
+    },
+    {
+      "type": "cryptographic-asset",
+      "name": "X25519/ECDH",
+      "bom-ref": "cbom:X25519/ECDH",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agreement",
+          "executionEnvironment": "software"
+        },
+        "oid": ""
+      },
+      "properties": [
+        {
+          "name": "aegis:transition-target",
+          "value": "Hybrid X25519 + ML-KEM-768"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "ML-KEM-768 (FIPS 203)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "evidence": {
+        "locations": [
+          "src/auth.rs:5",
+          "src/auth.rs:11"
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "assets": 8,
+    "locations": 29,
+    "hndl_assets": 4,
+    "tnfl_assets": 5
+  }
+}

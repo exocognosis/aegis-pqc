@@ -8,6 +8,18 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.7
+
+The client-facing layer. `aegis dashboard <repo> --name "Client" --out page.html`
+emits a self-contained dashboard plus a CycloneDX CBOM: risk cards (HNDL,
+TNFL, P0, progress), the sunk vs remediable split from the PQC Topology
+model, a topology-ranked transition order (TNFL long-lived re-anchors first
+because that window closes permanently, then HNDL key exchange, then
+signatures), the full CBOM table (what each asset changes to, under which
+FIPS standard, and where it lives), and progress bars fed by real migration
+run records with SHIP bundles. A generated demo lives in
+reports/client-dashboard-demo.html.
+
 ## Run v0.6
 
 All three NIST PQC standards are now load-bearing, each where it belongs:
