@@ -1,0 +1,14 @@
+{
+  "tree": "reports/migrated-token-service",
+  "mode": "signer",
+  "seed": 42,
+  "stats": {
+    "cases": 500,
+    "accept_ok": 500,
+    "tamper_rejected": 500,
+    "classical_rejected": 500,
+    "classical_sanity": 500,
+    "failures": [],
+    "passed": true
+  }
+}

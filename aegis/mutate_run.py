@@ -42,7 +42,8 @@ RS_MUTANTS = [
 ]
 def _run_cmd(tree, cmd, timeout):
     import os as _os
-    env=dict(_os.environ); env["PATH"]=env.get("PATH","") + chr(58) + _os.path.expanduser("~/.cargo/bin")
+    env=dict(_os.environ); env["PATH"]=env.get("PATH","") + chr(58) + _os.path.expanduser("~/.cargo/bin") + chr(58) + _os.path.expanduser("~/tools/go/bin")
+    env.setdefault("GOPATH", _os.path.expanduser("~/go")); env.setdefault("GOFLAGS","-mod=mod")
     r=subprocess.run(cmd, cwd=tree, capture_output=True, text=True, timeout=timeout, env=env, shell=isinstance(cmd,str))
     return r.returncode==0
 def run_mutation_gate_cmd(tree, mutants, cmd, timeout=600):
@@ -61,3 +62,21 @@ def run_mutation_gate_cmd(tree, mutants, cmd, timeout=600):
     return {"baseline_tests_pass":baseline,"mutants":results,"applicable":len(applicable),"killed":killed,
             "kill_rate":(killed/len(applicable) if applicable else 0),
             "passed": baseline and bool(applicable) and killed==len(applicable)}
+
+KEX_MUTANTS = [
+ ("downgrade-strip-ml-kem-from-combiner", "hybrid_kex.py",
+  "return hashlib.sha3_256(x_shared + ml_ss).digest()", "return hashlib.sha3_256(x_shared).digest()  # MUTANT: ML-KEM stripped from combiner"),
+ ("bitflip-ciphertext-slice", "hybrid_kex.py",
+  "eph_pk, ct = body[:32], body[32:32 + _CT_LEN]", "eph_pk, ct = body[:32], body[31:31 + _CT_LEN]  # MUTANT: off-by-one ciphertext slice"),
+ ("accept-classical-transcript", "hybrid_kex.py",
+  'if not transcript.startswith(_HDR): raise ValueError("not a hybrid transcript")', "if False: raise ValueError(\"not a hybrid transcript\")  # MUTANT: header check removed"),
+]
+
+GO_MUTANTS = [
+ ("downgrade-strip-ml-dsa-verify", "hybrid.go",
+  "return mldsa65.Verify(s.mlPk, payload, nil, mlSig)", "return true // MUTANT: PQC verify stripped"),
+ ("bitflip-signature-slice", "hybrid.go",
+  "edSig, mlSig := body[:ed25519.SignatureSize], body[ed25519.SignatureSize:]", "edSig, mlSig := body[:ed25519.SignatureSize], body[ed25519.SignatureSize-1:] // MUTANT: off-by-one slice"),
+ ("accept-all-verify", "hybrid.go",
+  "if !bytes.HasPrefix(signature, hdr) {", "if false { // MUTANT: header check removed"),
+]

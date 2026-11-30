@@ -8,6 +8,18 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.4
+
+    .venv/bin/python -m aegis migrate-kex examples/py-key-exchange reports/migrated-key-exchange
+    .venv/bin/python -m aegis migrate-go examples/go-token-service reports/migrated-go-token-service
+    .venv/bin/python -m aegis fuzz reports/migrated-token-service --cases 500
+
+Four refactor pattern families now ship: PY-ED25519-001, RS-ED25519-001,
+GO-ED25519-001 (signatures, hybrid ML-DSA-65) and PY-X25519-001 (key
+agreement, hybrid ML-KEM-768, the harvest-now-decrypt-later fix). Every
+family ends in differential tests, a real mutation gate at a 100% kill
+requirement, and an ML-DSA-65 signed attestation bundle.
+
 ## Run v0.3
 
     .venv/bin/python -m aegis migrate-rs examples/rs-token-service reports/migrated-rs-token-service

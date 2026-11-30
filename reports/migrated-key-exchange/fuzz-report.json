@@ -1,0 +1,12 @@
+{
+  "tree": "reports/migrated-key-exchange",
+  "mode": "kex",
+  "seed": 42,
+  "stats": {
+    "cases": 200,
+    "agreement_ok": 200,
+    "tamper_changes_secret": 200,
+    "failures": [],
+    "passed": true
+  }
+}

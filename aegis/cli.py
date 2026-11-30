@@ -7,6 +7,12 @@ def main(argv=None):
     argv=argv or sys.argv[1:]
     if argv and argv[0]=="migrate":
         return migrate_cmd(argv[1:])
+    if argv and argv[0]=="fuzz":
+        return fuzz_cmd(argv[1:])
+    if argv and argv[0]=="migrate-go":
+        return migrate_go_cmd(argv[1:])
+    if argv and argv[0]=="migrate-kex":
+        return migrate_kex_cmd(argv[1:])
     if argv and argv[0]=="migrate-rs":
         return migrate_rs_cmd(argv[1:])
     if argv and argv[0]=="verify-bundle":
@@ -83,3 +89,64 @@ def migrate_rs_cmd(argv):
     print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
     print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
     return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
+
+def migrate_kex_cmd(argv):
+    import json as _json
+    from .mapper import map_dependencies
+    from .refactor_kex import refactor_py_x25519
+    from .mutate_run import run_mutation_gate_cmd, KEX_MUTANTS
+    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-kex"
+    inv=scan_path(src); depmap=map_dependencies(inv)
+    ref=refactor_py_x25519(src, out_dir)
+    mg=run_mutation_gate_cmd(out_dir, KEX_MUTANTS, [sys.executable,"-m","pytest","-q","tests/"])
+    pl=plan(inv)
+    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
+                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
+    b=bundle(inv, pl, gate_summary)
+    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
+    print(f"Refactor: {ref['pattern']} -> {out_dir}")
+    print(f"Baseline tests pass: {mg['baseline_tests_pass']}")
+    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
+    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
+    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
+    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
+
+def migrate_go_cmd(argv):
+    import json as _json
+    from .mapper import map_dependencies
+    from .refactor_go import refactor_go_ed25519
+    from .mutate_run import run_mutation_gate_cmd, GO_MUTANTS
+    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-go"
+    inv=scan_path(src); depmap=map_dependencies(inv)
+    ref=refactor_go_ed25519(src, out_dir)
+    mg=run_mutation_gate_cmd(out_dir, GO_MUTANTS, ["go","test","./..."])
+    pl=plan(inv)
+    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
+                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
+    b=bundle(inv, pl, gate_summary)
+    _json.dump({"inventory":inv,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
+               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
+    print(f"Refactor: {ref['pattern']} -> {out_dir}")
+    print(f"Baseline go tests pass: {mg['baseline_tests_pass']}")
+    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
+    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
+    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
+    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
+
+def fuzz_cmd(argv):
+    import json as _json
+    from .fuzz import fuzz_tree
+    tree=argv[0]; cases=500; seed=42
+    if "--cases" in argv: cases=int(argv[argv.index("--cases")+1])
+    mode, stats, vectors = fuzz_tree(tree, cases, seed)
+    out={"tree":tree,"mode":mode,"seed":seed,"stats":stats}
+    os.makedirs("reports", exist_ok=True)
+    path=os.path.join(tree,"fuzz-report.json"); _json.dump(out, open(path,"w"), indent=2)
+    if vectors: _json.dump({"description":"Cross-language hybrid Ed25519 + ML-DSA-65 test vectors. Verify: header AEGIS-HYBRID-1, then Ed25519 sig (64B), then ML-DSA-65 sig, both over payload.","vectors":vectors}, open(os.path.join(tree,"test-vectors.json"),"w"), indent=2)
+    print(f"Fuzz mode: {mode} | cases: {stats['cases']} | passed: {stats['passed']}")
+    for k,v in stats.items():
+        if k not in ("cases","passed","failures"): print(f"  {k}: {v}")
+    print(f"  failures: {len(stats['failures'])}")
+    print(f"Report: {path}" + (" | Vectors: "+os.path.join(tree,"test-vectors.json") if vectors else ""))
+    return 0 if stats["passed"] else 1
