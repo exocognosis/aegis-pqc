@@ -1,3 +1,4 @@
+from .standards import select
 def plan(inventory):
     steps=[]
     for alg,count in inventory["by_algorithm"].items():
@@ -6,10 +7,14 @@ def plan(inventory):
         if any(f["harvest_now_decrypt_later"] for f in match): axes.append("HNDL")
         if any(f.get("tnfl_horizon")=="long-lived" for f in match): axes.append("TNFL-long-lived")
         elif any(f.get("trust_now_forge_later") for f in match): axes.append("TNFL")
+        surface = "key-agreement" if ("ECDH" in alg or "X25519" in alg) else "signature"
+        horizon = "long-lived" if any(f.get("tnfl_horizon")=="long-lived" for f in match) else "standard"
+        std = select(surface, horizon)
         steps.append({"algorithm":alg,"sites":count,"replacement":match[0]["replacement"],
+          "standard":f"{std['algorithm']} ({[k for k,v in __import__('aegis.standards',fromlist=['STANDARDS']).STANDARDS.items() if v is std][0]})",
           "risk_axes":axes,
           "priority":("P0 - "+" + ".join(axes)) if ("HNDL" in axes or "TNFL-long-lived" in axes) else "P1",
-          "tnfl_action":("RE-ANCHOR NOW: countersign the existing long-lived evidence with ML-DSA-65 while the classical signature is still unforgeable, so its provenance survives the day the classical scheme falls. Hybrid-sign all new evidence. Waiting is the loss: after CRQC, nobody can tell the original from a forgery." if "TNFL-long-lived" in axes else ("Hybrid-sign new artifacts; inventory what already-signed evidence must still verify after 2035 and re-anchor that subset." if "TNFL" in axes else None)),
+          "tnfl_action":("RE-ANCHOR NOW: countersign the existing long-lived evidence NOW with ML-DSA-65 (FIPS 204) plus an SLH-DSA anchor (FIPS 205, hash-based, for the longest-lived records) while the classical signature is still unforgeable, so its provenance survives the day the classical scheme falls. Hybrid-sign all new evidence. Waiting is the loss: after CRQC, nobody can tell the original from a forgery." if "TNFL-long-lived" in axes else ("Hybrid-sign new artifacts; inventory what already-signed evidence must still verify after 2035 and re-anchor that subset." if "TNFL" in axes else None)),
           "approach":"hybrid first (classical + PQC in parallel), differential-test, then pure PQC cutover",
           "verification":["differential fuzz vs classical implementation","mutation gate: tests must fail when PQC fix is reverted","byte-for-byte behavioral equivalence on non-crypto outputs"]})
     steps.sort(key=lambda s:(s["priority"],-s["sites"]))

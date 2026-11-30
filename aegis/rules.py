@@ -22,7 +22,7 @@ RULES = [
  ("AES_WEAK_ECB", r"AES.*ECB|MODE_ECB|aes-.*-ecb", "AES-ECB / weak mode", "symmetric", 5, False, "AES-256-GCM", "-"),
  ("JWT_CLASSICAL", r"jsonwebtoken|jwt\.sign|RS256|ES256(?![0-9])", "JWT RS256/ES256", "token signing", 8, False, "Hybrid ML-DSA JWT (alg migration plan required)", "FIPS 204"),
  ("TLS_CLASSICAL", r"tls|TLS|openssl|rustls|boringssl", "TLS stack reference", "transport", 7, True, "TLS 1.3 with hybrid ML-KEM key exchange", "FIPS 203"),
- ("X509", r"x509|X509|Certificate::|asn1|ASN\.1", "X.509 / ASN.1", "certificate", 7, False, "PQC / hybrid X.509 (ML-DSA certs)", "FIPS 204"),
+ ("X509", r"x509|X509|Certificate::|asn1|ASN\.1", "X.509 / ASN.1", "certificate", 7, False, "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)", "FIPS 204"),
 ]
 LANGUAGES = {".rs":"Rust",".go":"Go",".py":"Python",".ts":"TypeScript",".js":"JavaScript",".java":"Java",".cpp":"C++",".cc":"C++",".c":"C",".h":"C/C++ header",".rb":"Ruby",".cs":"C#"}
 SKIP_DIRS = {".git","node_modules","target","vendor","__pycache__",".venv","dist","build"}

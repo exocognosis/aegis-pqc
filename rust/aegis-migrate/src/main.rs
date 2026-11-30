@@ -26,7 +26,7 @@ fn rules() -> Vec<(&'static str, Regex, &'static str, u8, bool, &'static str)> {
         ("X25519", mk(r"X25519|ECDH|Curve25519|curve25519|x25519"), "X25519/ECDH", 10, true, "Hybrid X25519 + ML-KEM-768"),
         ("SHA1_MD5", mk(r"SHA-?1|MD5|sha1\(|md5\("), "SHA-1/MD5", 6, false, "SHA-256/SHA3-256"),
         ("JWT", mk(r"jsonwebtoken|jwt\.sign|RS256|ES256"), "JWT RS256/ES256", 8, false, "Hybrid ML-DSA JWT"),
-        ("X509", mk(r"x509|X509|ASN\.1"), "X.509 / ASN.1", 7, false, "PQC / hybrid X.509"),
+        ("X509", mk(r"x509|X509|ASN\.1"), "X.509 / ASN.1", 7, false, "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)"),
         ("TLS", mk(r"tls|TLS|openssl|rustls|boringssl"), "TLS stack reference", 7, true, "TLS 1.3 with hybrid ML-KEM key exchange"),
         ("DSA_DH", mk(r"\bDSA\b|DiffieHellman|\bdh_key|modp"), "DSA/DH", 8, true, "ML-DSA-65 / ML-KEM-1024"),
         ("AES_ECB", mk(r"AES.*ECB|MODE_ECB|aes-.*-ecb"), "AES-ECB / weak mode", 5, false, "AES-256-GCM"),
@@ -81,6 +81,7 @@ fn main() {
     let tnfl_ll = findings.iter().filter(|f| f.tnfl_long_lived).count();
     println!("files={} lines={} findings={} harvest_now_decrypt_later={} trust_now_forge_later={} tnfl_long_lived={}", files, loc, findings.len(), hndl, tnfl, tnfl_ll);
     println!("merkle_root={}", merkle_root(&leaves));
+    println!("standards: FIPS 203 ML-KEM (key establishment) | FIPS 204 ML-DSA (signatures) | FIPS 205 SLH-DSA (hash-based long-lived signatures)");
     for f in &findings { println!("  [sev {}] {} {}:{} -> {}", f.severity, f.algorithm, f.file, f.line, f.replacement); }
     // Planner parity: per-algorithm migration plan, P0 = any HNDL site in the group.
     let mut groups: std::collections::BTreeMap<&str, (usize, bool, &str)> = std::collections::BTreeMap::new();

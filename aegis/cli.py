@@ -7,6 +7,8 @@ def main(argv=None):
     argv=argv or sys.argv[1:]
     if argv and argv[0]=="migrate":
         return migrate_cmd(argv[1:])
+    if argv and argv[0]=="reanchor":
+        return reanchor_cmd(argv[1:])
     if argv and argv[0]=="fuzz":
         return fuzz_cmd(argv[1:])
     if argv and argv[0]=="migrate-go":
@@ -31,7 +33,8 @@ def main(argv=None):
         open(os.path.join(out,name),"w").write(json.dumps(data,indent=2))
     md=["# Aegis-PQC Migration Report","",f"Repo: `{inv['root']}`  |  Files scanned: {inv['files_scanned']}  |  Lines: {inv['lines_scanned']}",
         f"**Findings: {inv['finding_count']}**  |  Harvest-now-decrypt-later exposures: **{inv['hndl_exposures']}**  |  Trust-now-forge-later exposures: **{inv.get('tnfl_exposures',0)}** (long-lived: **{inv.get('tnfl_long_lived',0)}**)","",
-        "NIST IR 8547 (final): quantum-vulnerable public-key crypto deprecated after 2030, disallowed after 2035.","","## By algorithm"]
+        "NIST IR 8547 (final): quantum-vulnerable public-key crypto deprecated after 2030, disallowed after 2035.",
+        "Standards coverage: FIPS 203 ML-KEM (key establishment) | FIPS 204 ML-DSA (signatures) | FIPS 205 SLH-DSA (hash-based long-lived signatures)","","## By algorithm"]
     for a,c in inv["by_algorithm"].items(): md.append(f"- {a}: {c}")
     md+=["","## Migration plan"]
     for s in pl["steps"]:
@@ -152,3 +155,19 @@ def fuzz_cmd(argv):
     print(f"  failures: {len(stats['failures'])}")
     print(f"Report: {path}" + (" | Vectors: "+os.path.join(tree,"test-vectors.json") if vectors else ""))
     return 0 if stats["passed"] else 1
+
+def reanchor_cmd(argv):
+    import json as _json
+    from .reanchor import reanchor, verify_anchor
+    if argv[0]=="verify":
+        anchor=_json.load(open(argv[1])); evidence=open(argv[2],"rb").read()
+        checks=verify_anchor(anchor, evidence); print(_json.dumps(checks, indent=2))
+        return 0 if checks["verdict"].startswith("ANCHORED") else 1
+    path=argv[0]; evidence=open(path,"rb").read()
+    anchor=reanchor(evidence, label=os.path.basename(path))
+    out=path+".anchor.json"; _json.dump(anchor, open(out,"w"), indent=2)
+    print(f"Re-anchored {path} ({len(evidence)} bytes)")
+    print(f"  evidence SHA3-256: {anchor['evidence_sha3_256'][:24]}...")
+    print(f"  ML-DSA-65 (FIPS 204): signed | SLH-DSA-SHA2-128f (FIPS 205): signed")
+    print(f"  Anchor record: {out}")
+    return 0

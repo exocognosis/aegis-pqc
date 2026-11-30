@@ -8,6 +8,17 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## Run v0.6
+
+All three NIST PQC standards are now load-bearing, each where it belongs:
+FIPS 203 ML-KEM-768 for key establishment, FIPS 204 ML-DSA-65 for general
+signatures and bundle signing, FIPS 205 SLH-DSA (hash-based, stateless) for
+the longest-lived signatures: firmware, root/offline CA, code signing, and
+re-anchors. The registry in aegis/standards.py is the single source of truth
+the planner and reports draw from. New: `aegis reanchor <evidence-file>`
+countersigns existing evidence under BOTH FIPS 204 and FIPS 205, and
+`aegis reanchor verify <anchor.json> <file>` checks it.
+
 ## Run v0.5
 
 Every finding now carries both risk axes. HNDL (harvest now, decrypt later)
