@@ -88,4 +88,7 @@ def bundle(inventory, plan, mutation_result=None):
         sig = sign_message(signing_message(body))
     except Exception as e:
         sig = {"algorithm": "ML-DSA-65 (FIPS 204)", "status": f"UNSIGNED - {type(e).__name__}: {e}"}
+        if verdict == "SHIP":
+            # No attestation, no ship: an unsigned bundle can never carry SHIP.
+            body["verdict"] = "HOLD - bundle unsigned (run `python -m aegis keygen`)"
     return {**body, "signature": sig}

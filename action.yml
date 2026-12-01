@@ -16,18 +16,19 @@ runs:
       with:
         python-version: "3.12"
     - shell: bash
-      run: pip install -r "$GITHUB_ACTION_PATH/requirements.txt"
+      run: pip install -r "$GITHUB_ACTION_PATH/requirements.txt" "$GITHUB_ACTION_PATH"
     - shell: bash
       # Inputs go through env vars, never ${{ }} inside the script (no shell injection).
       # Runs from the caller's workspace so "." means the caller's repo, not this action.
+      # Uses the installed `aegis` console script, never `python -m` from the workspace,
+      # so a caller repo containing its own aegis/ package cannot shadow the tool.
       working-directory: ${{ github.workspace }}
       env:
         AEGIS_PATH: ${{ inputs.path }}
         AEGIS_NAME: ${{ inputs.name }}
-        PYTHONPATH: ${{ github.action_path }}
       run: |
-        python -m aegis scan "$AEGIS_PATH" --out aegis-report
-        python -m aegis dashboard "$AEGIS_PATH" --name "$AEGIS_NAME" --out aegis-dashboard.html
+        aegis scan "$AEGIS_PATH" --out aegis-report
+        aegis dashboard "$AEGIS_PATH" --name "$AEGIS_NAME" --out aegis-dashboard.html
     - uses: actions/upload-artifact@v4
       with:
         name: aegis-pqc-report

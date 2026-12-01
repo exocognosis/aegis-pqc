@@ -142,6 +142,8 @@ def test_missing_key_is_an_error_not_a_new_identity(tmp_path, monkeypatch):
     monkeypatch.setenv("AEGIS_HOME", str(tmp_path / "empty"))
     inv = scan_path(SAMPLE); b = bundle(inv, plan(inv))
     assert b["signature"]["status"].startswith("UNSIGNED") and "keygen" in b["signature"]["status"]
+    shipped = bundle(inv, plan(inv), {"passed": True})
+    assert shipped["verdict"].startswith("HOLD"), "unsigned bundle must never carry SHIP"
     assert not (tmp_path / "empty").exists()
 
 

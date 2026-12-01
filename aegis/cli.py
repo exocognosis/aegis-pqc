@@ -194,8 +194,11 @@ def reanchor_cmd(argv):
         with open(argv[2],"rb") as f: evidence=f.read()
         checks=verify_anchor(anchor, evidence, _trust_args(argv[3:]) or trusted_from_env()); print(_json.dumps(checks, indent=2))
         return 0 if checks["verdict"].startswith("ANCHORED") else 1
-    path=argv[0]; evidence=open(path,"rb").read()
-    anchor=reanchor(evidence, label=os.path.basename(path))
+    from .keystore import KeyMissing
+    path=argv[0]
+    with open(path,"rb") as f: evidence=f.read()
+    try: anchor=reanchor(evidence, label=os.path.basename(path).replace("|","_"))
+    except KeyMissing as e: print(e); return 1
     out=path+".anchor.json"; _json.dump(anchor, open(out,"w"), indent=2)
     print(f"Re-anchored {path} ({len(evidence)} bytes)")
     print(f"  evidence SHA3-256: {anchor['evidence_sha3_256'][:24]}...")
@@ -212,6 +215,8 @@ def keygen_cmd(argv):
     from .signing import keygen as bundle_keygen
     from .reanchor import keygen as anchor_keygen
     which=argv[0] if argv else "all"
+    if which=="--show":
+        return keygen_show()
     try:
         if which in ("bundle","all"):
             print(f"bundle key (ML-DSA-65) fingerprint: {bundle_keygen()}")
@@ -220,6 +225,19 @@ def keygen_cmd(argv):
             print(f"anchor key ML-DSA-65 fingerprint:  {ml}")
             print(f"anchor key SLH-DSA fingerprint:    {slh}")
     except FileExistsError as e:
-        print(f"refusing to overwrite existing key: {e.filename}"); return 1
+        print(f"refusing to overwrite existing key: {e.filename}"); keygen_show(); return 1
     print(f"keys stored under {keystore.home()} (mode 0600). Publish the fingerprints; verifiers pin them with --trust.")
     return 0
+
+def keygen_show():
+    """Print fingerprints of existing keys (what verifiers pin with --trust)."""
+    from . import keystore
+    found=False
+    for name,fields in (("aegis.key.json",[("bundle key (ML-DSA-65)","public_key")]),
+                        ("anchor.key.json",[("anchor key ML-DSA-65","ml_pk"),("anchor key SLH-DSA","slh_pk")])):
+        try: d=keystore.load(name)
+        except keystore.KeyMissing: continue
+        found=True
+        for label,f in fields: print(f"{label} fingerprint: {keystore.fp(keystore.unb64(d[f]))}")
+    if not found: print(f"no keys under {keystore.home()}; run `python -m aegis keygen`")
+    return 0 if found else 1
