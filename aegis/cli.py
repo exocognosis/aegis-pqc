@@ -1,7 +1,6 @@
 import sys, json, os
 from .scanner import scan_path
 from .planner import plan
-from .mutation import run_gate
 from .attest import bundle
 def main(argv=None):
     argv=argv or sys.argv[1:]
@@ -44,18 +43,22 @@ def main(argv=None):
         return migrate_kex_cmd(argv[1:])
     if argv and argv[0]=="migrate-rs":
         return migrate_rs_cmd(argv[1:])
+    if argv and argv[0]=="keygen":
+        return keygen_cmd(argv[1:])
     if argv and argv[0]=="verify-bundle":
-        import json as _j
-        from .signing import verify_bundle
-        ok,msg=verify_bundle(_j.load(open(argv[1]))); print(msg); return 0 if ok else 1
+        from .signing import verify_bundle, trusted_from_env
+        trusted=_trust_args(argv[2:]) or trusted_from_env()
+        with open(argv[1]) as f: data=json.load(f)
+        ok,msg=verify_bundle(data.get("bundle", data), trusted)
+        print(msg); return 0 if ok else 1
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis verify-bundle <attestation-bundle.json>")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|all]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint>\n  python -m aegis reanchor <file> | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp>")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
     if "--out" in argv: out=argv[argv.index("--out")+1]
     os.makedirs(out,exist_ok=True)
-    inv=scan_path(root); pl=plan(inv); mg=run_gate(inv,pl); b=bundle(inv,pl,mg)
+    inv=scan_path(root); pl=plan(inv); b=bundle(inv,pl)
     for name,data in [("inventory.json",inv),("migration-plan.json",pl),("attestation-bundle.json",b)]:
         open(os.path.join(out,name),"w").write(json.dumps(data,indent=2))
     md=["# Aegis-PQC Migration Report","",f"Repo: `{inv['root']}`  |  Files scanned: {inv['files_scanned']}  |  Lines: {inv['lines_scanned']}",
@@ -67,11 +70,10 @@ def main(argv=None):
     for s in pl["steps"]:
         md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
         if s.get("tnfl_action"): md.append(f"  - TNFL: {s['tnfl_action']}")
-    md+=["",f"## Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['total_mutants']} mutants killed, 100% required)",
-          "",f"## Attestation bundle",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
+    md+=["","## Attestation bundle (inventory only: a scan executes no migration and no mutation gate)",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
     open(os.path.join(out,"REPORT.md"),"w").write("\n".join(md)+"\n")
     print("\n".join(md)); print(f"\nArtifacts written to {out}/")
-    return 0 if mg["passed"] else 1
+    return 0
 if __name__=="__main__": raise SystemExit(main())
 
 def migrate_cmd(argv):
@@ -187,8 +189,10 @@ def reanchor_cmd(argv):
     import json as _json
     from .reanchor import reanchor, verify_anchor
     if argv[0]=="verify":
-        anchor=_json.load(open(argv[1])); evidence=open(argv[2],"rb").read()
-        checks=verify_anchor(anchor, evidence); print(_json.dumps(checks, indent=2))
+        from .signing import trusted_from_env
+        with open(argv[1]) as f: anchor=_json.load(f)
+        with open(argv[2],"rb") as f: evidence=f.read()
+        checks=verify_anchor(anchor, evidence, _trust_args(argv[3:]) or trusted_from_env()); print(_json.dumps(checks, indent=2))
         return 0 if checks["verdict"].startswith("ANCHORED") else 1
     path=argv[0]; evidence=open(path,"rb").read()
     anchor=reanchor(evidence, label=os.path.basename(path))
@@ -197,4 +201,25 @@ def reanchor_cmd(argv):
     print(f"  evidence SHA3-256: {anchor['evidence_sha3_256'][:24]}...")
     print(f"  ML-DSA-65 (FIPS 204): signed | SLH-DSA-SHA2-128f (FIPS 205): signed")
     print(f"  Anchor record: {out}")
+    return 0
+
+def _trust_args(argv):
+    return [argv[i+1].lower() for i,a in enumerate(argv) if a=="--trust" and i+1<len(argv)]
+
+def keygen_cmd(argv):
+    """Create signing keys explicitly. Never overwrites existing keys."""
+    from . import keystore
+    from .signing import keygen as bundle_keygen
+    from .reanchor import keygen as anchor_keygen
+    which=argv[0] if argv else "all"
+    try:
+        if which in ("bundle","all"):
+            print(f"bundle key (ML-DSA-65) fingerprint: {bundle_keygen()}")
+        if which in ("anchor","all"):
+            ml,slh=anchor_keygen()
+            print(f"anchor key ML-DSA-65 fingerprint:  {ml}")
+            print(f"anchor key SLH-DSA fingerprint:    {slh}")
+    except FileExistsError as e:
+        print(f"refusing to overwrite existing key: {e.filename}"); return 1
+    print(f"keys stored under {keystore.home()} (mode 0600). Publish the fingerprints; verifiers pin them with --trust.")
     return 0

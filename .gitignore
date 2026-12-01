@@ -5,3 +5,6 @@ target/
 reports/*/reference/
 reports/*/target/
 examples/rs-token-service/target/
+build/
+dist/
+*.egg-info/

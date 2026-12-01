@@ -3,6 +3,7 @@ HYBRID_GO = '''package tokenservice
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 )
@@ -16,6 +17,13 @@ type HybridSigner struct {
 	edPk ed25519.PublicKey
 	mlPk *mldsa65.PublicKey
 	mlSk *mldsa65.PrivateKey
+}
+
+// MlSeedFrom derives an independent ML-DSA-65 seed from a service seed, so the
+// same secret bytes are never used directly as keys for two algorithms. The
+// Ed25519 key keeps the original seed, preserving the existing public key.
+func MlSeedFrom(seed [32]byte) [32]byte {
+	return sha256.Sum256(append([]byte("aegis-hybrid-ml-dsa-65-seed-v1\\x00"), seed[:]...))
 }
 
 func NewHybridFromSeeds(edSeed, mlSeed [32]byte) *HybridSigner {
@@ -63,7 +71,7 @@ type TokenService struct {
 }
 
 func NewFromSeed(seed [32]byte) *TokenService {
-	return &TokenService{signer: NewHybridFromSeeds(seed, seed)}
+	return &TokenService{signer: NewHybridFromSeeds(seed, MlSeedFrom(seed))}
 }
 
 func (s *TokenService) PublicKeyBytes() []byte { return s.signer.EdPublicKeyBytes() }

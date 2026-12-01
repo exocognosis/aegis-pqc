@@ -29,6 +29,10 @@ def test_classical_transcript_rejected():
     a, b = KeyExchange(), KeyExchange()
     try: b.respond(a.public_key_bytes()); assert False, "classical-only transcript accepted"
     except ValueError: pass
+def test_existing_key_without_ml_keypair_refused():
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    try: KeyExchange(private_key=X25519PrivateKey.generate()); assert False, "fresh ML-KEM key silently generated"
+    except ValueError: pass
 def test_api_compat():
     a = KeyExchange(); assert len(a.public_key_bytes()) == 32
     m = a.public_material(); assert len(m["x25519"]) == 32 and len(m["ml_kem_768"]) == 1184
@@ -46,8 +50,10 @@ Classical exchange() is REMOVED: key agreement is the harvest-now-decrypt-later
 surface, so there is no classical fallback path. Use initiate/respond."""
 from hybrid_kex import HybridKeyExchange
 class KeyExchange:
-    def __init__(self, private_key=None):
-        self._kex = HybridKeyExchange(x_key=private_key)
+    def __init__(self, private_key=None, ml_keypair=None):
+        ml_pk, ml_sk = ml_keypair if ml_keypair is not None else (None, None)
+        self._kex = HybridKeyExchange(x_key=private_key, ml_pk=ml_pk, ml_sk=ml_sk)
+    def export_ml_keypair(self): return self._kex.export_ml_keypair()
     def public_key_bytes(self) -> bytes: return self._kex.public_material()["x25519"]
     def public_material(self): return self._kex.public_material()
     def initiate(self, peer_material): return self._kex.initiate(peer_material)

@@ -5,13 +5,23 @@ import struct
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pqcrypto.sign import ml_dsa_65
 _HDR = b"AEGIS-HYBRID-1"
+_ML_SIG_LEN = 3309
 class HybridSigner:
     def __init__(self, ed_key=None, ml_pk=None, ml_sk=None):
+        if (ml_pk is None) != (ml_sk is None):
+            raise ValueError("pass both ml_pk and ml_sk, or neither")
+        if ed_key is not None and ml_pk is None:
+            # A persisted Ed25519 identity needs its persisted ML-DSA half too;
+            # generating a fresh one would silently invalidate every issued token.
+            raise ValueError("existing Ed25519 key given without its ML-DSA-65 keypair; pass ml_pk/ml_sk (see export_ml_keypair)")
         self._ed = ed_key or Ed25519PrivateKey.generate()
         self._ed_pk = self._ed.public_key()
         if ml_pk is None: ml_pk, ml_sk = ml_dsa_65.keygen()
         self._ml_pk, self._ml_sk = bytes(ml_pk), bytes(ml_sk)
     def public_material(self): return {"ed25519": self._ed_pk.public_bytes_raw(), "ml_dsa_65": self._ml_pk}
+    def export_ml_keypair(self):
+        """(public, secret) ML-DSA-65 key bytes. Store the secret like the Ed25519 key."""
+        return self._ml_pk, self._ml_sk
     def sign(self, payload: bytes) -> bytes:
         ed_sig = self._ed.sign(payload); ml_sig = bytes(ml_dsa_65.sign(self._ml_sk, payload))
         return _HDR + struct.pack(">H", len(ed_sig)) + ed_sig + ml_sig
@@ -19,6 +29,7 @@ class HybridSigner:
         try:
             if not signature.startswith(_HDR): return False
             n = struct.unpack(">H", signature[len(_HDR):len(_HDR)+2])[0]
+            if n != 64 or len(signature) != len(_HDR) + 2 + 64 + _ML_SIG_LEN: return False
             ed_sig = signature[len(_HDR)+2:len(_HDR)+2+n]; ml_sig = signature[len(_HDR)+2+n:]
             self._ed_pk.verify(ed_sig, payload)
             ml_dsa_65.verify(self._ml_pk, payload, ml_sig)

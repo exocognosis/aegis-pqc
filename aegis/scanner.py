@@ -1,4 +1,5 @@
 import os, re, json, hashlib
+from . import __version__
 from .rules import RULES, LANGUAGES, SKIP_DIRS, TNFL_BASE, TNFL_LONG_LIVED
 COMPILED = [(rid, re.compile(pat), alg, cat, sev, hndl, rep, fips) for rid,pat,alg,cat,sev,hndl,rep,fips in RULES]
 
@@ -35,7 +36,7 @@ def scan_path(root):
     except Exception:
         pass
     findings.sort(key=lambda f:(-f["severity"],f["file"],f["line"]))
-    return {"tool":"aegis-pqc","version":"0.1.0","root":os.path.abspath(root),
+    return {"tool":"aegis-pqc","version":__version__,"root":os.path.abspath(root),
       "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),
       "hndl_exposures":sum(1 for f in findings if f["harvest_now_decrypt_later"]),
       "tnfl_exposures":sum(1 for f in findings if f["trust_now_forge_later"]),

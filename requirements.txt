@@ -1,3 +1,4 @@
-pqcrypto>=1.0.0
-cryptography>=42
-pytest>=8
+# Pinned for reproducible CI, Docker and Action runs. Ranges live in pyproject.toml.
+pqcrypto==1.0.0
+cryptography==50.0.2
+pytest==9.2.0

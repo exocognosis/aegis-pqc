@@ -2,7 +2,7 @@ name: "Aegis-PQC Scan"
 description: "Scan a repository for quantum-vulnerable cryptography, generate a CBOM and a client migration dashboard (HNDL + TNFL axes, FIPS 203/204/205)."
 inputs:
   path:
-    description: "Path to scan"
+    description: "Path to scan, relative to the workspace"
     required: false
     default: "."
   name:
@@ -16,15 +16,22 @@ runs:
       with:
         python-version: "3.12"
     - shell: bash
-      run: pip install pqcrypto cryptography
+      run: pip install -r "$GITHUB_ACTION_PATH/requirements.txt"
     - shell: bash
+      # Inputs go through env vars, never ${{ }} inside the script (no shell injection).
+      # Runs from the caller's workspace so "." means the caller's repo, not this action.
+      working-directory: ${{ github.workspace }}
+      env:
+        AEGIS_PATH: ${{ inputs.path }}
+        AEGIS_NAME: ${{ inputs.name }}
+        PYTHONPATH: ${{ github.action_path }}
       run: |
-        python -m aegis scan "${{ inputs.path }}" --out aegis-report
-        python -m aegis dashboard "${{ inputs.path }}" --name "${{ inputs.name }}" --out aegis-dashboard.html
-      working-directory: ${{ github.action_path }}
+        python -m aegis scan "$AEGIS_PATH" --out aegis-report
+        python -m aegis dashboard "$AEGIS_PATH" --name "$AEGIS_NAME" --out aegis-dashboard.html
     - uses: actions/upload-artifact@v4
       with:
         name: aegis-pqc-report
         path: |
-          ${{ github.action_path }}/aegis-dashboard.html
-          ${{ github.action_path }}/aegis-dashboard-cbom.json
+          ${{ github.workspace }}/aegis-report/
+          ${{ github.workspace }}/aegis-dashboard.html
+          ${{ github.workspace }}/aegis-dashboard-cbom.json

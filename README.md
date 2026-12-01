@@ -8,6 +8,30 @@ migration to NIST PQC (ML-KEM, FIPS 203; ML-DSA, FIPS 204; SLH-DSA, FIPS 205),
 and refuses to ship anything that does not pass a mutation gate and produce a
 Merkle-committed, ML-DSA-65 signed attestation bundle.
 
+## v0.9: trust model (breaking)
+
+    pip install -e .                       # or: pip install -r requirements.txt
+    python -m aegis keygen                 # explicit; prints signer fingerprints, never overwrites
+    python -m aegis migrate examples/py-token-service out/py
+    python -m aegis verify-bundle out/py/aegis-run.json --trust <bundle-fingerprint>
+    python tools/aegis-verify.py bundle out/py/aegis-run.json --trust <bundle-fingerprint>
+
+- Bundle format 1.0: the ML-DSA-65 signature covers the whole canonical bundle
+  (verdict, mutation gate, hashes, version, time), not just the Merkle root.
+- Verifiers require a pinned signer fingerprint (`--trust` or
+  `AEGIS_TRUSTED_KEYS`). A key embedded in a bundle proves nothing on its own.
+- Merkle tree per RFC 6962 (leaf/node domain separation, no odd-node duplication).
+- Re-anchor records bind the evidence hash, timestamp and label into the signed
+  payload; both FIPS 204 and FIPS 205 keys must be pinned. The anchor time is
+  the signer's own clock: pair it with an RFC 3161 timestamp for third-party time.
+- `aegis scan` attests an inventory only and can never say SHIP; only a
+  migration whose real mutation gate passed can.
+- Keys live in `$AEGIS_HOME` (default `~/.aegis`), are created only by
+  `aegis keygen`, atomically with mode 0600. Plaintext on disk: use
+  `AEGIS_SIGNER=kms` (KMS key spec ML_DSA_65, algorithm ML_DSA_SHAKE_256) for production.
+- Bundles under `reports/` predate format 1.0 and will not verify with the v0.9 verifiers.
+- "FIPS 203/204/205" means the algorithms; `pqcrypto` is not a CMVP-validated module.
+
 ## Run v0.8
 
 The Month 1 engine list is complete. Standalone verifier

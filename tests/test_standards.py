@@ -13,11 +13,12 @@ def test_registry_covers_all_three():
     assert select("signature")["algorithm"].startswith("ML-DSA")
     assert select("signature","long-lived")["algorithm"].startswith("SLH-DSA")
     assert "205" in coverage_line()
-def test_reanchor_dual_signature():
+def test_reanchor_dual_signature(aegis_home):
     ev=b"finalized history checkpoint, block 18273645, classical sig in original record"
     a=reanchor(ev, label="test")
-    ok=verify_anchor(a, ev); assert ok["verdict"].startswith("ANCHORED"), ok
-    bad=verify_anchor(a, ev+b"x"); assert bad["verdict"]=="FAILED" and not bad["evidence_hash_matches"]
+    trusted=[aegis_home["anchor_ml"], aegis_home["anchor_slh"]]
+    ok=verify_anchor(a, ev, trusted); assert ok["verdict"].startswith("ANCHORED"), ok
+    bad=verify_anchor(a, ev+b"x", trusted); assert bad["verdict"]=="FAILED" and not bad["evidence_hash_matches"]
 def test_planner_names_standards():
     pl=plan(scan_path(os.path.join(os.path.dirname(__file__),"..","examples","vuln-sample")))
     assert all("standard" in s and "FIPS" in s["standard"] for s in pl["steps"])

@@ -4,6 +4,15 @@ use ed25519_dalek::{Signature as EdSignature, SigningKey as EdKey, VerifyingKey 
 use ml_dsa::{MlDsa65, SigningKey as MlKey, VerifyingKey as MlPk, Signature as MlSignature,
              signature::{DigestSigner, DigestVerifier, Keypair, digest::Update}};
 pub const HDR: &[u8] = b"AEGIS-HYBRID-1";
+/// Derive an independent ML-DSA-65 seed from a service seed, so the same secret
+/// bytes are never used directly as keys for two algorithms. The Ed25519 key
+/// keeps the original seed, preserving the existing public key.
+pub fn ml_seed_from(seed: &[u8; 32]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    Digest::update(&mut h, b"aegis-hybrid-ml-dsa-65-seed-v1\\x00"); Digest::update(&mut h, seed);
+    Digest::finalize(h).into()
+}
 pub struct HybridSigner { ed: EdKey, ed_pk: EdPk, ml: MlKey<MlDsa65>, ml_pk: MlPk<MlDsa65> }
 impl HybridSigner {
     pub fn from_seeds(ed_seed: [u8; 32], ml_seed: [u8; 32]) -> Self {
@@ -38,7 +47,7 @@ mod hybrid;
 use hybrid::HybridSigner;
 pub struct TokenService { signer: HybridSigner }
 impl TokenService {
-    pub fn from_seed(seed: [u8; 32]) -> Self { Self { signer: HybridSigner::from_seeds(seed, seed) } }
+    pub fn from_seed(seed: [u8; 32]) -> Self { Self { signer: HybridSigner::from_seeds(seed, hybrid::ml_seed_from(&seed)) } }
     pub fn public_key_bytes(&self) -> [u8; 32] { self.signer.ed_public_key_bytes() }
     pub fn sign(&self, payload: &[u8]) -> Vec<u8> { self.signer.sign(payload) }
     pub fn verify(&self, payload: &[u8], signature: &[u8]) -> bool { self.signer.verify(payload, signature) }
@@ -74,4 +83,5 @@ edition = "2021"
 ed25519-dalek = "2"
 signature = "2"
 ml-dsa = "0.1"
+sha2 = "0.10"
 '''

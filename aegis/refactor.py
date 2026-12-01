@@ -25,6 +25,14 @@ def test_pqc_presence_classical_sig_rejected():
     for m in CORPUS: assert h.verify(m, c.sign(m)) is False, "classical-only signature accepted: PQC half missing"
 def test_api_compat():
     h = TokenService(); assert isinstance(h.public_key_bytes(), (bytes, bytearray))
+def test_keys_persist_across_instances():
+    a = TokenService()
+    b = TokenService(private_key=a._signer._ed, ml_keypair=a.export_ml_keypair())
+    for m in CORPUS: assert b.verify(m, a.sign(m)) is True
+def test_existing_key_without_ml_keypair_refused():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    try: TokenService(private_key=Ed25519PrivateKey.generate()); assert False, "fresh ML-DSA key silently generated"
+    except ValueError: pass
 '''
 def refactor_py_ed25519(src_dir, out_dir):
     target=os.path.join(src_dir,"token_service.py")
@@ -39,8 +47,10 @@ def refactor_py_ed25519(src_dir, out_dir):
 Public API unchanged (sign / verify / public_key_bytes)."""
 from hybrid_signer import HybridSigner
 class TokenService:
-    def __init__(self, private_key=None):
-        self._signer = HybridSigner(ed_key=private_key)
+    def __init__(self, private_key=None, ml_keypair=None):
+        ml_pk, ml_sk = ml_keypair if ml_keypair is not None else (None, None)
+        self._signer = HybridSigner(ed_key=private_key, ml_pk=ml_pk, ml_sk=ml_sk)
+    def export_ml_keypair(self): return self._signer.export_ml_keypair()
     def public_key_bytes(self): return self._signer.public_material()["ed25519"]
     def public_material(self): return self._signer.public_material()
     def sign(self, payload: bytes) -> bytes: return self._signer.sign(payload)
