@@ -166,8 +166,10 @@ class SandboxRunner:
                                  self.backend == "docker", self.backend)
         except subprocess.TimeoutExpired as e:
             if self.backend == "docker":
-                # Killing the docker CLI does not stop the container; kill it by name (--rm then removes it).
-                subprocess.run(["docker", "kill", name], capture_output=True, timeout=30, check=False)
+                # Killing the docker CLI does not stop the container. `docker rm -f` kills it by name and returns
+                # only once it is removed (`docker kill` returns before --rm's asynchronous removal, so the
+                # container could still be listed, and still hold the work dir, right after a timeout).
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=60, check=False)
             out = (e.stdout or b"")[-20000:] if isinstance(e.stdout, bytes) else (e.stdout or "")[-20000:]
             return SandboxResult(124, out if isinstance(out, str) else out.decode(errors="replace"), "timeout",
                                  True, self.backend == "docker", self.backend)
