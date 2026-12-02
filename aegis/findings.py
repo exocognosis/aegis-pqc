@@ -73,8 +73,10 @@ def is_confirmed(f) -> bool:
 
 
 def ranked(findings) -> list:
-    """The findings that rank, score and feed topology: confirmed and not in a test file."""
-    return [f for f in findings if is_confirmed(f) and "test" not in f.get("context_flags", ())]
+    """The findings that rank, score and feed topology: confirmed, not in a test file, not suppressed and not in
+    the baseline (aegis/suppress.py)."""
+    return [f for f in findings if is_confirmed(f) and "test" not in f.get("context_flags", ())
+            and not f.get("suppression") and not f.get("baseline")]
 
 
 # ------------------------------------------------------------------ string literals passed to calls
