@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass
 
 from ..findings import is_test_path as _is_test_path
+from ..suppress import silenced
 from ..go_template import HYBRID_GO
 from ..hybrid_template import HYBRID_SIGNER
 from ..kex_template import HYBRID_KEX
@@ -165,7 +166,7 @@ def plan(inventory: dict) -> tuple[list[WorkItem], list[dict]]:
     for f in inventory["findings"]:
         pol = by_rule.get(f["rule"])
         flags = set(f.get("context_flags", ()))
-        reason = ("no remediation policy for rule " + f["rule"] if not pol else
+        reason = silenced(f) or ("no remediation policy for rule " + f["rule"] if not pol else
                   "test file: tests are updated by the item that migrates the code they test" if
                   ("test" in flags or _is_test(f["file"])) else
                   "mention in a comment or docstring, not a usage" if "comment" in flags else
