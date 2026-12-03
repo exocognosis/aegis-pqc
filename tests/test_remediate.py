@@ -402,14 +402,27 @@ def test_bad_test_proposals_are_rejected(tmp_path, bad, expect):
     assert rec["items"][0]["verdict"] == "SHIP" and expect in port.calls[2]["user"]
 
 
-def test_zero_mutant_patch_holds(tmp_path):
+def _comment_only_patch():
     (w,) = items_for("wrapper")
     src = Path(FIX, "wrapper", "before", "auth", "signer.py").read_text().splitlines(True)
     diff = "".join(difflib.unified_diff(src, [src[0], "# PQC migration pending review\n", *src[1:]],
                                         "a/auth/signer.py", "b/auth/signer.py"))
-    rec, port = run(tmp_path, "wrapper", [proposal(w.id, diff, ["auth/signer.py"])])
+    return proposal(w.id, diff, ["auth/signer.py"])
+
+
+def test_zero_mutant_patch_holds(tmp_path, monkeypatch):
+    # The post-patch re-scan would HOLD this patch first (see below); stub it to reach the mutant generator.
+    from aegis.remediate import rescan
+    monkeypatch.setattr(rescan, "uncovered", lambda *a, **k: [])
+    rec, port = run(tmp_path, "wrapper", [_comment_only_patch()])
     (it,) = rec["items"]
     assert it["state"] == "HOLD" and it["verdict"].startswith("HOLD - no mutants") and len(port.calls) == 1
+
+
+def test_comment_only_patch_holds_at_rescan(tmp_path):
+    rec, port = run(tmp_path, "wrapper", [_comment_only_patch()])
+    (it,) = rec["items"]
+    assert it["verdict"].startswith("HOLD - post-patch re-scan: classical sign at auth/signer.py:") and len(port.calls) == 1
 
 
 def test_token_equivalent_mutants_need_human_justification(tmp_path, aegis_home):
@@ -519,3 +532,66 @@ def test_repo_ref_strips_credentials_and_ignores_parent_repos(tmp_path):
     assert ref == "https://git.example.com/org/svc.git" and len(commit) == 40
     (r / "sub").mkdir()
     assert _repo_ref(str(r / "sub")) == ("sub", None)
+
+
+# ------------------------------------------------------------ post-patch re-scan
+
+def _decoy_half_migration():
+    """decoy_hmac with only issue() migrated: receipts gain a separate ML-DSA field, and check() still verifies the
+    64-byte Ed25519 signature alone. Existing tests pass; the mutation gate would only mutate issue()."""
+    (w,) = items_for("decoy_hmac")
+    src = Path(FIX, "decoy_hmac", "before", "billing", "receipts.py").read_text()
+    new = (src.replace("import json\n", "import json\n\nfrom pqcrypto.sign import ml_dsa_65\n", 1)
+              .replace("        self._sk = Ed25519PrivateKey.generate()\n",
+                       "        self._sk = Ed25519PrivateKey.generate()\n"
+                       "        self._ml_pk, self._ml_sk = ml_dsa_65.keygen()\n", 1)
+              .replace('        return {"body": body, "sig": self._sk.sign(body.encode()).hex()}\n',
+                       '        msg = body.encode()\n'
+                       '        return {"body": body, "sig": self._sk.sign(msg).hex(),\n'
+                       '                "sig_ml_dsa_65": bytes(ml_dsa_65.sign(self._ml_sk, msg)).hex()}\n', 1))
+    assert new.count("ml_dsa_65") == 4
+    diff = "".join(difflib.unified_diff(src.splitlines(True), new.splitlines(True),
+                                        "a/billing/receipts.py", "b/billing/receipts.py"))
+    return w, proposal(w.id, diff, ["billing/receipts.py"], ["pqcrypto"])
+
+
+def test_rescan_holds_classical_verify_left_without_pqc_companion(tmp_path):
+    w, p = _decoy_half_migration()
+    rec, port = run(tmp_path, "decoy_hmac", [p])
+    (it,) = rec["items"]
+    assert it["state"] == "HOLD" and it["bundle"] is None and len(port.calls) == 1, it["transitions"]
+    assert "TESTS_PASS" in [t["state"] for t in it["transitions"]] and it["mutants"] == []
+    assert it["verdict"].startswith("HOLD - post-patch re-scan: classical verify at billing/receipts.py:")
+    assert "in ReceiptBook.check" in it["verdict"] and "no PQC companion" in it["verdict"]
+    (left,) = it["findings_left"]
+    assert left["kind"] == "verify" and left["symbol"] == "ReceiptBook.check"
+
+
+@pytest.mark.parametrize("name", sorted(n for n in os.listdir(FIX) if os.path.isdir(os.path.join(FIX, n, "after"))))
+def test_rescan_passes_every_reference_migration(name):
+    from aegis.remediate import rescan
+    b, a = os.path.join(FIX, name, "before"), os.path.join(FIX, name, "after")
+    ib, ia = scan_path(b), scan_path(a)
+    for w in plan_work_items(ib):
+        assert rescan.uncovered(b, ib, a, ia, w.files) == [], name
+
+
+def test_rescan_companion_may_sit_in_a_direct_caller(tmp_path):
+    from aegis.remediate import rescan
+    (tmp_path / "pre").mkdir(); (tmp_path / "post").mkdir()
+    pre = ("from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey\n"
+           "class S:\n"
+           "    def __init__(self):\n"
+           "        self.sk = Ed25519PrivateKey.generate()\n"
+           "    def _ed(self, m):\n"
+           "        return self.sk.sign(m)\n"
+           "    def sign(self, m):\n"
+           "        return self._ed(m)\n")
+    post = pre.replace("return self._ed(m)\n", "return self._ed(m) + ml_dsa_65.sign(self.ml, m)\n")
+    (tmp_path / "pre" / "s.py").write_text(pre); (tmp_path / "post" / "s.py").write_text(post)
+    ip, iq = scan_path(str(tmp_path / "pre")), scan_path(str(tmp_path / "post"))
+    assert [s.symbol for s, _ in rescan.sites(str(tmp_path / "pre"), ip, ["s.py"])] == ["S._ed"]
+    # The classical half sits in a helper that the now-hybrid sign() calls: not a leftover path.
+    assert rescan.uncovered(str(tmp_path / "pre"), ip, str(tmp_path / "post"), iq, ["s.py"]) == []
+    # Unchanged code is still flagged.
+    assert [s.symbol for s in rescan.uncovered(str(tmp_path / "pre"), ip, str(tmp_path / "pre"), ip, ["s.py"])] == ["S._ed"]

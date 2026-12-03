@@ -1,6 +1,7 @@
 """Remediation orchestrator: one deterministic state machine per work item.
 
     PLANNED -> CONTEXT_BUILT -> PATCH_PROPOSED -> PATCH_APPLIED -> TESTS_PASS -> PATCHED
+    PATCHED -> HOLD when a post-patch re-scan finds a classical sign/verify path left without a PQC companion
     any failure -> RETRY (deterministic feedback only, within budget) -> HOLD
 
 After PATCHED: MUTANTS_GENERATED -> TESTS_PROPOSED -> DIFF_TESTS_PASS ->
@@ -36,6 +37,7 @@ from ..scanner import scan_path
 from . import eligibility as elig
 from . import mutants as mutgen
 from . import patch as patcher
+from . import rescan
 from .context import ContextTooLarge, build_context
 from .workitems import ALLOWED_DEPS, WorkItem, is_test_path, policy_definition
 from .workitems import plan as plan_items
@@ -81,6 +83,7 @@ class ItemRun:
     pr: dict | None = None
     findings: list = field(default_factory=list)
     eligibility: dict | None = None
+    findings_left: list = field(default_factory=list)
     usage: dict = field(default_factory=lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0, "latency_ms": 0})
 
     def to(self, state: str, note: str = ""):
@@ -230,6 +233,13 @@ class Orchestrator:
             guard = (elig.protected_ids(now, w), {f["id"]: f for f in now["findings"]})
             diff = self._patch_phase(tree, w, it, cmd, guard)
             if diff is None:
+                return
+            # The mutation gate sees only added code: re-scan for classical sign/verify paths the patch left alone.
+            left = rescan.uncovered(pre, now, tree, scan_path(tree), w.files)
+            if left:
+                reason = rescan.hold_reason(left)
+                it.findings_left = [asdict(s) for s in left]
+                it.to("HOLD", reason); it.verdict = f"HOLD - {reason}"
                 return
             muts = mutgen.generate(tree, diff)
             it.mutants = [{"id": m.id, "fingerprint": m.fingerprint, "operator": m.operator, "path": m.path,
