@@ -21,8 +21,8 @@ Sigstore by the same workflow identity.
 4. The workflow checks that the tag matches the package version, then:
    - builds the sdist and wheel and runs `twine check`;
    - installs the wheel in a clean environment and scans `examples/vuln-sample`;
-   - writes a CycloneDX SBOM (`aegis-pqc-X.Y.Z.cdx.json`);
-   - signs the sdist, wheel and SBOM with Sigstore;
+   - writes a CycloneDX SBOM (`aegis-pqc-X.Y.Z.cdx.json`) and copies the standalone verifier (`aegis-verify.py`);
+   - signs the sdist, wheel, SBOM and verifier with Sigstore;
    - publishes the sdist and wheel to PyPI, with PEP 740 attestations;
    - creates the GitHub release with the CHANGELOG section as notes and attaches every file and its `.sigstore.json`
      bundle.
