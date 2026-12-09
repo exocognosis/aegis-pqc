@@ -4,6 +4,8 @@
 
 **Find quantum-vulnerable cryptography, migrate it to hybrid post-quantum, and prove the fix.**
 
+<sub>Built by [Rick Glenn / Exocognosis](https://exocognosis.com/)</sub>
+
 [![CI](https://github.com/exocognosis/aegis-pqc/actions/workflows/ci.yml/badge.svg)](https://github.com/exocognosis/aegis-pqc/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
@@ -188,6 +190,8 @@ aegis reanchor-artifact sbom.cdx.json --sig sbom.cdx.json.sig --classical-key ve
 
 To hand evidence to in-toto/DSSE tooling, wrap a run record: `aegis export-dsse out/run.json` writes a DSSE envelope (in-toto Statement v1, predicate = the signed Aegis bundle, envelope signed with ML-DSA-65 by the same pinned key); `aegis verify-dsse out/run.dsse.json --trust <fingerprint>` checks both signatures.
 
+The `aegis reanchor` checkpointing architecture (FIPS 204 + FIPS 205) evolved from the earlier Cosmos Hub PQC Sidecar, which was validated against every single-bit tampering of a certificate and byte-for-byte Rust/TypeScript verifier parity.
+
 For production signing, keep the key in AWS KMS: `AEGIS_SIGNER=kms`, `AEGIS_KMS_KEY_ID=...`, key spec `ML_DSA_65`.
 
 Releases on PyPI are built and Sigstore-signed by the release workflow, with a CycloneDX SBOM attached; see [docs/RELEASING.md](docs/RELEASING.md#verifying-a-release-users) to verify one.
@@ -248,6 +252,18 @@ tests/                 unit + adversarial trust-model tests
 ## Contributing
 
 New detection rules, migration patterns and real-world false-positive reports are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). No contributor license agreement is required: by contributing, you license your contribution under Apache-2.0. Questions and ideas belong in [GitHub Discussions](https://github.com/exocognosis/aegis-pqc/discussions), bugs and false positives in [Issues](https://github.com/exocognosis/aegis-pqc/issues), and code in pull requests. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Architecture & custom migrations
+
+Aegis-PQC is open-source public infrastructure under the Apache License 2.0: use it, fork it, and run it in production without restriction. Nothing in this section is required to use it.
+
+If your team is planning a production post-quantum migration and needs hands-on help with:
+
+- Custom deterministic migration templates (Go, Rust, Java, C/C++, or proprietary internal SDKs)
+- AWS KMS / HSM signing integration and fleet-wide CI/CD rollout (`aegis fleet`)
+- Cryptographic architecture reviews, hybrid protocol design, or long-lived evidence re-anchoring
+
+you can reach out directly via [exocognosis.com](https://exocognosis.com/) or open a thread in [GitHub Discussions](https://github.com/exocognosis/aegis-pqc/discussions).
 
 ## License
 
