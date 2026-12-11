@@ -306,7 +306,8 @@ class Orchestrator:
             return
         if version and depres.python_satisfies(spec, version) is False:
             raise depres.ManifestError(f"the project requires Python {spec} and the sandbox has Python {version}; "
-                                       "use a sandbox image whose Python matches (AEGIS_SANDBOX_IMAGE)")
+                                       "use a sandbox image whose Python matches: `aegis setup <repo>` builds it "
+                                       "(or set AEGIS_SANDBOX_IMAGE)")
 
     def _deps_for(self, tree: str):
         """The dependency set for a tree. Rust: the vendor set built from that tree's Cargo.lock (a patch that added

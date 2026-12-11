@@ -31,6 +31,7 @@ COMMANDS = {
     "reanchor-artifact": "aegis.reanchor_artifact:cli_main",
     "remediate": "remediate_cmd",
     "sandbox": "_sandbox_cmd",
+    "setup": "setup_cmd",
     "tls-budget": "aegis.tls_budget:cli_main",
     "verify-bundle": "_verify_bundle_cmd",
     "verify-dsse": "_verify_dsse_cmd",
@@ -51,7 +52,7 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -602,7 +603,25 @@ def remediate_cmd(argv):
         port=AnswerBookPort(a.answers, model=a.answers_model)
     else:
         port=_make_port(a)
-    o=Orchestrator(port, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)),
+    runner=SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo))
+    ready=None
+    if not a.answers:
+        # Zero-token preflight before any model call: the model is only called if at least one item can ship.
+        # Replays (--answers) skip it so their numbered calls stay byte-identical.
+        pre=Orchestrator(None, runner, Budgets(), allow_unsandboxed=a.allow_unsandboxed, scope=sc,
+                         scope_override=a.scope_override,
+                         rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
+                         **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
+        ready=list(pre.get("ready") or [])
+        if not ready:
+            for r in pre.get("items") or []:
+                print(f"{r['id']}  {r.get('policy', '')}  {r.get('directory') or '.'}  {r['verdict']}")
+            if not (pre.get("signer") or {}).get("ready", True):
+                print(f"no bundle signing key: run `aegis setup {a.repo}` (creates it once, never overwrites)")
+            print(f"Preflight: no item is READY, so no model was called. Report: {a.out}/preflight/preflight.json")
+            return 1
+        print(f"Preflight: {len(ready)} READY item(s): {', '.join(ready)}")
+    o=Orchestrator(port, runner,
                    Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
@@ -611,7 +630,7 @@ def remediate_cmd(argv):
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
     print(f"Scope: {sc.id}@{sc.version} sha3={sc.sha3}" + (f"  OVERRIDE: {a.scope_override}" if a.scope_override else ""))
-    rec=o.run(a.repo, a.out)
+    rec=o.run(a.repo, a.out) if ready is None else o.run(a.repo, a.out, only=set(ready))
     for it in rec["items"]:
         print(f"{it['id']}  {it['policy']}  {it['directory'] or '.'}  attempts={it['attempts']}  "
               f"patch={it.get('patch_source', 'model')}  {it['verdict']}")
@@ -631,6 +650,49 @@ def remediate_cmd(argv):
         left=pending(a.answers)
         print(f"Answer book: {len(left)} request(s) awaiting an answer" + "".join(f"\n  {p}" for p in left))
     return 0 if rec["items"] and all(it["verdict"]=="SHIP" for it in rec["items"]) else 1
+
+
+def setup_cmd(argv):
+    """aegis setup <repo>: everything both migration paths need, idempotent. Creates the bundle signing key only if
+    none exists, builds the sandbox image the repository needs if it is not present, and saves the Python image choice
+    so no AEGIS_SANDBOX_IMAGE export is needed. Exit 0 ready, 1 build failed, 2 usage or no matching sandbox Python."""
+    from . import keystore
+    from . import sandbox_image as si
+    from .signing import keygen as bundle_keygen
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: aegis setup <repo>"); return 2
+    repo = argv[0]
+    if not os.path.isdir(repo):
+        print(f"not a directory: {repo}"); return 2
+    from . import __version__
+    rust = si.is_cargo(repo)
+    try:
+        py = None if rust else si.python_for(repo)
+    except ValueError as e:
+        print(f"no matching sandbox: {e}"); return 2
+    try:
+        d = keystore.load("aegis.key.json")
+        fp, state = keystore.fp(keystore.unb64(d["public_key"])), "existing"
+    except keystore.KeyMissing:
+        fp, state = bundle_keygen(), "created"
+    print(f"bundle key (ML-DSA-65) fingerprint: {fp}  ({state}; verifiers pin it with --trust)")
+    tag = si.RUST_LOCAL_TAG if rust else si.local_tag(py)
+    if si.image_present(tag) and si.image_version(tag) == __version__:
+        print(f"sandbox image {tag}: present (built by Aegis {__version__})")
+    else:
+        why = "built by another Aegis version" if si.image_present(tag) else "not built yet"
+        print(f"sandbox image {tag}: building ({why}; a few minutes once; tests run in it with no network)")
+        if si.build(tag=tag, python=py, rust=rust) != 0:
+            print(f"sandbox build failed for {tag}; is Docker running?"); return 1
+    print(f"runs on this repository pick {tag} automatically (chosen per repository; nothing global is saved)")
+    if os.environ.get("AEGIS_SANDBOX_IMAGE"):
+        print(f"note: AEGIS_SANDBOX_IMAGE={os.environ['AEGIS_SANDBOX_IMAGE']} is set and overrides that choice; "
+              "unset it to use the image built here")
+    print("\nReady. Either path gives a signed SHIP or a structured HOLD (sandbox, 100% mutation gate, signing on):")
+    print(f"  your model, Aegis drives:   aegis remediate {repo} --out out/run --agent-loop --provider anthropic")
+    print(f"  your coding agent drives:   claude mcp add aegis-pqc -- aegis mcp --workspace {os.path.abspath(repo)}")
+    print(f"  check a SHIP:               aegis verify-bundle out/run/tree/.aegis/attestations/<work_item>.json --trust {fp}")
+    return 0
 
 
 def preflight_cmd(argv):

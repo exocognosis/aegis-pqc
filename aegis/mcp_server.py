@@ -338,7 +338,7 @@ class AegisTools:
               "new_dependencies": patch["new_dependencies"]}
         port = AgentPort(str(agent)[:100] or "unknown-agent", patch, tests, pr)
         out = os.path.join(self.out_root, "runs", f"{w.id}-{attempt:02d}")
-        o = Orchestrator(port, self._runner(),
+        o = Orchestrator(port, self._runner(repo),
                          Budgets(patch_attempts=2, test_attempts=2), allow_unsandboxed=self.allow_unsandboxed,
                          rollout=self.rollout)
         rec = o.run(repo, out, only={w.id})
@@ -534,7 +534,7 @@ class AegisTools:
         from .remediate.orchestrator import Orchestrator, _hold_fields
         repo = self.ws.resolve(path)
         out = os.path.join(self.out_root, "preflight")
-        rep = Orchestrator(None, self._runner(), allow_unsandboxed=self.allow_unsandboxed,
+        rep = Orchestrator(None, self._runner(repo), allow_unsandboxed=self.allow_unsandboxed,
                            rollout=self.rollout).preflight(repo, out)
         dirty = self._worktree_hold(repo)
         if dirty:
@@ -632,8 +632,9 @@ class AegisTools:
                 self._holder.acquire()
             except C.ClaimError as e:
                 return {"error": str(e), "error_kind": "claim"}
-            pf = Orchestrator(None, self._runner(), allow_unsandboxed=self.allow_unsandboxed,
-                              rollout=self.rollout).preflight
+            def pf(src, out):
+                return Orchestrator(None, self._runner(src), allow_unsandboxed=self.allow_unsandboxed,
+                                    rollout=self.rollout).preflight(src, out)
             res = C.claim_next(fleet, led, holder=self._holder, fleet_dir=self.fleet_dir, now=time.time(),
                                ttl_s=self.claim_ttl, preflight=pf, actor=L.actor("mcp"))
             if res.get("path"):
@@ -688,10 +689,11 @@ class AegisTools:
                     "pull_requests_truncated": len(refreshed) > FLEET_LIST_CAP, "results": shown, **meta}
         return self._fleet(run)
 
-    def _runner(self):
+    def _runner(self, repo: str | None = None):
         from .sandbox import SandboxRunner
-        kw = {"image": self.image} if self.image else {}  # else the engine's default sandbox image
-        return SandboxRunner(backend=self.sandbox_backend, **kw)
+        from .sandbox_image import image_for
+        image = self.image or image_for(repo)  # else the engine's default sandbox image
+        return SandboxRunner(backend=self.sandbox_backend, **({"image": image} if image else {}))
 
     def _work_item(self, repo: str, work_item: str):
         from .remediate.workitems import plan as plan_items
@@ -830,6 +832,21 @@ def build_server(tools: AegisTools):
     return srv
 
 
+def readiness_line(image: str | None = None, workspace: str | None = None) -> str:
+    """One stderr line at start: the bundle signer this server will sign with (or how to create it) and the image."""
+    from . import keystore
+    from .sandbox_image import default_image, image_for
+    try:
+        d = keystore.load("aegis.key.json")
+        signer = f"signer {keystore.fp(keystore.unb64(d['public_key']))}"
+    except keystore.KeyMissing:
+        signer = "no bundle signing key: run `aegis setup <repo>` (SHIP needs it)"
+    except (KeyError, ValueError) as e:
+        signer = f"bundle signing key unreadable ({e}): run `aegis keygen --show`"
+    img = image or image_for(workspace) or default_image()
+    return f"ready check: {signer}; sandbox image {img} (for the workspace root; chosen per repository)"
+
+
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="aegis mcp", description="Aegis-PQC MCP server (stdio)")
@@ -857,6 +874,7 @@ def main(argv=None) -> int:
         ap.add_argument(f"--{f}", default=None, help=f"model {f} for --fleet-execute")
     a = ap.parse_args(argv)
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="aegis-mcp %(levelname)s %(message)s")
+    logging.getLogger("aegis-mcp").info(readiness_line(a.image, a.workspace))
     if a.reset_budgets:
         Budget(a.max_attempts).reset()
         print("attempt budgets reset", file=sys.stderr)

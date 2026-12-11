@@ -19,8 +19,51 @@ LOCAL_TAG = "aegis-sandbox-python:local"
 DOCKERFILE_REL = "docker/sandbox-python.Dockerfile"
 
 
+DEFAULT_PYTHON = "3.12"  # the interpreter of the default image (data/sandbox-python.Dockerfile)
+VERSION_LABEL = "org.aegis-pqc.version"  # set on images `aegis sandbox build` / `aegis setup` build
+
+
 def default_image() -> str:
     return os.environ.get("AEGIS_SANDBOX_IMAGE") or f"{REGISTRY_IMAGE}:{__version__}"
+
+
+def python_for(repo: str) -> str | None:
+    """The sandbox Python for a repository: None when the default image's interpreter satisfies its requires-python
+    (or it declares none), else the lowest pinned base that does. ValueError when no pinned base satisfies it."""
+    from .deps import python_satisfies, requires_python
+    spec = requires_python(repo)
+    if not spec or python_satisfies(spec, DEFAULT_PYTHON + ".0") is not False:
+        return None
+    for v in sorted(PYTHON_BASES, key=lambda x: tuple(int(n) for n in x.split("."))):
+        if python_satisfies(spec, v + ".0") is not False:
+            return v
+    raise ValueError(f"the project requires Python {spec}; pinned sandbox bases: "
+                     f"{', '.join([DEFAULT_PYTHON] + sorted(PYTHON_BASES))}")
+
+
+def image_present(tag: str) -> bool:
+    try:
+        r = subprocess.run(["docker", "image", "inspect", tag], capture_output=True, check=False)
+    except OSError:  # no docker on this machine
+        return False
+    return r.returncode == 0
+
+
+def image_version(tag: str) -> str | None:
+    """The Aegis version a local image was built by (its label), or None (absent, unlabelled, or no docker)."""
+    try:
+        r = subprocess.run(["docker", "image", "inspect", "--format",
+                            "{{ index .Config.Labels \"%s\" }}" % VERSION_LABEL, tag],
+                           capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    v = r.stdout.strip() if r.returncode == 0 else ""
+    return v if v and v != "<no value>" else None
+
+
+def is_cargo(repo: str) -> bool:
+    """Same rule as orchestrator.test_command: a root Cargo.toml (and no go.mod) means the tests are `cargo test`."""
+    return os.path.isfile(os.path.join(repo, "Cargo.toml")) and not os.path.exists(os.path.join(repo, "go.mod"))
 
 
 def missing_image_hint(image: str) -> str:
@@ -28,8 +71,9 @@ def missing_image_hint(image: str) -> str:
         return (f"sandbox image {image} is not available locally. Build it with `aegis sandbox build --rust` "
                 f"(tag aegis-sandbox-rust:local) or point AEGIS_SANDBOX_IMAGE / --image at a mirror.")
     return (f"sandbox image {image} is not available locally and could not be pulled. Pull the signed image, "
-            f"point AEGIS_SANDBOX_IMAGE / --image at a mirror, or build one with `aegis sandbox build` "
-            f"(tag {LOCAL_TAG}). A bare python image cannot run the tests offline.")
+            f"point AEGIS_SANDBOX_IMAGE / --image at a mirror, or build the one this repository needs with "
+            f"`aegis setup <repo>` (or `aegis sandbox build`, tag {LOCAL_TAG}). A bare python image cannot run the "
+            f"tests offline.")
 
 
 # Other interpreters for projects whose requires-python excludes the default image's. Same Dockerfile, same tools and
@@ -59,7 +103,8 @@ def dockerfile_text(python: str | None = None) -> str:
 def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False) -> int:
     """docker build from the packaged Dockerfile (stdin, no context). Returns the docker exit code."""
     text = rust_dockerfile_text() if rust else dockerfile_text(python)
-    r = subprocess.run(["docker", "build", "-t", tag, "-"], input=text, text=True, check=False)
+    r = subprocess.run(["docker", "build", "--label", f"{VERSION_LABEL}={__version__}", "-t", tag, "-"],
+                       input=text, text=True, check=False)
     return r.returncode
 
 
@@ -74,10 +119,16 @@ def rust_dockerfile_text() -> str:
 
 
 def image_for(repo: str | None) -> str | None:
-    """The default image for a repository when neither --image nor AEGIS_SANDBOX_IMAGE is set: the Rust image for a
-    Cargo workspace (cargo is not in the Python image), else None (SandboxRunner's default)."""
+    """The image for a repository when neither --image nor AEGIS_SANDBOX_IMAGE is set, chosen per repository at run
+    time (no global state): the Rust image for a Cargo workspace (cargo is not in the Python image); else the local
+    build whose Python matches the repository's requires-python (`aegis setup` builds it), when present; else None
+    (SandboxRunner's default, the published image)."""
     if os.environ.get("AEGIS_SANDBOX_IMAGE") or not repo:
         return None
-    # Same rule as orchestrator.test_command: a root Cargo.toml (and no go.mod) means the tests are `cargo test`.
-    cargo = os.path.isfile(os.path.join(repo, "Cargo.toml")) and not os.path.exists(os.path.join(repo, "go.mod"))
-    return RUST_LOCAL_TAG if cargo else None
+    if is_cargo(repo):
+        return RUST_LOCAL_TAG
+    try:
+        tag = local_tag(python_for(repo))
+    except ValueError:  # no pinned base fits: the preflight's Python check says so precisely
+        return None
+    return tag if image_present(tag) else None

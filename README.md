@@ -41,27 +41,38 @@ Or with Docker:
 docker build -t aegis-pqc . && docker run --rm -v "$PWD:/src" aegis-pqc scan /src --out /tmp/report
 ```
 
-**Migrate it: one command, your model, a signed SHIP or a precise HOLD.** This is the default entry point for an
-agentic migration. Nothing is installed on the repository's servers; the model is yours (any provider below, hosted or
-local), and the sandbox, the mutation gate and the signed attestation are always on:
+**Migrate it: one setup line, then one command. A signed SHIP or a precise HOLD.** This is the default entry point
+for an agentic migration, for both ways of driving it. Nothing is installed on the repository's servers, and the
+model is yours. The sandbox, the 100% mutation gate and the signed attestation are always on; no flag turns them off.
 
 ```bash
-pip install 'aegis-pqc[agents]' && aegis keygen && aegis sandbox build && export AEGIS_SANDBOX_IMAGE=aegis-sandbox-python:local
-aegis preflight path/to/your/repo --out out/pre --sandbox docker   # no model call: signer, deps, Python, baseline tests
-aegis remediate path/to/your/repo --out out/run --agent-loop --provider anthropic --sandbox docker
-aegis verify-bundle out/run/tree/.aegis/attestations/<work_item>.json --trust <fingerprint printed by keygen>
+pip install 'aegis-pqc[agents,mcp]' && aegis setup path/to/your/repo   # once: signing key if none, matching sandbox
 ```
 
-Every item ends as SHIP (a signed bundle in `out/run/tree/.aegis/attestations/`) or HOLD with a machine-readable
-reason. `out/run/remediation-run.json` is signed either way (`aegis verify-run`). Each HOLD goes to
-`out/run/escalations.jsonl` with what an agent may do next (`retry`, `change` or `stop`). If the repository needs a
-newer Python than the sandbox, the HOLD says so; build a matching sandbox with `aegis sandbox build --python 3.13`.
-For the full relying-party checks (scope, mutation score, base commit, rollout), use the standalone verifier
-`tools/aegis-verify.py`; see [Verifying evidence](#verifying-evidence). Your own coding agent can drive the same loop
-over MCP instead: see [Use it from your coding agent](#use-it-from-your-coding-agent-mcp). Evidence so far: the
-one-command path ran on agent-link as a working prototype ([demo](docs/demo/agent-link-one-command/)), and two real
-repositories shipped unattended over the MCP route, [agent-link](docs/demo/agent-link-unattended/) and
-[airlock](docs/demo/airlock-unattended/).
+`aegis setup` creates the bundle signing key only if you have none and prints its fingerprint (verifiers pin it). It
+builds the sandbox image whose Python matches the repository (or the Rust image), and runs pick that image per
+repository, so nothing needs exporting. Then pick a driver:
+
+```bash
+# Your model, Aegis drives the loop (any provider, hosted or local: docs/INFERENCE.md)
+aegis remediate path/to/your/repo --out out/run --agent-loop --provider anthropic
+
+# Your coding agent drives (Claude Code shown; any MCP client works: docs/MCP.md)
+claude mcp add aegis-pqc -- aegis mcp --workspace /abs/path/to/your/repo
+```
+
+`aegis remediate` runs the zero-token preflight first: if no item can ship (no signing key, a Python mismatch,
+failing baseline tests), it prints the HOLDs, writes them to `out/run/preflight/preflight.json` and calls no model.
+Otherwise it runs only the READY items, and every one ends as SHIP (a signed bundle in
+`out/run/tree/.aegis/attestations/`, checked with `aegis verify-bundle <bundle> --trust <fingerprint>`) or HOLD with
+a machine-readable reason. That run's `out/run/remediation-run.json` is signed either way (`aegis verify-run`), and
+each of its HOLDs goes to `out/run/escalations.jsonl` with what an agent may do next (`retry`, `change` or `stop`). Over MCP, the agent calls
+`aegis_preflight`, then `aegis_context` and `aegis_qualify_patch` per item, and gets the same verdicts. Across many
+repositories it pulls work with `aegis_fleet_claim`. For the full relying-party checks (scope, mutation score, base
+commit, rollout), use the standalone verifier `tools/aegis-verify.py`; see [Verifying evidence](#verifying-evidence).
+Evidence so far: the one-command path ran on agent-link as a working prototype
+([demo](docs/demo/agent-link-one-command/)), and two real repositories shipped unattended over the MCP route,
+[agent-link](docs/demo/agent-link-unattended/) and [airlock](docs/demo/airlock-unattended/).
 
 <details>
 <summary><b>Example output</b> (from <code>examples/vuln-sample</code>)</summary>
@@ -174,9 +185,9 @@ flowchart LR
 
 ## Use it from your coding agent (MCP)
 
-`pip install "aegis-pqc[mcp]"` and `claude mcp add aegis-pqc -- aegis mcp --workspace <repos>`: Claude Code, Cursor or
-any MCP client can scan, plan, submit a patch and tests, and get a signed SHIP only when the sandboxed mutation gate
-passes. See [docs/MCP.md](docs/MCP.md).
+`pip install "aegis-pqc[mcp]" && aegis setup <repo>`, then `claude mcp add aegis-pqc -- aegis mcp --workspace <repos>`:
+Claude Code, Cursor or any MCP client can scan, plan, submit a patch and tests, and get a signed SHIP only when the
+sandboxed mutation gate passes. See [docs/MCP.md](docs/MCP.md).
 
 Worked example: an unattended agent run on a real open-source repository, with a signed SHIP bundle you can verify and
 the steps to reproduce it, is in [docs/demo/agent-link-unattended/](docs/demo/agent-link-unattended/README.md).
