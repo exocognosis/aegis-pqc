@@ -1027,6 +1027,9 @@ def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed
 # target stubs (never repository code, never `.cargo/config*` or a toolchain file), and runs `cargo vendor` there
 # through the allowlisting proxy. `cargo vendor` downloads and checksums; it never builds or runs build scripts.
 # The vendor directory is then mounted read-only in phase (b) and crates.io is replaced with it (`--offline`).
+# A patched tree is vendored again from its own manifests and lockfile: those are patch-edited, but the patch applier
+# admits only allowlisted crates at plain crates.io versions (patch._check_manifest), so the fetch stays within the
+# allowlist and its crates.io dependency closure; git and alternate registries are refused here too.
 
 CRATES_IO_SOURCES = ("registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/")
 _TARGET_TABLES = ("bin", "test", "bench", "example")

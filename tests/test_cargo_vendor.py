@@ -187,3 +187,37 @@ def test_default_scope_v4_adds_rust_and_keeps_v3_frozen():
     assert v4.strategy("ED25519 -> HYBRID-ED25519-MLDSA65", "Rust") == "cutover"
     v3 = json.loads((ROOT / "aegis" / "scope" / "pilot-v3.json").read_text())
     assert v3["policies"][0]["languages"] == ["Python"]
+
+
+def test_orchestrator_vendors_an_unknown_patched_lockfile_once(tmp_path):
+    from aegis.remediate.orchestrator import Orchestrator
+    r = FakeRunner()
+    o = Orchestrator(None, SandboxRunner(backend="none"))
+    o.sandbox = r
+    base = depres.CargoVendor("/b/vendor", "locked", "lock-a", "m", "v", [], "i", [])
+    o.deps, o._cargo_vendors = base, {"lock-a": base}
+    tree = tmp_path / "patched"
+    _crate(tree, extra='[dependencies]\nsha2 = "0.10"\n')
+    (tree / "Cargo.lock").write_text(LOCK_OK)
+    got = o._deps_for(str(tree))
+    try:
+        assert got is not base and got.lock_sha3 == depres.cargo_lock_sha3(str(tree))
+        assert o._deps_for(str(tree)) is got and len(r.calls) == 1  # cached per lockfile (mutants reuse it)
+        staged = r.calls[0][2]
+        assert "src" in staged and "Cargo.toml" in staged  # stubs only: the patched source never reaches phase (a)
+    finally:
+        got.release()
+
+
+def test_resolve_registers_pristine_set_for_repo_without_lockfile(tmp_path):
+    from aegis.remediate.orchestrator import Orchestrator
+    repo = tmp_path / "repo"
+    _crate(repo)
+    o = Orchestrator(None, SandboxRunner(backend="none"), allow_unsandboxed=True)
+    o.sandbox = FakeRunner()
+    rec, hold = o._resolve_deps(str(repo))
+    try:
+        assert hold is None and rec["mode"] == "resolved"
+        assert o._deps_for(str(repo)) is o.deps and len(o.sandbox.calls) == 2  # no second resolve for the baseline
+    finally:
+        o._release_deps()

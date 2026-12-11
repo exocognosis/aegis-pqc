@@ -24,6 +24,9 @@ def default_image() -> str:
 
 
 def missing_image_hint(image: str) -> str:
+    if "rust" in image:
+        return (f"sandbox image {image} is not available locally. Build it with `aegis sandbox build --rust` "
+                f"(tag aegis-sandbox-rust:local) or point AEGIS_SANDBOX_IMAGE / --image at a mirror.")
     return (f"sandbox image {image} is not available locally and could not be pulled. Pull the signed image, "
             f"point AEGIS_SANDBOX_IMAGE / --image at a mirror, or build one with `aegis sandbox build` "
             f"(tag {LOCAL_TAG}). A bare python image cannot run the tests offline.")

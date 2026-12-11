@@ -314,8 +314,11 @@ class Orchestrator:
         if isinstance(self.deps, depres.CargoVendor):
             key = depres.cargo_lock_sha3(tree)
             if key not in self._cargo_vendors:
-                # A lockfile no vendor set was built from (the patch edited Cargo.lock itself): vendor it now. Phase (a)
-                # rules hold: only the tree's Cargo.toml files and lockfile are staged, never its code.
+                # A lockfile no vendor set was built from (the patch edited Cargo.lock itself): vendor it now. Only the
+                # tree's Cargo.toml files and lockfile are staged, never its code. The manifests may be patch-edited, but
+                # the patch applier admits only allowlisted crates.io names at plain versions in Cargo.toml and a
+                # Cargo.lock change only next to one, and `--locked` refuses a lockfile the manifests don't produce, so
+                # what gets fetched stays the allowlist plus its crates.io dependency closure.
                 try:
                     self._cargo_vendors[key] = depres.vendor_cargo(tree, self.sandbox, self.egress_hosts)
                 except (depres.ManifestError, depres.ResolveError):
@@ -338,7 +341,9 @@ class Orchestrator:
                 if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
                     raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
                 self.deps = depres.vendor_cargo(repo, self.sandbox, self.egress_hosts)
-                self._cargo_vendors = {self.deps.lock_sha3: self.deps}
+                # Keyed by the lockfile it was built from, and by the repository's own (None when the lockfile was
+                # generated in phase (a)), so the baseline run uses exactly this set.
+                self._cargo_vendors = {self.deps.lock_sha3: self.deps, depres.cargo_lock_sha3(repo): self.deps}
                 return self.deps.record(), None
             except depres.ManifestError as e:
                 reason = f"dependency manifest not resolvable: {e}"
@@ -602,8 +607,10 @@ class Orchestrator:
                    "head": {"tree_sha3": tree_sha3(tree, self.source_files | _item_changed(it))}}
         eligibility = {"findings": it.eligibility["findings"], "policy": it.eligibility["policy"],
                        "scope": self.scope.ref(it.eligibility["scope_overridden"], self.scope_override)}
-        if self.deps is not None:
-            subject["dependencies"] = self.deps.subject()
+        # Rust: bind the vendor set the shipped tree's tests and mutants ran against (its own when the patch added crates).
+        used = self._deps_for(tree)
+        if used is not None:
+            subject["dependencies"] = used.subject()
         b = attest.bundle(item_inv, item_plan, gate, inference=it.inference, subject=subject, eligibility=eligibility,
                           rollout=it.rollout, baseline_failures=attest.baseline_failures(self.known))
         it.bundle = b
@@ -612,8 +619,8 @@ class Orchestrator:
         # Verifiable run record (bundle + everything needed to recompute it), shipped inside the PR.
         record = {"inventory": item_inv, "plan": item_plan, "inference": it.inference,
                   "policy_definition": policy_definition(w.policy, w.language, self._strategy(w)), "scope_document": self.scope.document, "bundle": b}
-        if self.deps is not None:
-            record["dependencies"] = self.deps.record()
+        if used is not None:
+            record["dependencies"] = used.record()
         if it.dependency_change is not None:
             record["dependency_change"] = it.dependency_change
         dst = os.path.join(tree, ".aegis", "attestations", f"{w.id}.json")

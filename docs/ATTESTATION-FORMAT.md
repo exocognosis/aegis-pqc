@@ -86,7 +86,7 @@ Format 1.1 is format 1.0 plus two body fields and one leaf type. It is produced 
 - **`tree_sha3`** is SHA3-256 over the sorted `(path, SHA3-256(content))` pairs of the tree, excluding `.aegis/`, `.git/` and caches.
   - Only the repository's own files count: those present before Aegis ran any test, plus the files a SHIPped change wrote (patched files, new tests, the rollout helper). Files the repository's test suite creates during the run, such as logs or transcripts, are left out, so `base` recomputes from a clean checkout of `git_commit`, and `head` from that checkout with the change applied.
   - Bundles made before this rule may include such files in both hashes.
-- **`dependencies`** is present only when the repository declared dependencies and they were resolved before the tests ran: `{mode, manifest_sha3, resolved_sha3, package_count}`.
+- **`dependencies`** is present only when the repository declared dependencies and they were resolved before the tests ran: `{mode, manifest_sha3, resolved_sha3, package_count}`. For Rust, `resolved_sha3` is the hash of the vendored crate tree the shipped tree's tests and mutants ran against (its own set when the patch added crates), and `manifest_sha3` covers every Cargo.toml in the workspace.
   - `resolved_sha3` is SHA3-256 of `canonical_json(packages)`, where `packages` is the sorted list of `{name, version, hash}` in the run record.
   - `mode` says how much that hash pins:
     - `locked-hashes`: every file was hash-pinned by the lock;
