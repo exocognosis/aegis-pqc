@@ -1,0 +1,43 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.27kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+#2 DONE 0.7s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/4] FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+#4 resolve docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 done
+#4 DONE 0.0s
+
+#5 [2/4] RUN pip install --no-cache-dir pytest==9.2.0 cryptography==50.0.2 pqcrypto==1.0.0
+#5 CACHED
+
+#6 [3/4] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#6 CACHED
+
+#7 [4/4] RUN useradd --create-home --uid 10001 sandbox
+#7 CACHED
+
+#8 exporting to image
+#8 exporting layers done
+#8 exporting manifest sha256:5f0f756ea9c0bbc16f7a9adcc108d7d3e781557d00039049baad5bf9e4d102de done
+#8 exporting config sha256:4e12693ed760a795c58cb0095e0c52a0465d7e4b17a1997ea8ea4c5bf1fecf5f done
+#8 exporting attestation manifest sha256:79390c6a6e334525c51b2cda09d2703a7623d35e470d082f7a783bf3fb23d895 done
+#8 exporting manifest list sha256:c0fcf81a3c4cdef45146205717f9355d5020c05a07f68fbe4ec18bac4cbef14c done
+#8 naming to docker.io/library/aegis-sandbox-python3.13:local done
+#8 unpacking to docker.io/library/aegis-sandbox-python3.13:local done
+#8 DONE 0.0s
+bundle key (ML-DSA-65) fingerprint: aa575ea4535bcb54f5712e7564516c63c4c7e91c62731064478964fa2502b124  (created; verifiers pin it with --trust)
+sandbox image aegis-sandbox-python3.13:local: building (built by another Aegis version; a few minutes once; tests run in it with no network)
+runs on this repository pick aegis-sandbox-python3.13:local automatically (chosen per repository; nothing global is saved)
+
+Ready. Either path gives a signed SHIP or a structured HOLD (sandbox, 100% mutation gate, signing on):
+  your model, Aegis drives:   aegis remediate ws/airlock --out out/run --agent-loop --provider anthropic
+  your coding agent drives:   claude mcp add aegis-pqc -- aegis mcp --workspace <run>/ws/airlock
+  check a SHIP:               aegis verify-bundle out/run/tree/.aegis/attestations/<work_item>.json --trust aa575ea4535bcb54f5712e7564516c63c4c7e91c62731064478964fa2502b124

@@ -72,7 +72,9 @@ repositories it pulls work with `aegis_fleet_claim`. For the full relying-party 
 commit, rollout), use the standalone verifier `tools/aegis-verify.py`; see [Verifying evidence](#verifying-evidence).
 Evidence so far: the one-command path ran on agent-link as a working prototype
 ([demo](docs/demo/agent-link-one-command/)), and two real repositories shipped unattended over the MCP route,
-[agent-link](docs/demo/agent-link-unattended/) and [airlock](docs/demo/airlock-unattended/).
+[agent-link](docs/demo/agent-link-unattended/) and [airlock](docs/demo/airlock-unattended/). A third run used
+`aegis setup` and let the agent submit under the HOLD policy: SHIP on attempt 1, with a scope HOLD escalated in the same
+signed record ([airlock checkpoint](docs/demo/airlock-hold-policy/)).
 
 <details>
 <summary><b>Example output</b> (from <code>examples/vuln-sample</code>)</summary>

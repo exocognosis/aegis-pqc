@@ -1,0 +1,31 @@
+{
+ "work_item": "wi-8844c294",
+ "verdict": "SHIP",
+ "shipped": true,
+ "attempt": 1,
+ "attempt_used": true,
+ "attempts_max": 4,
+ "run_record": ".aegis/mcp/runs/wi-8844c294-01/remediation-run.json",
+ "states": [
+  "CONTEXT_BUILT",
+  "PATCH_PROPOSED",
+  "PATCH_APPLIED",
+  "TESTS_PASS",
+  "PATCHED",
+  "MUTANTS_GENERATED",
+  "TESTS_PROPOSED",
+  "DIFF_TESTS_PASS",
+  "MUTANTS_KILLED",
+  "ATTESTED"
+ ],
+ "run_record_signature": "SIGNED",
+ "mutation_gate": {
+  "passed": true,
+  "killed": 14,
+  "total_mutants": 14
+ },
+ "survivors": [],
+ "attestation": ".aegis/mcp/runs/wi-8844c294-01/tree/.aegis/attestations/wi-8844c294.json",
+ "signer": "aa575ea4535bcb54f5712e7564516c63c4c7e91c62731064478964fa2502b124",
+ "wall_seconds": 58
+}
