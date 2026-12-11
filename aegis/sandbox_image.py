@@ -72,7 +72,8 @@ def missing_image_hint(image: str) -> str:
                 f"(tag aegis-sandbox-rust:local) or point AEGIS_SANDBOX_IMAGE / --image at a mirror.")
     return (f"sandbox image {image} is not available locally and could not be pulled. Pull the signed image, "
             f"point AEGIS_SANDBOX_IMAGE / --image at a mirror, or build the one this repository needs with "
-            f"`aegis setup <repo>`. A bare python image cannot run the tests offline.")
+            f"`aegis setup <repo>` (or `aegis sandbox build`, tag {LOCAL_TAG}). A bare python image cannot run the "
+            f"tests offline.")
 
 
 # Other interpreters for projects whose requires-python excludes the default image's. Same Dockerfile, same tools and

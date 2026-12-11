@@ -172,6 +172,7 @@ def test_rust_dockerfile_packaged_copy_matches_and_has_proxy_python():
 
 def test_image_for_picks_rust_image_for_cargo_repo(tmp_path, monkeypatch):
     monkeypatch.delenv("AEGIS_SANDBOX_IMAGE", raising=False)
+    monkeypatch.setattr(si, "image_present", lambda tag: False)  # no local builds: independent of this host's docker
     assert si.image_for(str(tmp_path)) is None
     (tmp_path / "Cargo.toml").write_text("[package]\n")
     assert si.image_for(str(tmp_path)) == si.RUST_LOCAL_TAG
