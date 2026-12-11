@@ -32,6 +32,7 @@ COMMANDS = {
     "remediate": "remediate_cmd",
     "sandbox": "_sandbox_cmd",
     "setup": "setup_cmd",
+    "supervisor": "aegis.supervisor:main",
     "tls-budget": "aegis.tls_budget:cli_main",
     "verify-bundle": "_verify_bundle_cmd",
     "verify-dsse": "_verify_dsse_cmd",
@@ -52,7 +53,7 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -580,6 +581,9 @@ def remediate_cmd(argv):
                     "DIR/NN-<op>.json (no API calls; a missing answer writes its request file there and the item "
                     "HOLDs; see inference/adapters/answer_book.py). Overrides --provider")
     ap.add_argument("--answers-model", default="unknown-model", help="model name recorded for --answers runs")
+    ap.add_argument("--only", action="append", metavar="WORK_ITEM",
+                    help="run only this work item (repeatable); others are listed as not requested. "
+                         "Used by `aegis supervisor` to rerun a held item")
     ap.add_argument("--escalate-issues", metavar="OWNER/REPO",
                     help="opt-in: open one GitHub issue (via gh) per HOLD work item and kind on OWNER/REPO, never "
                          "duplicated across runs. Off by default; every HOLD is always written to "
@@ -612,7 +616,7 @@ def remediate_cmd(argv):
                          scope_override=a.scope_override,
                          rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
                          **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
-        ready=list(pre.get("ready") or [])
+        ready=[i for i in (pre.get("ready") or []) if not a.only or i in a.only]
         if not ready:
             for r in pre.get("items") or []:
                 print(f"{r['id']}  {r.get('policy', '')}  {r.get('directory') or '.'}  {r['verdict']}")
@@ -630,7 +634,8 @@ def remediate_cmd(argv):
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
     print(f"Scope: {sc.id}@{sc.version} sha3={sc.sha3}" + (f"  OVERRIDE: {a.scope_override}" if a.scope_override else ""))
-    rec=o.run(a.repo, a.out) if ready is None else o.run(a.repo, a.out, only=set(ready))
+    rec=(o.run(a.repo, a.out, only=set(a.only) if a.only else None) if ready is None
+         else o.run(a.repo, a.out, only=set(ready)))
     for it in rec["items"]:
         print(f"{it['id']}  {it['policy']}  {it['directory'] or '.'}  attempts={it['attempts']}  "
               f"patch={it.get('patch_source', 'model')}  {it['verdict']}")
