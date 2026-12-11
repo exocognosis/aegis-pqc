@@ -2,7 +2,7 @@
 
 A hybrid Ed25519 + ML-DSA-65 signature is 3,373 bytes (about 4,500 base64 characters); a hybrid X25519 + ML-KEM-768
 public key is 1,216 bytes. A patch can pass every test and still break production when the artifact lands in a
-column, header or datagram sized for the classical one. After a patch, this check reads the work item's directory
+column, header or datagram sized for the classical one. Before any model call, this check reads the work item's pristine directory
 for limits on fields named like the artifact (SQL column widths, ORM field lengths, header and datagram size
 constants) and reports each one the hybrid artifact cannot fit. The result is a HOLD for architectural review: no
 patch to the crypto call site fixes a schema, a protocol limit or an MTU.
@@ -29,14 +29,16 @@ _KIND_WORDS = {
     "signature": re.compile(r"sig(nature)?s?\b|_sig_|signature", re.I),
     "public_key": re.compile(r"pub(lic)?_?key|pubkey|verify_?key|verkey", re.I),
     "ciphertext": re.compile(r"cipher_?text|\bct\b|_ct\b|encap|kem", re.I),
-    "token": re.compile(r"\bjwt\b|token", re.I),
+    "token": re.compile(r"jwt|jws|signed_?token|id_?token", re.I),
 }
 _TEXT_COL = re.compile(r"\b([A-Za-z_][\w]*)\b\s+(?:VARCHAR|CHAR|NVARCHAR|CHARACTER VARYING)\s*\(\s*(\d+)\s*\)", re.I)
 _BIN_COL = re.compile(r"\b([A-Za-z_][\w]*)\b\s+(?:VARBINARY|BINARY)\s*\(\s*(\d+)\s*\)", re.I)
 _ORM = r"^\s*([A-Za-z_]\w*)\s*(?::[^=\n]*)?=\s*.*?\b(?:{})\s*\(\s*(?:[^)]*?\b(?:max_length|length)\s*=\s*)?(\d+)"
 _ORM_TEXT = re.compile(_ORM.format("String|CharField|Unicode|VARCHAR"), re.I)
 _ORM_BIN = re.compile(_ORM.format("LargeBinary|BinaryField|VARBINARY"), re.I)
-_HEADER_CONST = re.compile(r"\b((?:MAX_)?\w*HEADER\w*(?:SIZE|LEN|LENGTH|BYTES|LIMIT)\w*)\s*[:=]\s*(\d+)", re.I)
+# Only limits: a MAX_ / LIMIT name. HEADER_LEN = 8 in a framing module is a header's own size, not a cap.
+_HEADER_CONST = re.compile(r"\b(MAX_\w*HEADER\w*|\w*HEADER\w*_(?:LIMIT|MAX)\w*|\w*HEADER\w*_MAX_\w*)\s*[:=]\s*(\d+)",
+                           re.I)
 _CRYPTO_CALL = re.compile(r"\b(sign|verify|encap\w*|decap\w*)\s*\(", re.I)
 
 

@@ -104,8 +104,9 @@ def decide(entry: dict, repo: str, base_args: list[str], ensure_image=provision.
         d = provision.diagnose(verdict, repo)
         if d is None or not d.provisionable:
             return Decision(entry, "skip", note=f"sandbox: {d.reason if d else 'not an environment mismatch'}")
-        if "--image" in base_args:
-            return Decision(entry, "skip", note="sandbox: --image is pinned in the supervised options; not overridden")
+        if "--image" in base_args or os.environ.get("AEGIS_SANDBOX_IMAGE"):
+            return Decision(entry, "skip", note="sandbox: the image is pinned (--image or AEGIS_SANDBOX_IMAGE); "
+                                                "not overridden")
         tag, note = ensure_image(d)
         return (Decision(entry, "rerun", ["--image", tag], note=f"sandbox: {note}") if tag else
                 Decision(entry, "skip", note=f"sandbox: {note}"))

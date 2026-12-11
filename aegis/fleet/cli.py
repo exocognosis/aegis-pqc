@@ -290,21 +290,25 @@ def _next(a, argv):
     sandbox = SandboxRunner(backend=a.sandbox, image=a.image)
     budgets = Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts)
     orch_opts = {"allow_unsandboxed": a.allow_unsandboxed, **aegis_cli._deps_opts(a)}
+    cap = a.max_repos if a.max_repos is not None else fleet.defaults.get("max_repos_per_run", 5)
+    calls = 0
     if not a.no_ci:
         for r in executor.ci(fleet, led, forge, port=port, workdir=os.path.join(a.fleet_dir, "work"), dry_run=dry,
                              actor=actor, sandbox=sandbox, budgets=budgets, orchestrator_options=orch_opts,
-                             max_attempts=a.ci_attempts):
+                             max_attempts=a.ci_attempts, max_repos=cap):
             rest = {k: v for k, v in r.items() if k not in ("service", "pr")}
             _out(f"ci {r['pr']} ({r['service']}): {json.dumps(rest, sort_keys=True)}")
             failed |= "conflict" in r or "error" in r
+            calls += r.get("estimated_model_calls") or 0
+            cap -= 1 if r.get("model_run") else 0  # a CI fix uses the same per-run cap as code actions
+        cap = max(0, cap)
     actions = planner.plan(fleet, _state(fleet, led), _now())
     results = executor.execute(
         fleet, led, forge, actions, port=port,
-        workdir=os.path.join(a.fleet_dir, "work"), dry_run=dry, max_repos=a.max_repos, actor=actor,
+        workdir=os.path.join(a.fleet_dir, "work"), dry_run=dry, max_repos=cap, actor=actor,
         sandbox=sandbox, budgets=budgets, orchestrator_options=orch_opts)
     if dry:
         _out("DRY RUN: nothing pushed, no model calls. Pass --execute to act.")
-    calls = 0
     for r in results:
         what = r["kind"] if not r.get("target_mode") or r["kind"] == "violation" else f"{r['kind']} -> {r['target_mode']}"
         rest = {k: v for k, v in r.items() if k not in ("service", "kind", "target_mode", "dry_run")}

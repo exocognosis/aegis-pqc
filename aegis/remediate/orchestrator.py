@@ -464,7 +464,16 @@ class Orchestrator:
                                        self._strategy(works[it.id]))
             if not it.eligibility["eligible"]:
                 it.to("HOLD", it.eligibility["verdict"]); it.verdict = it.eligibility["verdict"]
-            elif it.eligibility["scope_overridden"]:
+                continue
+            # Roadmap 3.3, on the pristine copy and before any model call (preflight included): a declared limit
+            # in the item's directory the hybrid artifact cannot fit. Read before the patch, so a patch that only
+            # widens a schema file cannot pass it: the deployed schema or protocol is not migrated by that edit.
+            over = size_budget.check(tree, works[it.id].directory, works[it.id].policy.rule)
+            if over:
+                it.verdict = "HOLD - " + size_budget.hold_reason(over)
+                it.to("HOLD", f"size budget: {len(over)} limit(s)")
+                continue
+            if it.eligibility["scope_overridden"]:
                 it.transitions.append({"state": "PLANNED", "attempt": 0,
                                        "note": f"SCOPE OVERRIDE: {self.scope_override}"[:300]})
         if only is not None:
@@ -689,17 +698,7 @@ class Orchestrator:
             reason = rescan.hold_reason(left)
             it.findings_left = [asdict(s) for s in left]
             return reason, f"HOLD - {reason}"
-        return (self._side_channel_reason(pre, tree, w, it) or self._rollout_shape_reason(pre, tree, w, it, now)
-                or self._size_budget_reason(tree, w))
-
-    @staticmethod
-    def _size_budget_reason(tree: str, w: WorkItem) -> tuple[str, str] | None:
-        """Roadmap 3.3: a declared limit in the item's directory (a column width, a header or datagram size) that the
-        hybrid artifact cannot fit, as the patch left it. A HOLD for architectural review, never a retry."""
-        found = size_budget.check(tree, w.directory, w.policy.rule)
-        if not found:
-            return None
-        return f"size budget: {len(found)} limit(s)", "HOLD - " + size_budget.hold_reason(found)
+        return self._side_channel_reason(pre, tree, w, it) or self._rollout_shape_reason(pre, tree, w, it, now)
 
     def _late_check_reason(self, pre: str, tree: str, w: WorkItem, it: ItemRun, now: dict) -> str | None:
         """The "HOLD - …" verdict of the first failing late check, or None; no state transition."""

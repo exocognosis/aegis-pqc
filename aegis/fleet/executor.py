@@ -153,7 +153,8 @@ def _save_ci_state(workdir, sid, state):
 
 
 def ci(fleet, ledger, forge, *, port, workdir, dry_run: bool = True, actor, sandbox=None, budgets=None,
-       orchestrator_options: dict | None = None, max_attempts: int = DEFAULT_CI_ATTEMPTS):
+       orchestrator_options: dict | None = None, max_attempts: int = DEFAULT_CI_ATTEMPTS,
+       max_repos: int | None = None):
     """For each open code pull request, ask CI about its recorded head. A failure is fed back: the service is
     remediated again from its base with the failed-check logs as the first patch attempt's feedback, and the result is
     lease-pushed to the same branch (the pull request updates; a new pr_opened records the new head). Every gate
@@ -161,12 +162,15 @@ def ci(fleet, ledger, forge, *, port, workdir, dry_run: bool = True, actor, sand
 
     Bounded: one fix per failing head, at most `max_attempts` fixes per pull request (local state in
     <workdir>/ci/). CI that ran on a head the ledger did not record (someone else pushed) is never acted on.
+    Each fix is a model run and counts against max_repos (default: the manifest's max_repos_per_run); the caller
+    passes what is left to execute(). A dry run reports estimated_model_calls per fix, like a code action.
     Returns one result per pull request: {"service", "pr", "ci", ...}."""
     from ..remediate.orchestrator import Budgets
     ledger.verify()
     workdir = os.path.abspath(workdir)
     run = _Run(fleet, ledger, forge, port, workdir, actor, sandbox, budgets or Budgets(),
                dict(orchestrator_options or {}))
+    cap = max_repos if max_repos is not None else fleet.defaults.get("max_repos_per_run", 5)
     results = []
     for url, data in _open_code_prs(ledger.entries()).items():
         sid = data.get("service")
@@ -192,8 +196,17 @@ def ci(fleet, ledger, forge, *, port, workdir, dry_run: bool = True, actor, sand
             res["exhausted"] = f"{len(st['fixed_heads'])}/{max_attempts} CI fixes used; needs a human"
             results.append(res); continue
         res["failed_checks"] = [c.get("name") for c in checks["failed"]]
+        if run.model_runs >= cap:
+            res["deferred"] = f"max_repos cap ({cap}) reached for this run"; results.append(res); continue
+        run.model_runs += 1
+        res["model_run"] = True
         if dry_run:
-            res.update(dry_run=True, would="remediate with the failed-check logs and update the pull request")
+            svc = fleet.services[sid]
+            n = _eligible_items(os.path.join(workdir, sid, svc.path), run.options.get("scope")) \
+                if os.path.isdir(os.path.join(workdir, sid)) else 1
+            per_item = run.budgets.patch_attempts + run.budgets.test_attempts + 1
+            res.update(dry_run=True, would="remediate with the failed-check logs and update the pull request",
+                       estimated_model_calls=max(1, n) * per_item)
             results.append(res); continue
         svc = fleet.services[sid]
         try:

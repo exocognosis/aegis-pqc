@@ -114,3 +114,14 @@ def test_cli_once_and_usage(tmp_path, capsys, monkeypatch):
     assert cli.main(["supervisor", "repo", "--out", str(out), "--once", "--dry-run"]) == 0
     assert "wi-1  gate  retry -> dry-run" in capsys.readouterr().out
     assert cli.main(["supervisor", "repo", "--out", str(out), "--once", "--", "--out", "x"]) == 2
+
+
+def test_sandbox_change_respects_env_pinned_image(tmp_path, monkeypatch):
+    monkeypatch.setenv("AEGIS_SANDBOX_IMAGE", "registry.example/mirror@sha256:" + "0" * 64)
+    repo = tmp_path / "repo"; repo.mkdir()
+    (repo / "pyproject.toml").write_text('[project]\nname="x"\nrequires-python=">=3.13"\n')
+    out = tmp_path / "out"
+    _write(out, [_entry("wi-1", PY_HOLD)])
+    calls = Calls()
+    recs = supervisor.tick(str(repo), str(out), [], calls, ensure_image=lambda d: 1 / 0)
+    assert calls == [] and "AEGIS_SANDBOX_IMAGE" in recs[0]["note"]

@@ -171,3 +171,39 @@ def test_gh_forge_refuses_local_path_repos(monkeypatch, repo):
         GhCliForge().find_pr(repo, BR)
     with pytest.raises(ForgeError, match="local path"):
         GhCliForge().create_pr(repo, BR, "main", "t", "b")
+
+
+def _gh_checks(monkeypatch, rc, out, err=""):
+    """gh pr view answers the head sha; gh pr checks answers (rc, out, err); gh run view answers a log."""
+    calls = []
+
+    def fake(argv, **kw):
+        calls.append(argv)
+        if argv[:3] == ["gh", "pr", "view"]:
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"headRefOid": "abc"}), "")
+        if argv[:3] == ["gh", "pr", "checks"]:
+            return subprocess.CompletedProcess(argv, rc, out, err)
+        return subprocess.CompletedProcess(argv, 0, "LOG", "")
+    monkeypatch.setattr(forge_mod.subprocess, "run", fake)
+    return calls
+
+
+def test_gh_pr_checks_exit_codes(monkeypatch):
+    """Roadmap 1.4: gh exits 1 on failing checks and 8 on pending ones, still printing JSON."""
+    from aegis.fleet.forge import GhCliForge
+    url = "https://github.com/o/r/pull/1"
+    rows = [{"name": "t", "bucket": "fail", "link": "https://github.com/o/r/actions/runs/42/job/7"}]
+    _gh_checks(monkeypatch, 1, json.dumps(rows))
+    s = GhCliForge().pr_checks(url)
+    assert s["state"] == "failure" and s["head_sha"] == "abc"
+    _gh_checks(monkeypatch, 8, json.dumps([{"name": "t", "bucket": "pending"}]))
+    assert GhCliForge().pr_checks(url)["state"] == "pending"
+    _gh_checks(monkeypatch, 1, "", "no checks reported on the 'x' branch")
+    assert GhCliForge().pr_checks(url)["state"] == "none"
+    _gh_checks(monkeypatch, 4, "", "auth required")
+    with pytest.raises(ForgeError, match="gh pr checks failed \\(4\\)"):
+        GhCliForge().pr_checks(url)
+    calls = _gh_checks(monkeypatch, 0, "[]")
+    assert GhCliForge().failed_log(url, rows[0]) == "LOG"
+    assert calls[-1] == ["gh", "run", "view", "42", "--log-failed", "--repo", "o/r"]
+    assert GhCliForge().failed_log(url, {"name": "ext", "link": "https://ci.example/1"}) == ""

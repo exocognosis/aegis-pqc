@@ -60,7 +60,7 @@ def test_failing_ci_is_fed_back_and_updates_the_same_pr(tmp_path, monkeypatch):
     forge.set_checks(url, [{"name": "tests", "bucket": "fail"}], logs={"tests": "E   AssertionError: hybrid sig rejected"},
                      head_sha=head)
     (dry,) = _ci(fleet, ledger, forge, tmp_path, _never)  # dry run by default: no model, nothing recorded
-    assert dry["dry_run"] and dry["failed_checks"] == ["tests"] and "would" in dry
+    assert dry["dry_run"] and dry["failed_checks"] == ["tests"] and "would" in dry and dry["estimated_model_calls"] > 0
     ports = _Recording()
     (res,) = _ci(fleet, ledger, forge, tmp_path, ports, dry_run=False)
     assert "error" not in res and "conflict" not in res, res
@@ -82,3 +82,10 @@ def test_ci_fixes_are_bounded_per_pr(tmp_path, monkeypatch):
         forge.set_checks(url, [{"name": "tests", "bucket": "fail"}], logs={"tests": "boom"}, head_sha=h)
         (r,) = _ci(fleet, ledger, forge, tmp_path, _Recording(), dry_run=False, max_attempts=1)
     assert "exhausted" in r and "1/1" in r["exhausted"]
+
+
+def test_ci_fixes_count_against_the_model_run_cap(tmp_path, monkeypatch):
+    repo, fleet, ledger, forge, url, head = _opened(tmp_path, monkeypatch)
+    forge.set_checks(url, [{"name": "tests", "bucket": "fail"}], logs={"tests": "boom"}, head_sha=head)
+    (r,) = _ci(fleet, ledger, forge, tmp_path, _never, dry_run=False, max_repos=0)
+    assert "max_repos cap (0)" in r["deferred"] and "model_run" not in r
