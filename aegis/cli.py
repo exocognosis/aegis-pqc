@@ -26,6 +26,7 @@ COMMANDS = {
     "migrate-kex": "migrate_kex_cmd",
     "migrate-rs": "migrate_rs_cmd",
     "preflight": "preflight_cmd",
+    "setup": "setup_cmd",
     "qualify": "qualify_cmd",
     "reanchor": "reanchor_cmd",
     "reanchor-artifact": "aegis.reanchor_artifact:cli_main",
@@ -51,7 +52,7 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -631,6 +632,46 @@ def remediate_cmd(argv):
         left=pending(a.answers)
         print(f"Answer book: {len(left)} request(s) awaiting an answer" + "".join(f"\n  {p}" for p in left))
     return 0 if rec["items"] and all(it["verdict"]=="SHIP" for it in rec["items"]) else 1
+
+
+def setup_cmd(argv):
+    """aegis setup <repo>: everything both migration paths need, idempotent. Creates the bundle signing key only if
+    none exists, builds the sandbox image the repository needs if it is not present, and saves the Python image choice
+    so no AEGIS_SANDBOX_IMAGE export is needed. Exit 0 ready, 1 build failed, 2 usage or no matching sandbox Python."""
+    from . import keystore
+    from . import sandbox_image as si
+    from .signing import keygen as bundle_keygen
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: aegis setup <repo>"); return 2
+    repo = argv[0]
+    if not os.path.isdir(repo):
+        print(f"not a directory: {repo}"); return 2
+    rust = si.image_for(repo) == si.RUST_LOCAL_TAG
+    try:
+        py = None if rust else si.python_for(repo)
+    except ValueError as e:
+        print(f"no matching sandbox: {e}"); return 2
+    try:
+        d = keystore.load("aegis.key.json")
+        fp, state = keystore.fp(keystore.unb64(d["public_key"])), "existing"
+    except keystore.KeyMissing:
+        fp, state = bundle_keygen(), "created"
+    print(f"bundle key (ML-DSA-65) fingerprint: {fp}  ({state}; verifiers pin it with --trust)")
+    tag = si.RUST_LOCAL_TAG if rust else si.local_tag(py)
+    if si.image_present(tag):
+        print(f"sandbox image {tag}: present")
+    else:
+        print(f"sandbox image {tag}: building (network-isolated at test time; this takes a few minutes once)")
+        if si.build(tag=tag, python=py, rust=rust) != 0:
+            print(f"sandbox build failed for {tag}; is Docker running?"); return 1
+    if not rust:
+        si.save_image(tag)
+        print(f"saved as the default sandbox image ({os.path.join(keystore.home(), si.SAVED_FILE)})")
+    print("\nReady. Either path gives a signed SHIP or a structured HOLD (sandbox, 100% mutation gate, signing on):")
+    print(f"  your model, Aegis drives:   aegis remediate {repo} --out out/run --agent-loop --provider anthropic")
+    print(f"  your coding agent drives:   claude mcp add aegis-pqc -- aegis mcp --workspace {os.path.abspath(repo)}")
+    print(f"  check a SHIP:               aegis verify-bundle out/run/tree/.aegis/attestations/<work_item>.json --trust {fp}")
+    return 0
 
 
 def preflight_cmd(argv):

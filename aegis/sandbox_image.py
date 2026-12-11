@@ -19,8 +19,58 @@ LOCAL_TAG = "aegis-sandbox-python:local"
 DOCKERFILE_REL = "docker/sandbox-python.Dockerfile"
 
 
+DEFAULT_PYTHON = "3.12"  # the interpreter of the default image (data/sandbox-python.Dockerfile)
+SAVED_FILE = "sandbox.json"
+
+
 def default_image() -> str:
-    return os.environ.get("AEGIS_SANDBOX_IMAGE") or f"{REGISTRY_IMAGE}:{__version__}"
+    """--image is handled by callers; then AEGIS_SANDBOX_IMAGE, then the choice `aegis setup` saved, then the
+    published image for this version."""
+    return os.environ.get("AEGIS_SANDBOX_IMAGE") or saved_image() or f"{REGISTRY_IMAGE}:{__version__}"
+
+
+def _saved_path() -> str:
+    from .keystore import home
+    return os.path.join(home(), SAVED_FILE)
+
+
+def saved_image() -> str | None:
+    import json
+    try:
+        with open(_saved_path(), encoding="utf-8") as f:
+            img = json.load(f).get("image")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return img if isinstance(img, str) and img else None
+
+
+def save_image(tag: str) -> None:
+    import json
+    path = _saved_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"image": tag}, f)
+    os.replace(tmp, path)
+
+
+def python_for(repo: str) -> str | None:
+    """The sandbox Python for a repository: None when the default image's interpreter satisfies its requires-python
+    (or it declares none), else the lowest pinned base that does. ValueError when no pinned base satisfies it."""
+    from .deps import python_satisfies, requires_python
+    spec = requires_python(repo)
+    if not spec or python_satisfies(spec, DEFAULT_PYTHON + ".0") is not False:
+        return None
+    for v in sorted(PYTHON_BASES, key=lambda x: tuple(int(n) for n in x.split("."))):
+        if python_satisfies(spec, v + ".0") is not False:
+            return v
+    raise ValueError(f"the project requires Python {spec}; pinned sandbox bases: "
+                     f"{', '.join([DEFAULT_PYTHON] + sorted(PYTHON_BASES))}")
+
+
+def image_present(tag: str) -> bool:
+    r = subprocess.run(["docker", "image", "inspect", tag], capture_output=True, check=False)
+    return r.returncode == 0
 
 
 def missing_image_hint(image: str) -> str:
