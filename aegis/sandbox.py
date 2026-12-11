@@ -79,8 +79,9 @@ def _user() -> list[str]:
 
 
 def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, name: str,
-                deps_site: str | None = None) -> list[str]:
-    """Phase (b): no network. deps_site (host path) is mounted read-only and put on PYTHONPATH."""
+                deps_site: str | None = None, cargo_vendor: str | None = None) -> list[str]:
+    """Phase (b): no network. deps_site (host path) is mounted read-only and put on PYTHONPATH; cargo_vendor (host
+    path) is mounted read-only at /deps/vendor with a fresh CARGO_HOME in /tmp (the caller adds --offline)."""
     tree = os.path.abspath(tree)
     argv = ["docker", "run", "--rm", "--name", name,
             "--network", "none",
@@ -90,6 +91,9 @@ def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, na
     if deps_site:
         argv += ["-v", f"{os.path.abspath(deps_site)}:/deps/site:ro",
                  "-e", "PYTHONPATH=/deps/site", "-e", "PYTHONNOUSERSITE=1", "-e", "PYTHONDONTWRITEBYTECODE=1"]
+    if cargo_vendor:
+        argv += ["-v", f"{os.path.abspath(cargo_vendor)}:/deps/vendor:ro",
+                 "-e", "CARGO_HOME=/tmp/cargo-home", "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never"]
     argv += ["-w", "/work"]
     return argv + _user() + [image, *cmd]
 
@@ -255,9 +259,13 @@ class SandboxRunner:
             raise TypeError("cmd must be a non-empty argv list")
         name = f"aegis-sbx-{secrets.token_hex(6)}"
         site = getattr(deps, "site_dir", None)
+        vendor = getattr(deps, "vendor_dir", None)
+        if vendor and os.path.basename(cmd[0]) == "cargo":
+            cmd = [cmd[0], *deps.cargo_args(self.backend == "docker"), *cmd[1:]]
         env = None
         if self.backend == "docker":
-            argv, cwd = docker_argv(tree, self.image, cmd, self.limits, name, deps_site=site), None
+            argv, cwd = docker_argv(tree, self.image, cmd, self.limits, name, deps_site=site,
+                                    cargo_vendor=vendor), None
         else:
             argv, cwd = cmd, tree
             if site:

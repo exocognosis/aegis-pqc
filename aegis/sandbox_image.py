@@ -53,7 +53,28 @@ def dockerfile_text(python: str | None = None) -> str:
     return "".join(lines)
 
 
-def build(tag: str = LOCAL_TAG, python: str | None = None) -> int:
+def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False) -> int:
     """docker build from the packaged Dockerfile (stdin, no context). Returns the docker exit code."""
-    r = subprocess.run(["docker", "build", "-t", tag, "-"], input=dockerfile_text(python), text=True, check=False)
+    text = rust_dockerfile_text() if rust else dockerfile_text(python)
+    r = subprocess.run(["docker", "build", "-t", tag, "-"], input=text, text=True, check=False)
     return r.returncode
+
+
+# Rust: no published image yet; build it locally with `aegis sandbox build --rust`.
+RUST_LOCAL_TAG = "aegis-sandbox-rust:local"
+RUST_DOCKERFILE_REL = "docker/sandbox-rust.Dockerfile"
+
+
+def rust_dockerfile_text() -> str:
+    from importlib.resources import files
+    return files("aegis").joinpath("data/sandbox-rust.Dockerfile").read_text(encoding="utf-8")
+
+
+def image_for(repo: str | None) -> str | None:
+    """The default image for a repository when neither --image nor AEGIS_SANDBOX_IMAGE is set: the Rust image for a
+    Cargo workspace (cargo is not in the Python image), else None (SandboxRunner's default)."""
+    if os.environ.get("AEGIS_SANDBOX_IMAGE") or not repo:
+        return None
+    # Same rule as orchestrator.test_command: a root Cargo.toml (and no go.mod) means the tests are `cargo test`.
+    cargo = os.path.isfile(os.path.join(repo, "Cargo.toml")) and not os.path.exists(os.path.join(repo, "go.mod"))
+    return RUST_LOCAL_TAG if cargo else None

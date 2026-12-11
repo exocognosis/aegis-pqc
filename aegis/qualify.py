@@ -165,7 +165,19 @@ def _acceptance(tree: str, acc_dir: str, sandbox, allow_unsandboxed: bool) -> di
             shutil.copytree(acc_dir, os.path.join(t, "_aegis_acceptance"), ignore=shutil.ignore_patterns("__pycache__"))
             py = "python" if sandbox.backend == "docker" else sys.executable
             cmd = [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "_aegis_acceptance"]
-        r = sandbox.run(t, cmd)
+        deps = None
+        if cmd[0] == "cargo" and sandbox.backend == "docker":
+            # Offline sandbox: the acceptance run needs the shipped lockfile's crates on disk (manifests only).
+            from . import deps as depres
+            try:
+                deps = depres.vendor_cargo(tree, sandbox)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return {"passed": False, "output": f"vendoring the shipped tree's crates failed: {e}"}
+        try:
+            r = sandbox.run(t, cmd, deps=deps)
+        finally:
+            if deps is not None:
+                deps.release()
     if not r.isolated and not allow_unsandboxed:
         raise PermissionError("acceptance run was not isolated; pass allow_unsandboxed=True to accept")
     return {"passed": r.passed, "output": (r.stdout + "\n" + r.stderr).strip()[-2000:]}

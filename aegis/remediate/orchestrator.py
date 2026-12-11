@@ -195,7 +195,7 @@ class Orchestrator:
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v3.json). rollout: "staged" or "cutover" for Python Ed25519
+        scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).
@@ -224,7 +224,8 @@ class Orchestrator:
         self.deps_max_resolve_bytes, self.deps_cache_max_bytes = deps_max_resolve_bytes, deps_cache_max_bytes
         self.egress_hosts = tuple(egress_hosts)
         self.rule_first = rule_first
-        self.deps: depres.ResolvedDeps | None = None
+        self.deps: depres.ResolvedDeps | depres.CargoVendor | None = None
+        self._cargo_vendors: dict = {}  # Cargo.lock sha3 -> CargoVendor
         # Opt-in forge escalation (off unless an operator sets both): a ForgeClient and its OWNER/REPO.
         self.escalation_forge = None
         self.escalation_repo: str | None = None
@@ -284,7 +285,7 @@ class Orchestrator:
         junit = (f"{test_outcome.JUNIT_PREFIX}{secrets.token_hex(8)}.xml"
                  if "pytest" in cmd and self.max_baseline_failures > 0 else None)  # cap 0: nothing reads it
         try:
-            r = self.sandbox.run(tree, cmd + test_outcome.junit_args(junit) if junit else cmd, deps=self.deps)
+            r = self.sandbox.run(tree, cmd + test_outcome.junit_args(junit) if junit else cmd, deps=self._deps_for(tree))
         finally:
             xml = test_outcome.take_junit(tree, junit) if junit else None
         if not r.isolated and not self.allow_unsandboxed:
@@ -307,11 +308,45 @@ class Orchestrator:
             raise depres.ManifestError(f"the project requires Python {spec} and the sandbox has Python {version}; "
                                        "use a sandbox image whose Python matches (AEGIS_SANDBOX_IMAGE)")
 
+    def _deps_for(self, tree: str):
+        """The dependency set for a tree. Rust: the vendor set built from that tree's Cargo.lock (a patch that added
+        crates has its own), else the pristine one."""
+        if isinstance(self.deps, depres.CargoVendor):
+            key = depres.cargo_lock_sha3(tree)
+            if key not in self._cargo_vendors:
+                # A lockfile no vendor set was built from (the patch edited Cargo.lock itself): vendor it now. Phase (a)
+                # rules hold: only the tree's Cargo.toml files and lockfile are staged, never its code.
+                try:
+                    self._cargo_vendors[key] = depres.vendor_cargo(tree, self.sandbox, self.egress_hosts)
+                except (depres.ManifestError, depres.ResolveError):
+                    self._cargo_vendors[key] = self.deps  # the offline test run then fails and says which crate
+            return self._cargo_vendors[key]
+        return self.deps
+
+    def _release_deps(self):
+        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values()] if v is not None}.values():
+            v.release()  # Python: the cache entry may be evicted again; Rust: the per-run vendor dir is removed
+        self._cargo_vendors = {}
+
     def _resolve_deps(self, repo: str) -> tuple[dict, str | None]:
         """Phase (a). Reads manifests from the ORIGINAL repository (never a patched tree, and before the copy
         dereferences symlinks). Returns (run-record entry, HOLD reason or None). Sets self.deps on success."""
         if not self.resolve_deps:
             return {"status": "disabled"}, None
+        if depres.has_cargo_manifest(repo):
+            try:
+                if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
+                    raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
+                self.deps = depres.vendor_cargo(repo, self.sandbox, self.egress_hosts)
+                self._cargo_vendors = {self.deps.lock_sha3: self.deps}
+                return self.deps.record(), None
+            except depres.ManifestError as e:
+                reason = f"dependency manifest not resolvable: {e}"
+            except depres.ResolveError as e:
+                reason = f"dependency resolution failed: {e}"
+            except PermissionError as e:
+                reason = str(e)
+            return {"status": "failed", "ecosystem": "cargo", "reason": reason}, reason
         try:
             plan = depres.plan_dependencies(repo)
             if plan is None:
@@ -347,8 +382,7 @@ class Orchestrator:
                 it.baseline_tolerated = len(self.known)
                 self._run_item(tree, works[it.id], it, cmd, inv)
 
-        if self.deps is not None:
-            self.deps.release()  # the cache entry may be evicted again once this run is over
+        self._release_deps()
         record["finished_utc"] = _now()
         record["items"] = [_item_record(i) for i in items]
         if any(i.rollout and i.rollout.get("strategy") == "staged" and i.verdict == "SHIP" for i in items):
@@ -430,8 +464,7 @@ class Orchestrator:
         from ..signing import signer_ready
         self._denied = frozenset()
         tree, inv, items, works, record, live, cmd, reason = self._prepare(repo, out_dir, None)
-        if self.deps is not None:
-            self.deps.release()
+        self._release_deps()
         hint = signer_ready()
         signer_hold = f"HOLD - signer unavailable: {hint}" if hint else None
         rows = []
@@ -831,6 +864,14 @@ class Orchestrator:
             (change.files[files[0]][0] or "").splitlines(True), change.files[files[0]][1].splitlines(True),
             f"a/{files[0]}", f"b/{files[0]}"))
         it.dependency_change = {**change.record(), "manifest_diff": manifest_diff}
+        if w.language == "Rust" and isinstance(self.deps, depres.CargoVendor):
+            # The new crates must be on disk for the offline test run: vendor the patched lockfile (manifests only).
+            try:
+                v = depres.vendor_cargo(scratch, self.sandbox, self.egress_hosts)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return "", f"{names}: vendoring the added crates failed: {e}"
+            self._cargo_vendors[v.lock_sha3] = v
+            it.dependency_change["vendor"] = v.record()
         it.to("DEPENDENCIES_ADDED", f"{names} via {' '.join(change.argv[:2])}")
         return diff, None
 

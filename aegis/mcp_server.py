@@ -841,7 +841,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-attempts", type=int, default=4, help="patch attempts per work item across calls")
     ap.add_argument("--reset-budgets", action="store_true", help="reset attempt budgets and exit")
     ap.add_argument("--rollout", default=None, choices=["staged", "cutover"],
-                    help="rollout strategy for Python items (default: from scope, staged in pilot-v3); server "
+                    help="rollout strategy for Python items (default: from scope, staged in pilot-v3 and v4); server "
                          "configuration only, never a tool argument")
     ap.add_argument("--fleet-execute", action="store_true",
                     help="let aegis_fleet_next execute (push branches, call the model); default is a dry run. "

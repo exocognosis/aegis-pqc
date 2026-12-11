@@ -1,0 +1,59 @@
+{
+  "scope": "aegis-pilot",
+  "version": "4",
+  "title": "Aegis-PQC design-partner pilot scope, version 4 (4-week pilot)",
+  "summary": "Aegis migrates only the exact code patterns listed here, only when every finding in a work item carries the listed evidence, and only through the full gate (existing tests, differential tests, 100% kill of patch-derived mutants, signed bundle). Everything else is inventoried and reported, never patched.",
+  "policies": [
+    {
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "languages": [
+        "Python",
+        "Rust"
+      ],
+      "patterns": [
+        "PY-ED25519-001",
+        "RS-ED25519-001"
+      ],
+      "rollout": "staged"
+    }
+  ],
+  "eligibility_evidence": [
+    "code"
+  ],
+  "exclude_paths": [
+    "vendor/*",
+    "*/vendor/*",
+    "third_party/*",
+    "*/third_party/*",
+    "_vendor/*",
+    "*/_vendor/*",
+    "node_modules/*",
+    "*/node_modules/*",
+    "*_pb2.py",
+    "*_pb2_grpc.py",
+    "*/generated/*",
+    "generated/*",
+    "*/migrations/*",
+    "migrations/*",
+    "setup.py",
+    "conftest.py",
+    "*/conftest.py"
+  ],
+  "max_files_per_item": 8,
+  "verification": [
+    "Run `aegis remediate <repo> --out <dir>` with the partner's model: the run record lists every finding by stable ID, the scope hash, and per item either a HOLD reason or a signed SHIP bundle.",
+    "For each SHIP item, verify the run record shipped in the PR (`.aegis/attestations/<work_item>.json`) with `python3 tools/aegis-verify.py bundle <record> --trust <signer fingerprint> --require-scope <scope hash printed in this document>`: signature, signer pin, inventory/plan hashes, Merkle root, policy hash and scope hash must all match, the bundle must be format 1.2 under exactly this scope (`aegis-pilot@2`), and the scope must not be overridden.",
+    "Re-run the repository's own test suite on the PR branch; a human reviews and opens every PR."
+  ],
+  "out_of_scope": [
+    "Any language other than Python and Rust, including Go Ed25519: not in this pilot version. Rust is in scope for ed25519-dalek (RS-ED25519-001) only, as a cutover; its tests run offline against crates vendored from crates.io (no git or alternate-registry dependencies).",
+    "X25519 -> X25519+ML-KEM-768 key agreement: not in this pilot version.",
+    "RSA, ECDSA, DSA/DH, JWT RS256/ES256, TLS configuration, X.509 certificates, SHA-1/MD5 and AES-ECB: inventoried and ranked only.",
+    "Ed25519 used through any library or wrapper other than pyca/cryptography (PyNaCl, ed25519 package, home-grown wrappers): the item HOLDs on an unrecognised construct.",
+    "A work item with no anchor (only string literals or code that matches no pattern), with a string literal that is a protocol or algorithm identifier (`wire_identifier`: SSH key types and KEX names, JOSE crv/alg values), or with a file that cannot be parsed: the item HOLDs before any model call.",
+    "Test files, vendored (including `_vendor/`), generated and migration code, and code that is already hybrid (`already_hybrid`): inventoried, never targeted.",
+    "Protocol or wire-format negotiation, key rotation and data re-encryption across deployed systems.",
+    "Deploying, merging or opening PRs without human review."
+  ],
+  "companions": true
+}

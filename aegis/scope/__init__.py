@@ -1,6 +1,6 @@
 """Versioned pilot scope (allow-list) contract.
 
-The engine loads `pilot-v3.json` by default (`pilot-v1.json` and `pilot-v2.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
+The engine loads `pilot-v4.json` by default (`pilot-v1.json` to `pilot-v3.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
 Loading is strict and fails closed: unknown keys, unknown policies, patterns or evidence names, or a missing file
 are errors, never "allow everything". The scope hash is SHA3-256 over the canonical JSON of the parsed document,
 and every key is meaningful, so the scope cannot change without its signed hash changing (bundle format 1.2)."""
@@ -16,7 +16,8 @@ from ..findings import EVIDENCE
 
 # v2: companions allowed (wire identifiers and already-hybrid code are policy preconditions now), `_vendor/` excluded.
 # v3: v2 plus a per-policy rollout strategy ("staged" for the pilot policy).
-DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v3.json")
+# v4: v3 plus Rust (RS-ED25519-001, ed25519-dalek; always cutover) now that Rust tests run offline on vendored crates.
+DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v4.json")
 PILOT_V1 = os.path.join(os.path.dirname(__file__), "pilot-v1.json")
 # Model qualification measures capability, not the pilot allow-list: every policy, language and pattern, companions on.
 # v2 adds the staged rollout for the Ed25519 policy; v1 (cutover everywhere) stays loadable for replaying old books.
