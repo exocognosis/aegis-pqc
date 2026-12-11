@@ -1,0 +1,20 @@
+$ python3 tools/aegis-verify.py bundle docs/demo/agent-link-unattended/attestation-wi-7d4a5d2e.json --trust 3ef25ff308eda85725c86093460a608f16a9ef1fbdde594598e1f6db603f883d
+{
+  "known_bundle_version": true,
+  "signed": true,
+  "signer_pinned": true,
+  "ml_dsa_65_signature_over_bundle": true,
+  "inventory_hash_matches": true,
+  "plan_hash_matches": true,
+  "inference_leaf_count_matches": true,
+  "merkle_root_recomputed_matches": true,
+  "eligibility_policy_matches_subject": true,
+  "eligibility_has_findings": true,
+  "eligibility_findings_in_inventory": true,
+  "policy_hash_matches": true,
+  "scope_hash_matches": true,
+  "verdict": "SHIP",
+  "scope_override": false
+}
+VERIFIED
+exit=0

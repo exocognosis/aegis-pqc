@@ -1,0 +1,20 @@
+$ python3 tools/aegis-verify.py bundle docs/demo/airlock-unattended/attestation-wi-7ddbab25.json --trust 2215a5b9ac7d82f43668b2b25aba7f0d34bdb62072e16bf87225f6d622a0338b
+{
+  "known_bundle_version": true,
+  "signed": true,
+  "signer_pinned": true,
+  "ml_dsa_65_signature_over_bundle": true,
+  "inventory_hash_matches": true,
+  "plan_hash_matches": true,
+  "inference_leaf_count_matches": true,
+  "merkle_root_recomputed_matches": true,
+  "eligibility_policy_matches_subject": true,
+  "eligibility_has_findings": true,
+  "eligibility_findings_in_inventory": true,
+  "policy_hash_matches": true,
+  "scope_hash_matches": true,
+  "verdict": "SHIP",
+  "scope_override": false
+}
+VERIFIED
+exit=0

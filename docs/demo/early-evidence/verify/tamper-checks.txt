@@ -1,0 +1,11 @@
+# Tamper check 1: a copy of the airlock bundle with one signed field edited (mutation gate 'killed' lowered by 1)
+$ python3 tools/aegis-verify.py bundle <tampered copy> --trust 2215a5b9ac7d82f43668b2b25aba7f0d34bdb62072e16bf87225f6d622a0338b
+  "ml_dsa_65_signature_over_bundle": false,
+FAILED
+exit=1
+
+# Tamper check 2: the untouched airlock bundle, with the wrong signer pinned (agent-link's key)
+$ python3 tools/aegis-verify.py bundle docs/demo/airlock-unattended/attestation-wi-7ddbab25.json --trust 3ef25ff308eda85725c86093460a608f16a9ef1fbdde594598e1f6db603f883d
+  "signer_pinned": false,
+FAILED
+exit=1
