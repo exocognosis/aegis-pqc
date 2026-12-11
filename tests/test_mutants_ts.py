@@ -426,6 +426,8 @@ def test_dependency_step_failure_holds_with_reason(tmp_path, monkeypatch):
     seen = {}
 
     def fail(self, staging, argv, allow_hosts, env):
+        if argv[:3] == ["go", "mod", "download"]:  # phase (a) module cache (empty go.mod): not the step under test
+            return SandboxResult(0, "", "", False, False, "none")
         seen.update(argv=argv, files=sorted(os.listdir(staging)), hosts=allow_hosts, env=env)
         return SandboxResult(1, "", "go: github.com/cloudflare/circl@v1.6.5: reading proxy: 404 Not Found",
                              False, False, "none")

@@ -17,11 +17,13 @@ def home(tmp_path, monkeypatch):
     return h
 
 
-def _repo(tmp_path, requires=None, cargo=False):
+def _repo(tmp_path, requires=None, cargo=False, go=False):
     r = tmp_path / "repo"
     r.mkdir(parents=True)
     if requires:
         (r / "pyproject.toml").write_text(f'[project]\nname = "x"\nrequires-python = "{requires}"\n')
+    if go:
+        (r / "go.mod").write_text("module x\n\ngo 1.25.0\n")
     if cargo:
         (r / "Cargo.toml").write_text('[package]\nname = "x"\nversion = "0.1.0"\n')
     return str(r)
@@ -78,8 +80,9 @@ def docker(monkeypatch):
     from aegis import __version__
     seen = {"built": [], "present": {}}
 
-    def build(tag=si.LOCAL_TAG, python=None, rust=False):
+    def build(tag=si.LOCAL_TAG, python=None, rust=False, go=False):
         seen["built"].append((tag, python, rust))
+        seen.setdefault("go", []).append(go)
         seen["present"][tag] = __version__
         return 0
     monkeypatch.setattr(si, "build", build)
@@ -114,6 +117,19 @@ def test_setup_cargo_builds_rust_even_with_env_image(home, docker, tmp_path, mon
     assert cli.main(["setup", _repo(tmp_path, cargo=True)]) == 0
     assert docker["built"] == [(si.RUST_LOCAL_TAG, None, True)]
     assert "AEGIS_SANDBOX_IMAGE" in capsys.readouterr().out  # warns that the export overrides the build
+
+
+def test_setup_go_builds_go_image_even_with_env_image(home, docker, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AEGIS_SANDBOX_IMAGE", "mirror/img@sha256:abc")
+    assert cli.main(["setup", _repo(tmp_path, go=True)]) == 0
+    assert docker["built"] == [(si.GO_LOCAL_TAG, None, False)] and docker["go"] == [True]
+    assert "AEGIS_SANDBOX_IMAGE" in capsys.readouterr().out
+
+
+def test_sandbox_build_go_uses_go_tag(home, docker, capsys):
+    assert cli.main(["sandbox", "build", "--go"]) == 0
+    assert docker["built"] == [(si.GO_LOCAL_TAG, None, False)] and docker["go"] == [True]
+    assert cli.main(["sandbox", "build", "--go", "--rust"]) == 2
 
 
 def test_setup_rebuilds_an_image_from_another_version(home, docker, tmp_path, capsys):

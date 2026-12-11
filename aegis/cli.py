@@ -135,16 +135,16 @@ def _sandbox_cmd(args):
         py=args[args.index("--python")+1] if "--python" in args and args.index("--python")+1<len(args) else None
         if py is not None and py not in si.PYTHON_BASES:
             print(f"--python: no pinned base for {py}; known: {', '.join(sorted(si.PYTHON_BASES))}"); return 2
-        rust="--rust" in args
-        if rust and py is not None:
-            print("--rust and --python are exclusive"); return 2
-        tag=args[args.index("--tag")+1] if "--tag" in args else (si.RUST_LOCAL_TAG if rust else si.local_tag(py))
-        rc=si.build(tag, py, rust=rust)
+        rust="--rust" in args; go="--go" in args
+        if rust+go+(py is not None)>1:
+            print("--rust, --go and --python are exclusive"); return 2
+        tag=args[args.index("--tag")+1] if "--tag" in args else (si.GO_LOCAL_TAG if go else si.RUST_LOCAL_TAG if rust else si.local_tag(py))
+        rc=si.build(tag, py, rust=rust, go=go)
         if rc==0: print(f"built {tag}. Use it with: --image {tag}  (or export AEGIS_SANDBOX_IMAGE={tag})")
         return rc
     if args[0:1]==["show"]:
         print(si.default_image()); return 0
-    print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust] | aegis sandbox show"); return 2
+    print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust | --go] | aegis sandbox show"); return 2
 
 
 def _export_dsse_cmd(args):
@@ -665,9 +665,10 @@ def setup_cmd(argv):
     if not os.path.isdir(repo):
         print(f"not a directory: {repo}"); return 2
     from . import __version__
+    go = si.is_go(repo)
     rust = si.is_cargo(repo)
     try:
-        py = None if rust else si.python_for(repo)
+        py = None if rust or go else si.python_for(repo)
     except ValueError as e:
         print(f"no matching sandbox: {e}"); return 2
     try:
@@ -676,13 +677,13 @@ def setup_cmd(argv):
     except keystore.KeyMissing:
         fp, state = bundle_keygen(), "created"
     print(f"bundle key (ML-DSA-65) fingerprint: {fp}  ({state}; verifiers pin it with --trust)")
-    tag = si.RUST_LOCAL_TAG if rust else si.local_tag(py)
+    tag = si.GO_LOCAL_TAG if go else si.RUST_LOCAL_TAG if rust else si.local_tag(py)
     if si.image_present(tag) and si.image_version(tag) == __version__:
         print(f"sandbox image {tag}: present (built by Aegis {__version__})")
     else:
         why = "built by another Aegis version" if si.image_present(tag) else "not built yet"
         print(f"sandbox image {tag}: building ({why}; a few minutes once; tests run in it with no network)")
-        if si.build(tag=tag, python=py, rust=rust) != 0:
+        if si.build(tag=tag, python=py, rust=rust, **({"go": True} if go else {})) != 0:
             print(f"sandbox build failed for {tag}; is Docker running?"); return 1
     print(f"runs on this repository pick {tag} automatically (chosen per repository; nothing global is saved)")
     if os.environ.get("AEGIS_SANDBOX_IMAGE"):

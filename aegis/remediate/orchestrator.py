@@ -224,8 +224,9 @@ class Orchestrator:
         self.deps_max_resolve_bytes, self.deps_cache_max_bytes = deps_max_resolve_bytes, deps_cache_max_bytes
         self.egress_hosts = tuple(egress_hosts)
         self.rule_first = rule_first
-        self.deps: depres.ResolvedDeps | depres.CargoVendor | None = None
+        self.deps: depres.ResolvedDeps | depres.CargoVendor | depres.GoModules | None = None
         self._cargo_vendors: dict = {}  # Cargo.lock sha3 -> CargoVendor
+        self._go_caches: dict = {}  # (go.mod sha3, go.sum sha3) -> GoModules
         # Opt-in forge escalation (off unless an operator sets both): a ForgeClient and its OWNER/REPO.
         self.escalation_forge = None
         self.escalation_repo: str | None = None
@@ -325,18 +326,46 @@ class Orchestrator:
                 except (depres.ManifestError, depres.ResolveError):
                     self._cargo_vendors[key] = self.deps  # the offline test run then fails and says which crate
             return self._cargo_vendors[key]
+        if isinstance(self.deps, depres.GoModules):
+            key = depres.go_manifest_key(tree)
+            if key not in self._go_caches:
+                # A go.mod/go.sum no cache was built from (the patch edited them): fill it now. Only those two files
+                # are staged, never the tree's code. The patch applier admits only allowlisted modules at plain
+                # versions in go.mod; local-path replaces, go.work and vendor/ are refused again here.
+                try:
+                    self._go_caches[key] = depres.fill_go_modcache(tree, self.sandbox, self.egress_hosts)
+                except (depres.ManifestError, depres.ResolveError):
+                    self._go_caches[key] = self.deps  # the offline test run then fails and says which module
+            return self._go_caches[key]
         return self.deps
 
     def _release_deps(self):
-        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values()] if v is not None}.values():
-            v.release()  # Python: the cache entry may be evicted again; Rust: the per-run vendor dir is removed
+        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values(), *self._go_caches.values()]
+                  if v is not None}.values():
+            v.release()  # Python: the cache entry may be evicted again; Rust/Go: the per-run vendor/cache dir is removed
         self._cargo_vendors = {}
+        self._go_caches = {}
 
     def _resolve_deps(self, repo: str) -> tuple[dict, str | None]:
         """Phase (a). Reads manifests from the ORIGINAL repository (never a patched tree, and before the copy
         dereferences symlinks). Returns (run-record entry, HOLD reason or None). Sets self.deps on success."""
         if not self.resolve_deps:
             return {"status": "disabled"}, None
+        if depres.has_go_manifest(repo):
+            try:
+                if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
+                    raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
+                self.deps = depres.fill_go_modcache(repo, self.sandbox, self.egress_hosts)
+                # Keyed by the manifests it was built from, so the baseline run uses exactly this cache.
+                self._go_caches = {depres.go_manifest_key(repo): self.deps}
+                return self.deps.record(), None
+            except depres.ManifestError as e:
+                reason = f"dependency manifest not resolvable: {e}"
+            except depres.ResolveError as e:
+                reason = f"dependency resolution failed: {e}"
+            except PermissionError as e:
+                reason = str(e)
+            return {"status": "failed", "ecosystem": "go", "reason": reason}, reason
         if depres.has_cargo_manifest(repo):
             try:
                 if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
@@ -880,6 +909,14 @@ class Orchestrator:
                 return "", f"{names}: vendoring the added crates failed: {e}"
             self._cargo_vendors[v.lock_sha3] = v
             it.dependency_change["vendor"] = v.record()
+        if w.language == "Go" and isinstance(self.deps, depres.GoModules):
+            # The new modules must be on disk for the offline test run: fill the cache from the patched go.mod/go.sum.
+            try:
+                m = depres.fill_go_modcache(scratch, self.sandbox, self.egress_hosts)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return "", f"{names}: caching the added modules failed: {e}"
+            self._go_caches[depres.go_manifest_key(scratch)] = m
+            it.dependency_change["modcache"] = m.record()
         it.to("DEPENDENCIES_ADDED", f"{names} via {' '.join(change.argv[:2])}")
         return diff, None
 

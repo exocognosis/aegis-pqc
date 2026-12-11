@@ -1017,7 +1017,7 @@ def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed
         return DependencyChange(language, [{"name": d["name"], "version": d.get("version")} for d in deps],
                                 argv, hosts, changed, getattr(runner, "backend", "?"))
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        _rmtree_rw(staging)  # Go's module cache (GOPATH here) is read-only
 
 
 # --------------------------------------------------------------------------- Rust: vendored crates for offline tests
@@ -1211,3 +1211,172 @@ def vendor_cargo(root: str, runner, extra_hosts=()) -> CargoVendor:
         raise
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- Go: module cache for offline tests
+#
+# Phase (b) runs `go test` with no network, so every module go.mod/go.sum name must already be on disk. Phase (a)
+# stages ONLY go.mod and go.sum (never repository code, never go.work, vendor/ or a `go env -w` file) and runs
+# `go mod download` there through the allowlisting proxy with GOMODCACHE inside the staging dir. `go mod download`
+# fetches and checksums (go.sum, then the sum database); it builds nothing and runs no package code. The cache is
+# mounted read-only in phase (b) with GOPROXY=off and -mod=readonly. Sources that bypass the allowlist are refused
+# before anything runs: a workspace, a committed vendor/ directory, and `replace` to a local path.
+
+GO_OFFLINE_ENV = {"GOPROXY": "off", "GOFLAGS": "-mod=readonly", "CGO_ENABLED": "0", "GOTOOLCHAIN": "local",
+                  "GOWORK": "off", "GOENV": "off", "GONOSUMDB": "", "GOPRIVATE": "", "GOINSECURE": "",
+                  "GONOPROXY": "", "GOSUMDB": "sum.golang.org"}
+_GO_REPLACE_LOCAL = re.compile(r"=>\s*(?:\./|\.\./|/|[A-Za-z]:[\\/]|\.\.?(?:\s|$))")
+
+
+def go_offline_env(modcache: str, scratch: str) -> dict:
+    """Environment for a phase-(b) `go` command: no proxy, read-only modules, caches under `scratch` (a tmpfs)."""
+    return {**GO_OFFLINE_ENV, "GOMODCACHE": modcache, "GOCACHE": os.path.join(scratch, "go-build"),
+            "GOPATH": os.path.join(scratch, "gopath"), "HOME": scratch}
+
+
+def _rmtree_rw(path: str):
+    """rmtree for a Go module cache: Go writes it read-only (dirs 0555), which plain rmtree cannot delete."""
+    for dirpath, dirnames, _ in os.walk(path):
+        for d in dirnames:
+            p = os.path.join(dirpath, d)
+            if not os.path.islink(p):
+                os.chmod(p, 0o755)
+    if os.path.isdir(path) and not os.path.islink(path):
+        os.chmod(path, 0o755)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+@dataclass
+class GoModules:
+    cache_dir: str            # host path (GOMODCACHE), mounted read-only at CACHE_MOUNT in phase (b)
+    mode: str                 # "locked" (repository go.sum) or "resolved" (no go.sum: sums came from the sum database)
+    gomod_sha3: str           # sha3 of the go.mod the cache was built from
+    gosum_sha3: str | None    # sha3 of its go.sum (None when there is none)
+    download_sha3: str        # sha3 over the whole module cache (zips, extracted sources, ziphashes); the transient
+                              # sum-database tile cache (cache/download/sumdb) and lock files are excluded
+    modules: list             # ["module@version", ...] from go.sum (the `/go.mod` hash lines skipped)
+    image_id: str
+    egress_hosts: list
+    cached: bool = False
+
+    CACHE_MOUNT = "/deps/gomod"
+
+    def release(self):
+        keep = os.path.dirname(self.cache_dir)
+        if os.path.basename(keep).startswith("aegis-gocache-"):  # only ever the per-run dir fill_go_modcache made
+            _rmtree_rw(keep)
+
+    def record(self) -> dict:
+        return {"status": "resolved", "ecosystem": "go", "cached": self.cached, "mode": self.mode,
+                "gomod_sha3": self.gomod_sha3, "gosum_sha3": self.gosum_sha3, "download_sha3": self.download_sha3,
+                "image_id": self.image_id, "egress_hosts": list(self.egress_hosts), "modules": list(self.modules)}
+
+    def subject(self) -> dict:
+        return {"mode": self.mode, "gomod_sha3": self.gomod_sha3, "gosum_sha3": self.gosum_sha3,
+                "download_sha3": self.download_sha3, "package_count": len(self.modules)}
+
+
+def has_go_manifest(root: str) -> bool:
+    p = os.path.join(root, "go.mod")
+    return os.path.isfile(p) and not os.path.islink(p)
+
+
+def _file_sha3(tree: str, name: str) -> str | None:
+    p = os.path.join(tree, name)
+    if not os.path.isfile(p) or os.path.islink(p):
+        return None
+    with open(p, "rb") as fh:
+        return _sha3(fh.read())
+
+
+def go_manifest_key(tree: str) -> tuple:
+    """What a module cache is a function of: the tree's go.mod and go.sum."""
+    return (_file_sha3(tree, "go.mod"), _file_sha3(tree, "go.sum"))
+
+
+def _check_go_tree(root: str):
+    if not has_go_manifest(root):
+        raise ManifestError("no go.mod at the repository root")
+    if os.path.lexists(os.path.join(root, "go.work")):
+        raise ManifestError("go.work: Go workspaces are not supported for offline Go tests yet")
+    if os.path.lexists(os.path.join(root, "vendor")):
+        raise ManifestError("a committed vendor/ directory is not supported for offline Go tests yet "
+                            "(the sandbox resolves modules from go.mod and go.sum)")
+    text = _read(root, "go.mod").decode("utf-8", "replace")
+    for line in text.splitlines():
+        s = line.split("//")[0]
+        if _GO_REPLACE_LOCAL.search(s):
+            raise ManifestError("go.mod replaces a module with a local path (" + s.strip()[:120] + "); "
+                                "a local path is not fetched through the allowlisted proxy, so it is not supported")
+
+
+def _go_modules(gosum: str) -> list:
+    out = set()
+    for line in gosum.splitlines():
+        f = line.split()
+        if len(f) >= 2 and not f[1].endswith("/go.mod"):
+            out.add(f"{f[0]}@{f[1]}")
+    return sorted(out)
+
+
+def _cache_sha3(top: str) -> str:
+    h = hashlib.sha3_256()
+    skip = {os.path.join(top, "cache", "download", "sumdb"), os.path.join(top, "cache", "lock")}
+    for dirpath, dirnames, files in os.walk(top):
+        dirnames[:] = sorted(d for d in dirnames if os.path.join(dirpath, d) not in skip)
+        for f in sorted(files):
+            p = os.path.join(dirpath, f)
+            if p in skip or os.path.islink(p):
+                continue
+            with open(p, "rb") as fh:
+                h.update(os.path.relpath(p, top).encode() + b"\0" + _sha3(fh.read()).encode() + b"\n")
+    return h.hexdigest()
+
+
+def fill_go_modcache(root: str, runner, extra_hosts=()) -> GoModules:
+    """Phase (a) for Go: download every module go.mod/go.sum name into a fresh module cache. Raises ManifestError
+    (refused before running) or ResolveError (ran, failed). The caller owns the result and must release() it."""
+    _check_go_tree(root)
+    hosts = sorted(set(ECOSYSTEM_HOSTS["Go"]) | {h.strip().lower() for h in extra_hosts if h and h.strip()})
+    staging = tempfile.mkdtemp(prefix="aegis-gomod-")
+    keep = None
+    try:
+        for name in ECOSYSTEM_FILES["Go"]:
+            if _file_sha3(root, name) is not None:
+                shutil.copyfile(os.path.join(root, name), os.path.join(staging, name))
+        os.makedirs(os.path.join(staging, "tmp"), exist_ok=True)
+        docker = getattr(runner, "backend", "docker") == "docker"
+        cache = "/deps/gomodcache" if docker else os.path.join(staging, "gomodcache")
+        env = {**_GO_ENV, "GOMODCACHE": cache}
+        argv = ["go", "mod", "download"]
+        try:
+            r = runner.add_dependencies(staging, argv, hosts, env)
+        except OSError as e:
+            raise ResolveError(f"go could not start ({type(e).__name__}); use the Go sandbox image "
+                               "(`aegis sandbox build --go`)") from None
+        if not r.passed:
+            why = failure_reason(r, "", hosts)
+            if "GOTOOLCHAIN" in why or "requires go" in why:
+                why = f"go.mod needs a newer Go than the image toolchain (the sandbox never downloads one): {why}"
+            raise ResolveError("`go mod download`: " + why)
+        keep = tempfile.mkdtemp(prefix="aegis-gocache-")
+        dest = os.path.join(keep, "gomodcache")
+        host_cache = os.path.join(staging, "gomodcache")
+        if os.path.isdir(host_cache):
+            shutil.move(host_cache, dest)
+        else:
+            os.makedirs(dest)  # a module with no requirements downloads nothing
+        sums = _file_sha3(staging, "go.sum")
+        gosum = _read(staging, "go.sum").decode("utf-8", "replace") if sums else ""
+        try:
+            image_id = runner.image_id()
+        except Exception:  # identity is informational here; the cache hash is what the bundle binds
+            image_id = "unknown"
+        return GoModules(dest, "locked" if _file_sha3(root, "go.sum") else "resolved", _file_sha3(root, "go.mod"),
+                         _file_sha3(root, "go.sum"), _cache_sha3(dest), _go_modules(gosum), image_id, hosts)
+    except BaseException:
+        if keep:
+            _rmtree_rw(keep)
+        raise
+    finally:
+        _rmtree_rw(staging)

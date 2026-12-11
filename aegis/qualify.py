@@ -173,6 +173,13 @@ def _acceptance(tree: str, acc_dir: str, sandbox, allow_unsandboxed: bool) -> di
                 deps = depres.vendor_cargo(tree, sandbox)
             except (depres.ManifestError, depres.ResolveError) as e:
                 return {"passed": False, "output": f"vendoring the shipped tree's crates failed: {e}"}
+        if cmd[0] == "go" and sandbox.backend == "docker":
+            # Offline sandbox: the acceptance run needs the shipped tree's modules on disk (go.mod/go.sum only).
+            from . import deps as depres
+            try:
+                deps = depres.fill_go_modcache(tree, sandbox)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return {"passed": False, "output": f"caching the shipped tree's Go modules failed: {e}"}
         try:
             r = sandbox.run(t, cmd, deps=deps)
         finally:
