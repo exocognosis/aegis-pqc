@@ -92,7 +92,8 @@ def test_invalid_output_switches_tool_mode_only_for_agent_loop(tmp_path):
 
 def test_change_without_recipe_and_stop_are_left_for_a_human(tmp_path):
     out = tmp_path / "out"
-    _write(out, [_entry("wi-1", "HOLD - context too large: 9 files"), _entry("wi-2", "HOLD - refusal: no")])
+    _write(out, [_entry("wi-1", "HOLD - context too large: 9 files"), _entry("wi-2", "HOLD - refusal: no"),
+                 _entry("wi-3", "HOLD - awaiting_answer: 01-patch.json")])
     calls = Calls()
     recs = supervisor.tick("repo", str(out), [], calls)
     assert calls == [] and {r["result"] for r in recs} == {"skipped"}

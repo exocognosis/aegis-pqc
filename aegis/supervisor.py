@@ -94,6 +94,8 @@ def read_entries(out_dir: str) -> list[dict]:
 
 def decide(entry: dict, repo: str, base_args: list[str], ensure_image=provision.ensure_image) -> Decision:
     action, kind, verdict = entry.get("action"), entry.get("hold_kind"), str(entry.get("verdict") or "")
+    if action == RETRY and "awaiting_answer" in verdict.lower():
+        return Decision(entry, "skip", note="awaiting_answer: an external agent or answer book must answer first")
     if action == RETRY:
         return Decision(entry, "rerun", note=f"retry: {entry.get('next_step', '')}")
     if action != CHANGE:
@@ -107,7 +109,7 @@ def decide(entry: dict, repo: str, base_args: list[str], ensure_image=provision.
         tag, note = ensure_image(d)
         return (Decision(entry, "rerun", ["--image", tag], note=f"sandbox: {note}") if tag else
                 Decision(entry, "skip", note=f"sandbox: {note}"))
-    if verdict.lower().startswith("hold - invalid_output") or "invalid_output" in verdict.lower():
+    if "invalid_output" in verdict.lower():
         if "--agent-loop" not in base_args:
             return Decision(entry, "skip", note="invalid_output: --tool-mode applies to --agent-loop runs only")
         if "--tool-mode" in base_args and base_args[base_args.index("--tool-mode") + 1:][:1] == ["json"]:
