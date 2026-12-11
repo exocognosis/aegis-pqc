@@ -10,7 +10,7 @@ patch-derived mutation gate, and an ML-DSA-65-signed bundle that says SHIP only 
 
 ```bash
 pip install "aegis-pqc[mcp]"
-aegis keygen                       # once: the signing key (or AEGIS_SIGNER=kms)
+aegis setup /path/to/a/repo        # once: signing key if none (or AEGIS_SIGNER=kms), the repo's sandbox image
 ```
 
 Claude Code:
@@ -25,8 +25,9 @@ Cursor and other clients (`mcp.json`):
 {"mcpServers": {"aegis-pqc": {"command": "aegis", "args": ["mcp", "--workspace", "/path/to/repos"]}}}
 ```
 
-Remediation runs tests in the Docker sandbox, so Docker must be available. The sandbox image is the engine default
-(`aegis sandbox show` where available) or `--image`.
+Remediation runs tests in the Docker sandbox, so Docker must be available. The sandbox image is `--image`, else
+`AEGIS_SANDBOX_IMAGE`, else the image `aegis setup` saved, else the published image. On start the server logs one
+readiness line to stderr: the signer fingerprint (or that `aegis setup` is needed) and the image it will use.
 
 ## Tools
 
