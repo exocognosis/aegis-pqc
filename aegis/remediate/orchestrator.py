@@ -221,7 +221,8 @@ class Orchestrator:
                  scope: scopes.Scope | None = None, scope_override: str | None = None,
                  deps_max_resolve_bytes: int = depres.DEFAULT_RESOLVE_MAX_BYTES,
                  deps_cache_max_bytes: int = depres.DEFAULT_CACHE_MAX_BYTES, egress_hosts=(),
-                 rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0):
+                 rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0,
+                 ci_feedback: str | None = None):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
         scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
@@ -253,6 +254,9 @@ class Orchestrator:
         self.deps_max_resolve_bytes, self.deps_cache_max_bytes = deps_max_resolve_bytes, deps_cache_max_bytes
         self.egress_hosts = tuple(egress_hosts)
         self.rule_first = rule_first
+        # A failing CI run of an earlier pull request for this repository (aegis fleet, roadmap 1.4): the first patch
+        # attempt of every item sees it, so the model fixes what CI reported instead of re-proposing the same patch.
+        self.ci_feedback = ci_feedback
         self.deps: depres.ResolvedDeps | depres.CargoVendor | None = None
         self._cargo_vendors: dict = {}  # Cargo.lock sha3 -> CargoVendor
         # Opt-in forge escalation (off unless an operator sets both): a ForgeClient and its OWNER/REPO.
@@ -586,7 +590,8 @@ class Orchestrator:
             if retry:
                 post_helper = os.path.join(keep, "post_helper")
                 shutil.copytree(tree, post_helper)
-            feedback = ""
+            feedback = ("The previous pull request for this change failed CI. Fix what the log reports; every "
+                        "gate still applies.\n" + self.ci_feedback) if self.ci_feedback else ""
             while True:
                 # The first call keeps today's signature (tests substitute _patch_phase with the old one).
                 diff = (self._patch_phase(tree, w, it, cmd, guard, feedback=feedback) if feedback

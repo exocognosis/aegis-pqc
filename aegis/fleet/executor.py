@@ -97,6 +97,122 @@ def _unsettled(entries):
     return [u for u, seq in sorted(last_open.items(), key=lambda kv: kv[1]) if terminal.get(u, -1) < seq]
 
 
+# ---------------------------------------------------------------- CI on open pull requests (roadmap 1.4)
+
+CI_DIR = "ci"                 # <workdir>/ci/<service>.json: {pr url: {"fixed_heads": [sha, ...]}}
+CI_LOG_BUDGET = 6000          # characters of failed-check log fed back to the model, across all failed checks
+DEFAULT_CI_ATTEMPTS = 2       # CI-driven fixes per pull request
+
+
+def _open_code_prs(entries):
+    """{url: latest pr_opened data} for code pull requests not yet merged or closed."""
+    open_urls = set(_unsettled(entries))
+    found = {}
+    for e in entries:
+        d = e.get("data") or {}
+        if e["kind"] == "pr_opened" and d.get("kind") == "code" and d.get("url") in open_urls:
+            found[d["url"]] = d
+    return found
+
+
+def ci_feedback(forge, url, failed, budget=CI_LOG_BUDGET) -> str:
+    """The failed checks' names and the tail of each failed-step log, capped at `budget` characters in total."""
+    names = ", ".join(str(c.get("name")) for c in failed) or "(unnamed)"
+    parts, left = [f"Failed checks: {names}"], budget
+    share = max(500, budget // max(1, len(failed)))
+    for c in failed:
+        try:
+            log = forge.failed_log(url, c) or ""
+        except (ForgeError, ValueError) as err:
+            log = f"(log unavailable: {err})"
+        tail = log[-min(share, left):] if log else "(no log)"
+        left -= len(tail)
+        parts.append(f"--- {c.get('name')} ---\n{tail}")
+        if left <= 0:
+            break
+    return "\n".join(parts)
+
+
+def _ci_state(workdir, sid):
+    import json
+    try:
+        with open(os.path.join(workdir, CI_DIR, f"{sid}.json"), encoding="utf-8") as f:
+            s = json.load(f)
+        return s if isinstance(s, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_ci_state(workdir, sid, state):
+    d = os.path.join(workdir, CI_DIR)
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, f".{sid}.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(canonical_json(state).decode())
+    os.replace(tmp, os.path.join(d, f"{sid}.json"))
+
+
+def ci(fleet, ledger, forge, *, port, workdir, dry_run: bool = True, actor, sandbox=None, budgets=None,
+       orchestrator_options: dict | None = None, max_attempts: int = DEFAULT_CI_ATTEMPTS):
+    """For each open code pull request, ask CI about its recorded head. A failure is fed back: the service is
+    remediated again from its base with the failed-check logs as the first patch attempt's feedback, and the result is
+    lease-pushed to the same branch (the pull request updates; a new pr_opened records the new head). Every gate
+    still applies; a HOLD is recorded like any code action's.
+
+    Bounded: one fix per failing head, at most `max_attempts` fixes per pull request (local state in
+    <workdir>/ci/). CI that ran on a head the ledger did not record (someone else pushed) is never acted on.
+    Returns one result per pull request: {"service", "pr", "ci", ...}."""
+    from ..remediate.orchestrator import Budgets
+    ledger.verify()
+    workdir = os.path.abspath(workdir)
+    run = _Run(fleet, ledger, forge, port, workdir, actor, sandbox, budgets or Budgets(),
+               dict(orchestrator_options or {}))
+    results = []
+    for url, data in _open_code_prs(ledger.entries()).items():
+        sid = data.get("service")
+        res = {"service": sid, "pr": url}
+        if sid not in fleet.services:
+            res["skipped"] = "service not in the manifest"; results.append(res); continue
+        try:
+            checks = forge.pr_checks(url)
+        except (ForgeError, ValueError) as err:
+            res["error"] = f"{type(err).__name__}: {err}"; results.append(res); continue
+        res["ci"] = checks["state"]
+        if checks["state"] != "failure":
+            results.append(res); continue
+        head = data.get("head_sha")
+        if checks.get("head_sha") and head and checks["head_sha"] != head:
+            res["skipped"] = "CI ran on a head this ledger did not record; not acting on someone else's push"
+            results.append(res); continue
+        state = _ci_state(workdir, sid)
+        st = state.setdefault(url, {"fixed_heads": []})
+        if head in st["fixed_heads"]:
+            res["skipped"] = "this failing head was already fed back"; results.append(res); continue
+        if len(st["fixed_heads"]) >= max_attempts:
+            res["exhausted"] = f"{len(st['fixed_heads'])}/{max_attempts} CI fixes used; needs a human"
+            results.append(res); continue
+        res["failed_checks"] = [c.get("name") for c in checks["failed"]]
+        if dry_run:
+            res.update(dry_run=True, would="remediate with the failed-check logs and update the pull request")
+            results.append(res); continue
+        svc = fleet.services[sid]
+        try:
+            feedback = ci_feedback(forge, url, checks["failed"])
+            st["fixed_heads"].append(head)
+            _save_ci_state(workdir, sid, state)  # counted before the model runs: a crash never grants a free attempt
+            co = run._checkout(svc)
+            run.options = {**run.options, "ci_feedback": feedback}
+            res.update(run._remediate(svc, co, co.subdir(svc.path), data["branch"]))
+        except PortRefused as err:
+            res.update(error=str(err), error_kind="budget")
+        except ForgeConflict as err:
+            res["conflict"] = str(err)
+        except (ForgeError, CheckoutError, OSError, ValueError) as err:
+            res["error"] = f"{type(err).__name__}: {err}"
+        results.append(res)
+    return results
+
+
 # ---------------------------------------------------------------- operator entries
 
 def confirm(ledger, fleet, service, mode, *, manual: bool, peer_keys_sha3: str | None, now, actor):

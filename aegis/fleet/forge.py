@@ -34,6 +34,8 @@ class ForgeClient(Protocol):
                     expected_remote_sha: str | None) -> str: ...
     def create_pr(self, repo: str, branch: str, base: str, title: str, body: str) -> str: ...
     def pr_state(self, url: str) -> str: ...
+    def pr_checks(self, url: str) -> dict: ...
+    def failed_log(self, url: str, check: dict) -> str: ...
     def find_issue(self, repo: str, key: str) -> str | None: ...
     def create_issue(self, repo: str, title: str, body: str) -> str: ...
 
@@ -115,6 +117,22 @@ def _gh_repo(repo: str) -> str:
     return repo
 
 
+_RUN_ID = re.compile(r"^https://[^/]+/([^/]+/[^/]+)/actions/runs/(\d+)")
+
+
+def checks_summary(checks: list[dict], head_sha: str | None) -> dict:
+    """Fold `gh pr checks --json name,bucket,link` rows: any fail/cancel -> failure; else any pending -> pending;
+    else success (none when there are no rows)."""
+    failed = [{"name": c.get("name"), "link": c.get("link")} for c in checks if c.get("bucket") in ("fail", "cancel")]
+    if failed:
+        state = "failure"
+    elif any(c.get("bucket") == "pending" for c in checks):
+        state = "pending"
+    else:
+        state = "success" if checks else "none"
+    return {"state": state, "head_sha": head_sha, "failed": failed}
+
+
 class GhCliForge:
     def find_pr(self, repo: str, branch: str) -> dict | None:
         repo = _gh_repo(repo)
@@ -156,6 +174,32 @@ class GhCliForge:
             raise ValueError("pull request url must be https://")
         out = _run(["gh", "pr", "view", "--json", "state", "--", url])
         return str(json.loads(out)["state"]).lower()
+
+    def pr_checks(self, url: str) -> dict:
+        """{"state": "pending"|"success"|"failure"|"none", "head_sha", "failed": [{"name", "link"}]} for the PR's head."""
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError("pull request url must be https://")
+        head = json.loads(_run(["gh", "pr", "view", "--json", "headRefOid", "--", url]))["headRefOid"]
+        # gh exits non-zero while checks fail (1) or are pending (8), and still prints the JSON; any other exit, or
+        # no JSON, is an error. "no checks reported" is a repository without CI.
+        try:
+            p = subprocess.run(["gh", "pr", "checks", "--json", "name,bucket,link", "--", url], shell=False,
+                               check=False, capture_output=True, text=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired as e:
+            raise ForgeError("gh pr checks timed out") from e
+        out = p.stdout or ""
+        if p.returncode not in (0, 1, 8) or not out.strip():
+            if "no checks reported" in (p.stderr or "").lower():
+                return {"state": "none", "head_sha": head, "failed": []}
+            raise ForgeError(f"gh pr checks failed ({p.returncode}): {(p.stderr or '').strip()[:500]}")
+        return checks_summary(json.loads(out or "[]"), head)
+
+    def failed_log(self, url: str, check: dict) -> str:
+        """The failed-step log of a GitHub Actions check (`gh run view --log-failed`), "" for other checks."""
+        m = _RUN_ID.match(str(check.get("link") or ""))
+        if not m:
+            return ""
+        return _run(["gh", "run", "view", m.group(2), "--log-failed", "--repo", m.group(1)])
 
     def find_issue(self, repo: str, key: str) -> str | None:
         """URL of an open issue whose title carries key. Matched here, not by GitHub search (its index lags, so
@@ -222,6 +266,28 @@ class FakeForge:
         for p in self._load():
             if p["url"] == url:
                 return p["state"]
+        raise ForgeError(f"unknown pull request: {url}")
+
+    def pr_checks(self, url: str) -> dict:
+        for p in self._load():
+            if p["url"] == url:
+                return checks_summary(p.get("checks") or [], p.get("head_sha"))
+        raise ForgeError(f"unknown pull request: {url}")
+
+    def failed_log(self, url: str, check: dict) -> str:
+        for p in self._load():
+            if p["url"] == url:
+                return (p.get("logs") or {}).get(check.get("name"), "")
+        raise ForgeError(f"unknown pull request: {url}")
+
+    def set_checks(self, url: str, checks: list[dict], logs: dict | None = None, head_sha: str | None = None) -> None:
+        """Test helper: what CI reports for a pull request (rows as `gh pr checks --json name,bucket,link`)."""
+        prs = self._load()
+        for p in prs:
+            if p["url"] == url:
+                p.update(checks=checks, logs=logs or {}, head_sha=head_sha)
+                self._save(prs)
+                return
         raise ForgeError(f"unknown pull request: {url}")
 
     def _issues(self) -> list[dict]:

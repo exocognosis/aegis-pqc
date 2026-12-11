@@ -76,6 +76,11 @@ def _parser():
     p = add(sub, "next")
     p.add_argument("--execute", action="store_true")
     p.add_argument("--max-repos", type=int)
+    p.add_argument("--no-ci", action="store_true",
+                   help="do not check CI on open code pull requests (default: a failing check's log is fed back to a "
+                        "new remediation that updates the same pull request, at most --ci-attempts times)")
+    p.add_argument("--ci-attempts", type=int, default=executor.DEFAULT_CI_ATTEMPTS,
+                   help=f"CI-driven fixes per pull request (default {executor.DEFAULT_CI_ATTEMPTS})")
     p.add_argument("--answers", metavar="DIR", help="answer-book mode: replay each service's answers from "
                    "DIR/<service>/NN-<op>.json (no API calls; a missing answer writes its request file there and "
                    "the item HOLDs; see inference/adapters/answer_book.py). Overrides --provider")
@@ -281,14 +286,22 @@ def _next(a, argv):
     for r in executor.refresh(led, fleet, forge, actor):
         _out(f"pr {r['url']}: {r.get('state') or 'error: ' + r['error']}")
         failed |= "error" in r
-    actions = planner.plan(fleet, _state(fleet, led), _now())
     dry = not a.execute
+    sandbox = SandboxRunner(backend=a.sandbox, image=a.image)
+    budgets = Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts)
+    orch_opts = {"allow_unsandboxed": a.allow_unsandboxed, **aegis_cli._deps_opts(a)}
+    if not a.no_ci:
+        for r in executor.ci(fleet, led, forge, port=port, workdir=os.path.join(a.fleet_dir, "work"), dry_run=dry,
+                             actor=actor, sandbox=sandbox, budgets=budgets, orchestrator_options=orch_opts,
+                             max_attempts=a.ci_attempts):
+            rest = {k: v for k, v in r.items() if k not in ("service", "pr")}
+            _out(f"ci {r['pr']} ({r['service']}): {json.dumps(rest, sort_keys=True)}")
+            failed |= "conflict" in r or "error" in r
+    actions = planner.plan(fleet, _state(fleet, led), _now())
     results = executor.execute(
         fleet, led, forge, actions, port=port,
         workdir=os.path.join(a.fleet_dir, "work"), dry_run=dry, max_repos=a.max_repos, actor=actor,
-        sandbox=SandboxRunner(backend=a.sandbox, image=a.image),
-        budgets=Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
-        orchestrator_options={"allow_unsandboxed": a.allow_unsandboxed, **aegis_cli._deps_opts(a)})
+        sandbox=sandbox, budgets=budgets, orchestrator_options=orch_opts)
     if dry:
         _out("DRY RUN: nothing pushed, no model calls. Pass --execute to act.")
     calls = 0
