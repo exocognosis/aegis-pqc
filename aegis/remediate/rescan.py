@@ -13,7 +13,8 @@ gap for Python work items:
    fallback: once a patch adds ML-DSA anywhere in a file, that flag marks every finding there as hybrid.
 
 A site that existed before the patch (same file, function and sign/verify kind) and still has no companion after
-it is reported. Go and Rust work items are not analysed (returns no sites).
+it is reported. Go and Rust work items are not analysed (returns no sites), and neither are key-agreement items
+(`applies`): their files' signature sites belong to signature work items.
 """
 from __future__ import annotations
 
@@ -150,6 +151,12 @@ def sites(root: str, inventory: dict, files) -> list[tuple[Site, bool]]:
         if os.path.isfile(p):
             out += file_sites(p, rel, flagged.get(rel, set()))
     return out
+
+
+def applies(policy_rule: str) -> bool:
+    """The re-scan judges signature work items only. A key-agreement item (ECDH_X25519) cannot migrate, and must not be
+    held on, signature sites that belong to another work item in the same file; signature items are unchanged."""
+    return policy_rule in SIGNATURE_RULES
 
 
 def uncovered(pre_root: str, pre_inv: dict, post_root: str, post_inv: dict, files) -> list[Site]:

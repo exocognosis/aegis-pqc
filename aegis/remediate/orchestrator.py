@@ -678,7 +678,7 @@ class Orchestrator:
         transitions. The fields are reset first so a retried patch never inherits an earlier attempt's result."""
         it.findings_left, it.wire_contract, it.rollout_shape = [], None, None
         # The mutation gate sees only added code: re-scan for classical sign/verify paths the patch left alone.
-        left = rescan.uncovered(pre, now, tree, scan_path(tree), w.files)
+        left = rescan.uncovered(pre, now, tree, scan_path(tree), w.files) if rescan.applies(w.policy.rule) else []
         if left:
             reason = rescan.hold_reason(left)
             it.findings_left = [asdict(s) for s in left]
