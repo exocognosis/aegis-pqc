@@ -218,3 +218,66 @@ def test_claim_refolds_before_reset(env, tmp_path):
     h.acquire()
     r = _claim(env, h, pf=pf)
     assert r["claim"] is None and os.path.exists(marker)
+
+
+# ------------------------------------------------------------------ follow-ups to the claim review (minors)
+def test_close_repairs_a_crash_and_is_idempotent(env, tmp_path):
+    fleet, led, fdir = env
+    h = C.Holder(str(tmp_path / "o"))
+    h.acquire()
+    claim = _claim(env, h)
+    # a crash after item_result and before code_shipped: the claim never ended
+    led.append("item_result", {"service": "tok", "claim_id": claim["claim_id"], "item": "wi-a", "head": claim["head"],
+                               "verdict": "SHIP", "attempt": 1, "run_record_sha3": None, "bundle_sha3": "0" * 64}, ACTOR)
+    C.close_if_done(led, fleet, claim["claim_id"], ACTOR)
+    C.close_if_done(led, fleet, claim["claim_id"], ACTOR)
+    assert _kinds(led).count("code_shipped") == 1
+
+
+def test_resume_repairs_an_unclosed_claim(env, tmp_path):
+    fleet, led, fdir = env
+    h = C.Holder(str(tmp_path / "o"))
+    h.acquire()
+    claim = _claim(env, h)
+    led.append("item_result", {"service": "tok", "claim_id": claim["claim_id"], "item": "wi-a", "head": claim["head"],
+                               "verdict": "SHIP", "attempt": 1, "run_record_sha3": None, "bundle_sha3": "0" * 64}, ACTOR)
+    assert _claim(env, h)["service"] == "tok2"
+    assert _kinds(led).count("code_shipped") == 1
+
+
+def test_claim_refused_when_service_shipped_meanwhile(env, tmp_path):
+    fleet, led, fdir = env
+
+    def pf(src, out_dir):
+        if src.endswith(os.path.join("claims", "tok")):  # another holder ships tok while it is checked
+            led.append("code_shipped", {"service": "tok", "claim_id": "cl-x", "head": "0" * 40, "items": []}, ACTOR)
+        return ready("wi-a")(src, out_dir)
+    h = C.Holder(str(tmp_path / "o"))
+    h.acquire()
+    assert _claim(env, h, pf=pf)["service"] == "tok2"
+    assert [e["data"]["service"] for e in led.entries() if e["kind"] == "claim"] == ["tok2"]
+
+
+def test_resumed_view_lists_only_remaining_items(env, tmp_path):
+    fleet, led, fdir = env
+    h = C.Holder(str(tmp_path / "o"))
+    h.acquire()
+    claim = _claim(env, h, pf=ready("wi-a", "wi-b"))
+    C.record(led, fleet, claim, _result(tmp_path, "ws", "wi-a"), diff="d", fleet_dir=fdir,
+             workspace_root=str(tmp_path / "ws"), actor=ACTOR, now=NOW)
+    again = _claim(env, h)
+    assert again["claim_id"] == claim["claim_id"]
+    assert [i["id"] for i in again["items"]] == ["wi-b"] and again["done"] == {"wi-a": "SHIP"}
+    assert again["skipped"] == []
+
+
+def test_status_marks_expired_claims(env, tmp_path):
+    from aegis.fleet import planner, report
+    fleet, led, fdir = env
+    h = C.Holder(str(tmp_path / "o"))
+    h.acquire()
+    _claim(env, h)
+    st = state_from_ledger(led.entries(), fleet)
+    live = report.status_doc(fleet, st, planner.plan(fleet, st, NOW), [], now=NOW)
+    dead = report.status_doc(fleet, st, planner.plan(fleet, st, NOW), [], now=NOW + TTL + 1)
+    assert live["claims"][0]["expired"] is False and dead["claims"][0]["expired"] is True

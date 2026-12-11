@@ -580,7 +580,8 @@ class AegisTools:
             except (ForgeError, OSError) as err:
                 refreshed = [{"url": "", "error": str(err)}]
             st = state_from_ledger(led.entries(), fleet)
-            doc = report.status_doc(fleet, st, planner.plan(fleet, st, time.time()), refreshed)
+            now = time.time()
+            doc = report.status_doc(fleet, st, planner.plan(fleet, st, now), refreshed, now=now)
             lists = ("violations", "blocked_pull_requests", "suggested_edges", "pull_requests")
             for k in lists:
                 meta, doc[k] = self._capped(doc[k])
