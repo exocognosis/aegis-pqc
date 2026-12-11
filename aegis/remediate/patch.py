@@ -121,12 +121,33 @@ def check(diff: str, item: WorkItem, proposal: dict, tree: str) -> ApplyResult:
     return ApplyResult(not errors, errors, tuple(paths))
 
 
-def _check_manifest(diff: str, path: str, language: str) -> list[str]:
+_GO_DIRECTIVE = re.compile(r"^go\s+(\d+)\.(\d+)(?:\.(\d+))?$")
+
+
+def _go_directive_raise(diff: str, path: str) -> set[str]:
+    """The `-go X` / `+go Y` pair of a go.mod diff when it is exactly one directive moved to a higher version; else none."""
+    removed, added, in_file = [], [], False
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            in_file = _strip(line[4:].strip()) == path
+        elif in_file and not line.startswith("--- ") and line[:1] in "+-" and _GO_DIRECTIVE.match(line[1:].strip()):
+            (added if line[0] == "+" else removed).append(line[1:].strip())
+    if len(removed) != 1 or len(added) != 1:
+        return set()
+    ver = lambda s: tuple(int(x or 0) for x in _GO_DIRECTIVE.match(s).groups())  # noqa: E731
+    return {removed[0], added[0]} if ver(added[0]) > ver(removed[0]) else set()
+
+
+def _check_manifest(diff: str, path: str, language: str, go_raise: bool = False) -> list[str]:
     """Each added manifest line must be structure (a comment, a block/section opener) or a plain
     registry version requirement for an allowlisted name. Sources (git/path/registry/URL/VCS),
-    renames (`package =`), go.mod `replace`/`exclude`/`retract` and the like are all rejected."""
+    renames (`package =`), go.mod `replace`/`exclude`/`retract` and the like are all rejected.
+    go_raise: only for the manifest change Aegis's own `go get` made (never a model's diff, which is checked without it):
+    one `go` directive moved to a higher version is accepted, because the allowlisted module requires it (every circl
+    release with ML-DSA needs go >= 1.22). GOTOOLCHAIN=local keeps it at or below the sandbox image's toolchain."""
     allowed = {_norm_dep(a) for a in ALLOWED_DEPS.get(language, ())}
     base = os.path.basename(path)
+    raised = _go_directive_raise(diff, path) if go_raise and base == "go.mod" else set()
     errs, in_file, section = [], False, None
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -135,6 +156,8 @@ def _check_manifest(diff: str, path: str, language: str) -> list[str]:
         if line.startswith("--- ") or not in_file:
             continue
         body = line[1:].strip()
+        if body in raised:
+            continue
         if line.startswith("-") and body:
             errs.append(f"removing lines from {path} is not allowed")
             continue

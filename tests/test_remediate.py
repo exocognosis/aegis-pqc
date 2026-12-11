@@ -643,3 +643,20 @@ def test_rescan_judges_signature_items_only(tmp_path, monkeypatch):
     rec, _ = run(tmp_path, "wrapper", [p], attempts=1, out="sig", rollout="cutover")
     (it,) = rec["items"]
     assert it["verdict"].startswith("HOLD - post-patch re-scan: classical sign at x.py:1 in Other.sign"), it["verdict"]
+
+
+def test_go_directive_raise_only_from_aegis_own_dependency_step():
+    """circl with ML-DSA needs go >= 1.22: `go get` raises the directive (live run on cristalhq/jwt, go 1.19)."""
+    def gomod(minus, plus, extra=""):
+        return (f"--- a/go.mod\n+++ b/go.mod\n@@ -1,3 +1,4 @@\n module example.com/m\n \n-{minus}\n+{plus}\n"
+                f"+require github.com/cloudflare/circl v1.6.5{extra}\n")
+    raise_ = gomod("go 1.19", "go 1.25.0")
+    assert patcher._check_manifest(raise_, "go.mod", "Go", go_raise=True) == []
+    strict = patcher._check_manifest(raise_, "go.mod", "Go")  # a model's diff never gets this
+    assert any("removing lines" in e for e in strict) and any("go 1.25.0" in e for e in strict)
+    lower = patcher._check_manifest(gomod("go 1.25.0", "go 1.19"), "go.mod", "Go", go_raise=True)
+    assert any("removing lines" in e for e in lower)
+    other = patcher._check_manifest(gomod("go 1.19", "go 1.25.0", "\n+replace a => ../a"), "go.mod", "Go", go_raise=True)
+    assert any("replace a" in e for e in other)
+    two = raise_ + "+++ b/go.mod\n+go 1.26\n"
+    assert patcher._check_manifest(two, "go.mod", "Go", go_raise=True) != []

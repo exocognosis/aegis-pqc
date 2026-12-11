@@ -891,7 +891,8 @@ class Orchestrator:
             "".join(difflib.unified_diff((before or "").splitlines(True), after.splitlines(True),
                                          f"a/{name}" if before is not None else "/dev/null", f"b/{name}"))
             for name, (before, after) in sorted(change.files.items()))
-        errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language)
+        # The model's diff passed the strict rules when it was applied; a go directive change here is Aegis's own `go get`.
+        errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language, go_raise=w.language == "Go")
         if errs:
             return "", "the added dependencies changed the manifest in a way the patch rules refuse: " + "; ".join(errs)
         for name, (_, after) in change.files.items():
