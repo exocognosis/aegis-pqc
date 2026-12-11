@@ -17,12 +17,14 @@ signer is missing (the bundle then HOLDs unsigned after the spend). `aegis migra
 1. `aegis setup <repo>` (idempotent): create the bundle signing key only if none exists (print its fingerprint either
    way); pick the sandbox image for the repo (Rust image for a Cargo workspace; else the Python image whose
    interpreter satisfies the repo's `requires-python`, the default 3.12 image when it does or nothing is declared);
-   build it only if it is not present locally; save the Python image choice in `$AEGIS_HOME/sandbox.json`; print the
-   next command for each path.
-2. Image precedence everywhere: `--image` > `AEGIS_SANDBOX_IMAGE` > saved choice > published image. The Rust rule
-   (`image_for`) is unchanged.
+   build it when missing or built by another Aegis version (version label); print the next command for each path.
+2. Image precedence: `--image` > `AEGIS_SANDBOX_IMAGE` > per repository at run time (`image_for`: the Rust image for
+   a Cargo workspace, else the local build matching the repository's Python when present) > published image.
+   Revised after review: an earlier draft saved one global choice, which broke a second repository with another
+   Python and pinned a stale `:local` image across upgrades.
 3. `aegis remediate` (live model, not `--answers`) runs the zero-token preflight first. No READY item: print the HOLDs
-   and exit 1 without creating a model port. Otherwise run only the READY items.
+   and exit 1 without calling the model. (The port object is built first so bad provider options still fail as usage
+   errors; building it calls no model.) Otherwise run only the READY items.
 4. `aegis mcp` prints a readiness line on start (signer fingerprint or the setup hint; the image it will use).
 5. README Quickstart: one install-and-setup line, then the two paths side by side. `docs/MCP.md` setup uses
    `aegis setup`.

@@ -664,7 +664,8 @@ def setup_cmd(argv):
     repo = argv[0]
     if not os.path.isdir(repo):
         print(f"not a directory: {repo}"); return 2
-    rust = si.image_for(repo) == si.RUST_LOCAL_TAG
+    from . import __version__
+    rust = si.is_cargo(repo)
     try:
         py = None if rust else si.python_for(repo)
     except ValueError as e:
@@ -676,15 +677,17 @@ def setup_cmd(argv):
         fp, state = bundle_keygen(), "created"
     print(f"bundle key (ML-DSA-65) fingerprint: {fp}  ({state}; verifiers pin it with --trust)")
     tag = si.RUST_LOCAL_TAG if rust else si.local_tag(py)
-    if si.image_present(tag):
-        print(f"sandbox image {tag}: present")
+    if si.image_present(tag) and si.image_version(tag) == __version__:
+        print(f"sandbox image {tag}: present (built by Aegis {__version__})")
     else:
-        print(f"sandbox image {tag}: building (network-isolated at test time; this takes a few minutes once)")
+        why = "built by another Aegis version" if si.image_present(tag) else "not built yet"
+        print(f"sandbox image {tag}: building ({why}; a few minutes once; tests run in it with no network)")
         if si.build(tag=tag, python=py, rust=rust) != 0:
             print(f"sandbox build failed for {tag}; is Docker running?"); return 1
-    if not rust:
-        si.save_image(tag)
-        print(f"saved as the default sandbox image ({os.path.join(keystore.home(), si.SAVED_FILE)})")
+    print(f"runs on this repository pick {tag} automatically (chosen per repository; nothing global is saved)")
+    if os.environ.get("AEGIS_SANDBOX_IMAGE"):
+        print(f"note: AEGIS_SANDBOX_IMAGE={os.environ['AEGIS_SANDBOX_IMAGE']} is set and overrides that choice; "
+              "unset it to use the image built here")
     print("\nReady. Either path gives a signed SHIP or a structured HOLD (sandbox, 100% mutation gate, signing on):")
     print(f"  your model, Aegis drives:   aegis remediate {repo} --out out/run --agent-loop --provider anthropic")
     print(f"  your coding agent drives:   claude mcp add aegis-pqc -- aegis mcp --workspace {os.path.abspath(repo)}")

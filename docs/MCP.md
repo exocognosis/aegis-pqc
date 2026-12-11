@@ -26,7 +26,8 @@ Cursor and other clients (`mcp.json`):
 ```
 
 Remediation runs tests in the Docker sandbox, so Docker must be available. The sandbox image is `--image`, else
-`AEGIS_SANDBOX_IMAGE`, else the image `aegis setup` saved, else the published image. On start the server logs one
+`AEGIS_SANDBOX_IMAGE`, else, per repository, the local image `aegis setup` built for that repository's Python (the
+Rust image for a Cargo workspace), else the published image. On start the server logs one
 readiness line to stderr: the signer fingerprint (or that `aegis setup` is needed) and the image it will use.
 
 ## Tools

@@ -50,7 +50,8 @@ pip install 'aegis-pqc[agents,mcp]' && aegis setup path/to/your/repo   # once: s
 ```
 
 `aegis setup` creates the bundle signing key only if you have none and prints its fingerprint (verifiers pin it). It
-builds the sandbox image whose Python matches the repository, and remembers it. Then pick a driver:
+builds the sandbox image whose Python matches the repository (or the Rust image), and runs pick that image per
+repository, so nothing needs exporting. Then pick a driver:
 
 ```bash
 # Your model, Aegis drives the loop (any provider, hosted or local: docs/INFERENCE.md)
@@ -61,10 +62,11 @@ claude mcp add aegis-pqc -- aegis mcp --workspace /abs/path/to/your/repo
 ```
 
 `aegis remediate` runs the zero-token preflight first: if no item can ship (no signing key, a Python mismatch,
-failing baseline tests), it prints the HOLDs and calls no model. Every item ends as SHIP (a signed bundle in
+failing baseline tests), it prints the HOLDs, writes them to `out/run/preflight/preflight.json` and calls no model.
+Otherwise it runs only the READY items, and every one ends as SHIP (a signed bundle in
 `out/run/tree/.aegis/attestations/`, checked with `aegis verify-bundle <bundle> --trust <fingerprint>`) or HOLD with
-a machine-readable reason. `out/run/remediation-run.json` is signed either way (`aegis verify-run`). Each HOLD goes to
-`out/run/escalations.jsonl` with what an agent may do next (`retry`, `change` or `stop`). Over MCP, the agent calls
+a machine-readable reason. That run's `out/run/remediation-run.json` is signed either way (`aegis verify-run`), and
+each of its HOLDs goes to `out/run/escalations.jsonl` with what an agent may do next (`retry`, `change` or `stop`). Over MCP, the agent calls
 `aegis_preflight`, then `aegis_context` and `aegis_qualify_patch` per item, and gets the same verdicts. Across many
 repositories it pulls work with `aegis_fleet_claim`. For the full relying-party checks (scope, mutation score, base
 commit, rollout), use the standalone verifier `tools/aegis-verify.py`; see [Verifying evidence](#verifying-evidence).
