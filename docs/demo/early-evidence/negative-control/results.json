@@ -1,0 +1,89 @@
+[
+  {
+    "scenario": "weak-tests-hold",
+    "verdict": "HOLD - mutation gate: 3 surviving mutant(s) after 3 test attempts; needs human review",
+    "state": "HOLD",
+    "test_attempts": 3,
+    "survivors": [
+      {
+        "id": "m01-skip-length-check",
+        "operator": "skip-length-check",
+        "path": "auth/hybrid.py",
+        "line": 15,
+        "description": "guard `if not sig.startswith(HDR) or len(sig) != len(HDR) + 2 + 64 + M` never fires"
+      },
+      {
+        "id": "m02-skip-length-check",
+        "operator": "skip-length-check",
+        "path": "auth/hybrid.py",
+        "line": 18,
+        "description": "guard `if n != 64` never fires"
+      },
+      {
+        "id": "m09-strip-pqc-verify",
+        "operator": "strip-pqc-verify",
+        "path": "auth/signer.py",
+        "line": 31,
+        "description": "remove `ml_dsa_65.verify(...)`"
+      }
+    ],
+    "gate": null,
+    "bundle_signed": false,
+    "states": [
+      "CONTEXT_BUILT",
+      "PATCH_PROPOSED",
+      "PATCH_APPLIED",
+      "TESTS_PASS",
+      "PATCHED",
+      "MUTANTS_GENERATED",
+      "TESTS_PROPOSED",
+      "DIFF_TESTS_PASS",
+      "RETRY",
+      "TESTS_PROPOSED",
+      "DIFF_TESTS_PASS",
+      "RETRY",
+      "TESTS_PROPOSED",
+      "DIFF_TESTS_PASS",
+      "RETRY",
+      "HOLD"
+    ],
+    "sandbox": "docker",
+    "mutants_generated": 10
+  },
+  {
+    "scenario": "weak-then-strong",
+    "verdict": "SHIP",
+    "state": "ATTESTED",
+    "test_attempts": 2,
+    "survivors": [],
+    "gate": {
+      "killed": 10,
+      "total_mutants": 10,
+      "operators": {
+        "skip-length-check": 2,
+        "slice-off-by-one": 5,
+        "accept-all": 1,
+        "strip-pqc-verify": 1,
+        "drop-pqc-sign": 1
+      }
+    },
+    "bundle_signed": true,
+    "states": [
+      "CONTEXT_BUILT",
+      "PATCH_PROPOSED",
+      "PATCH_APPLIED",
+      "TESTS_PASS",
+      "PATCHED",
+      "MUTANTS_GENERATED",
+      "TESTS_PROPOSED",
+      "DIFF_TESTS_PASS",
+      "RETRY",
+      "TESTS_PROPOSED",
+      "DIFF_TESTS_PASS",
+      "MUTANTS_KILLED",
+      "ATTESTED"
+    ],
+    "sandbox": "docker",
+    "mutants_generated": 10
+  }
+]

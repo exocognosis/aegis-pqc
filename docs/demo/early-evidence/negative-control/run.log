@@ -1,0 +1,2 @@
+weak-tests-hold: HOLD - mutation gate: 3 surviving mutant(s) after 3 test attempts; needs human review  (test attempts 3, survivors 3, signed bundle False)
+weak-then-strong: SHIP  (test attempts 2, survivors 0, signed bundle True)
