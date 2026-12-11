@@ -82,7 +82,7 @@ These are open, and later documents will report on them.
 | Absolute local path in signed `inventory.root` (agent-link 2026-12-06) | Leaks an operator path and hurts reproducibility | Disclosed. The published bundle is not re-signed, so it still matches what was published. |
 | No per-mutant kill evidence | The records list each mutant and the totals, but not which test killed which mutant or each mutant run's output | Needs an engine change and re-runs |
 | Narrow coverage | One item per successful run; 21 and 51 findings unplanned; X25519 out of scope | Expected at this stage |
-| Environment brittleness | airlock first HOLD on Python version; Rust tests ran unsandboxed until the change in PR #81 (open) | Python fixed in PR #75; Rust in review |
+| Environment brittleness | airlock first HOLD on Python version; Rust tests ran unsandboxed before PR #81 | Python fixed in PR #75; Rust fixed in PR #81 (merged 2026-12-11) |
 | No independent review | No outside cryptographer has reviewed the hybrid construction or the mutation operators | Not yet |
 
 ## Patterns across the runs
@@ -92,7 +92,7 @@ These are open, and later documents will report on them.
 3. **The hard cases HOLD rather than ship.** Fixed wire formats (relay join proof) and X25519 key exchange HOLD; the refusal is correct behaviour. The only one-command SHIP needed a human-declared suppression first.
 4. **The gate is real, within its limits.** 100% mutant kill on every SHIP (12, 13 and 9 mutants), every bundle verifies with the standalone tool, and the negative control shows the gate refusing weak tests. pin-mode mutants dominate (8/12, 8/13, 4/9), so much of the gate exercises the rollout-mode plumbing rather than the crypto checks (see [`mutation-split.md`](mutation-split.md)).
 5. **Model independence is limited.** Every SHIP model was Claude Opus 5.5 running as a Claude Code subagent or through a relay to the desktop session. No independent API-key run and no second model family has SHIPped (the CLI key was out of credit).
-6. **Environment brittleness.** airlock's first run HOLD on Python version. Rust tests were unsandboxed until the change in PR #81.
+6. **Environment brittleness.** airlock's first run HOLD on Python version. Rust tests were unsandboxed until PR #81 (merged 2026-12-11), which runs them offline in the Docker sandbox against vendored crates.
 7. **Cost.** About 195–215k tokens and 16–20 min of agent time per single-item SHIP, plus 80 min wall clock for the one-command run (dominated by mutant test runs).
 
 ## What this adds up to
