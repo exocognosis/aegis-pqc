@@ -31,6 +31,7 @@ COMMANDS = {
     "reanchor-artifact": "aegis.reanchor_artifact:cli_main",
     "remediate": "remediate_cmd",
     "sandbox": "_sandbox_cmd",
+    "tls-budget": "aegis.tls_budget:cli_main",
     "verify-bundle": "_verify_bundle_cmd",
     "verify-dsse": "_verify_dsse_cmd",
     "verify-run": "_verify_run_cmd",
@@ -78,6 +79,7 @@ def main(argv=None):
     for s in pl["steps"]:
         md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
         if s.get("tnfl_action"): md.append(f"  - TNFL: {s['tnfl_action']}")
+        if s.get("tls_first_flight"): md.append(f"  - TLS budget: {s['tls_first_flight']['note']}")
     md+=["","## Attestation bundle (inventory only: a scan executes no migration and no mutation gate)",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
     open(os.path.join(out,"REPORT.md"),"w").write("\n".join(md)+"\n")
     print("\n".join(md)); print(f"\nArtifacts written to {out}/")
