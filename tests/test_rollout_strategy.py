@@ -13,7 +13,7 @@ POL = "ED25519 -> HYBRID-ED25519-MLDSA65"
 
 
 def _doc(**entry_extra):
-    doc = copy.deepcopy(scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2")).document)
+    doc = copy.deepcopy(scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v2")).document)
     doc["policies"][0].update(entry_extra)
     return doc
 
@@ -30,15 +30,16 @@ def _item(language):
     return SimpleNamespace(language=language, policy=policy_by_id(POL))
 
 
-def test_v4_is_default_and_staged_and_v3_still_loads_staged():
+def test_v5_is_default_and_staged_and_v3_still_loads_staged():
     sc = scopes.load()
-    assert sc.version == "4" and sc.rollout(POL) == "staged"
-    v3 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v3"))
+    assert sc.version == "5" and sc.rollout(POL) == "staged"
+    assert sc.strategy(POL, "Go") == "cutover" and sc.rollout("X25519 -> HYBRID-X25519-MLKEM768") == "cutover"
+    v3 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v3"))
     assert v3.version == "3" and v3.rollout(POL) == "staged"
 
 
 def test_v2_entry_without_rollout_is_cutover():
-    sc = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2"))
+    sc = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v2"))
     assert "rollout" not in sc.entry(POL) and sc.rollout(POL) == "cutover"
 
 
@@ -110,7 +111,7 @@ KEX = "X25519 -> HYBRID-X25519-MLKEM768"
 def test_scope_strategy_direct():
     """Scope.strategy is the single home of the rule: only the Python Ed25519 signature policy can be staged."""
     pilot, qual = scopes.load(), scopes.load(scopes.QUALIFICATION_SCOPE)
-    v2 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2"))
+    v2 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v2"))
     assert pilot.strategy(POL, "Python") == "staged"                     # from the scope
     assert pilot.strategy(POL, "Python", "cutover") == "cutover"         # override wins
     assert v2.strategy(POL, "Python") == "cutover" and v2.strategy(POL, "Python", "staged") == "staged"

@@ -180,9 +180,9 @@ def test_image_for_picks_rust_image_for_cargo_repo(tmp_path, monkeypatch):
     assert si.image_for(str(tmp_path)) is None
 
 
-def test_default_scope_v4_adds_rust_and_keeps_v3_frozen():
-    v4 = scopes.load(scopes.DEFAULT_SCOPE)
-    assert v4.document["version"] == "4" and os.path.basename(scopes.DEFAULT_SCOPE) == "pilot-v4.json"
+def test_scope_v4_adds_rust_and_keeps_v3_frozen():
+    v4 = scopes.load(scopes.PILOT_V4)
+    assert v4.document["version"] == "4"
     pol = v4.document["policies"][0]
     assert pol["languages"] == ["Python", "Rust"] and "RS-ED25519-001" in pol["patterns"]
     assert v4.strategy("ED25519 -> HYBRID-ED25519-MLDSA65", "Rust") == "cutover"

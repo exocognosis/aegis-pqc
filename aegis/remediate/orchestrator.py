@@ -195,7 +195,7 @@ class Orchestrator:
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
+        scope: pilot allow-list (default: aegis/scope/pilot-v5.json). rollout: "staged" or "cutover" for Python Ed25519
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).

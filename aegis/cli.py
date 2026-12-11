@@ -566,7 +566,7 @@ def remediate_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis remediate")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v4.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v5.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"],
                     help="rollout strategy for Python Ed25519 signature items (default: from scope (staged in pilot-v3)); "
                          "Go, Rust and key-exchange items are always cutover")
@@ -703,7 +703,7 @@ def preflight_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v4.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v5.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"])
     ap.add_argument("--scope-override", metavar="REASON")
     a=ap.parse_args(argv)
