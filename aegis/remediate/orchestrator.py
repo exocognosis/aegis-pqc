@@ -154,6 +154,35 @@ def _tail(r: SandboxResult, n: int = 4000) -> str:
     return ("timed out\n" if r.timed_out else "") + text[-n:]
 
 
+MUTANT_DIFF_BUDGET = 6000  # characters across all survivor diffs in one feedback message
+MUTANT_DIFF_LINES = 3      # context lines per hunk
+
+
+def mutant_diffs(tree: str, survivors: list, budget: int = MUTANT_DIFF_BUDGET) -> str:
+    """The exact change each surviving mutant made, as a unified diff against the patched tree, so the model can
+    write a test that fails for that change rather than guess from the description. Capped at `budget` characters
+    in total; a diff that does not fit is named, not truncated mid-hunk."""
+    parts, used, skipped = [], 0, []
+    for m in survivors:
+        try:
+            with open(os.path.join(tree, m.path), encoding="utf-8") as fh:
+                before = fh.read().splitlines(keepends=True)
+        except OSError:
+            skipped.append(m.id); continue
+        d = "".join(difflib.unified_diff(before, m.source.splitlines(keepends=True), f"a/{m.path}", f"b/{m.path}",
+                                         n=MUTANT_DIFF_LINES))
+        block = f"\n--- mutant {m.id} ---\n{d}"
+        if not d or used + len(block) > budget:
+            skipped.append(m.id); continue
+        parts.append(block); used += len(block)
+    if not parts and not skipped:
+        return ""
+    out = "\n\nSurviving mutant diffs (a test must fail when this change is applied):" + "".join(parts)
+    if skipped:
+        out += "\n(diff omitted for size: " + ", ".join(skipped) + ")"
+    return out
+
+
 def _copy_ignore(repo: str):
     """Names never copied into the run tree. `<repo>/.aegis/mcp` holds earlier MCP runs (their trees, tests and
     records); copying it would nest runs and let old migrated code be scanned and test-discovered."""
@@ -974,6 +1003,7 @@ class Orchestrator:
                                 "with the mutation applied). Add tests that fail for each:\n"
                                 + "\n".join(f"- {m.id} [{m.fingerprint}] at {m.path}:{m.line}: {m.description}"
                                             for m in survivors)
+                                + mutant_diffs(scratch, survivors)
                                 + "\nNext step: " + hold_action("HOLD - mutation gate")["next_step"])
                     it.to("RETRY", f"{len(survivors)} of {len(muts)} mutants survived"); continue
                 shutil.rmtree(tree); shutil.copytree(scratch, tree)

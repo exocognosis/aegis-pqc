@@ -1,0 +1,1 @@
+- Mutation feedback: when a patch's tests pass but a mutant survives, the retry feedback now carries the unified diff each surviving mutant made (capped at 6,000 characters; a diff that does not fit is named, not cut), so the model writes a test that fails for that exact change.
