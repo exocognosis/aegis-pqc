@@ -862,7 +862,9 @@ def host_image_id() -> str:
 # target, and validated `name@version` strings: never model-written code or manifests. Nothing it runs
 # executes package code (`go get` and `cargo add` resolve and download only; no build scripts run).
 
-ECOSYSTEM_HOSTS = {"Go": ("proxy.golang.org", "sum.golang.org"), "Rust": ("index.crates.io", "static.crates.io")}
+# proxy.golang.org answers some module zips with a 302 to its own download store on storage.googleapis.com (seen for
+# github.com/cloudflare/circl v1.6.5). Content is still pinned: Go checks every module against go.sum and sum.golang.org.
+ECOSYSTEM_HOSTS = {"Go": ("proxy.golang.org", "storage.googleapis.com", "sum.golang.org"), "Rust": ("index.crates.io", "static.crates.io")}
 ECOSYSTEM_FILES = {"Go": ("go.mod", "go.sum"), "Rust": ("Cargo.toml", "Cargo.lock")}
 _GO_MODVER = re.compile(r"^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$")
 _CARGO_REQ = re.compile(r"^[~^=]?\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$")

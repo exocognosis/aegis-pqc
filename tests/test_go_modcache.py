@@ -62,7 +62,7 @@ def test_fill_stages_only_go_mod_and_sum_and_pins_env_and_hosts(tmp_path):
     try:
         argv, hosts, env, staged = r.calls[0]
         assert argv == ["go", "mod", "download"]
-        assert hosts == list(depres.ECOSYSTEM_HOSTS["Go"]) == ["proxy.golang.org", "sum.golang.org"]
+        assert hosts == list(depres.ECOSYSTEM_HOSTS["Go"]) == ["proxy.golang.org", "storage.googleapis.com", "sum.golang.org"]
         assert staged == ["go.mod", "go.sum", "tmp"]  # never repository code
         assert all(env[k] == v for k, v in depres._GO_ENV.items()) and env["GOTOOLCHAIN"] == "local"
         assert m.mode == "locked" and m.modules == ["github.com/cloudflare/circl@v1.6.1", "golang.org/x/sys@v0.10.0"]
@@ -76,7 +76,7 @@ def test_extra_hosts_extend_the_allowlist(tmp_path):
     r = FakeRunner()
     m = depres.fill_go_modcache(_repo(tmp_path / "repo"), r, extra_hosts=["Mirror.Example.com"])
     m.release()
-    assert r.calls[0][1] == ["mirror.example.com", "proxy.golang.org", "sum.golang.org"]
+    assert r.calls[0][1] == ["mirror.example.com", "proxy.golang.org", "storage.googleapis.com", "sum.golang.org"]
 
 
 def test_no_go_sum_is_resolved_mode(tmp_path):
