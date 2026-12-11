@@ -1,6 +1,7 @@
 """JSON documents for fleet status and plan, shared by `aegis fleet` and the MCP tools (one definition of the shape)."""
 from .manifest import graph_sha3
 from .planner import graph_changed
+from .state import epoch
 
 
 def action_dict(x):
@@ -30,7 +31,7 @@ def plan_doc(fleet, st, actions):
             "blocked_pull_requests": blocked_prs(st, actions)}
 
 
-def status_doc(fleet, st, actions, refreshed):
+def status_doc(fleet, st, actions, refreshed, now=None):
     """The `aegis fleet status --json` document. st: the folded state; actions: the plan; refreshed: executor.refresh."""
     services = []
     for sid in sorted(fleet.services):
@@ -51,5 +52,6 @@ def status_doc(fleet, st, actions, refreshed):
             "claims": [{"claim_id": cid, "service": c["service"], "head": c["head"], "holder_id": c.get("holder_id"),
                         "expires_utc": c["expires_utc"], "items": list(c["items"]),
                         "not_ready": list(c.get("not_ready") or []),
-                        "results": dict(st.item_results.get((c["service"], cid), {}))}
+                        "results": dict(st.item_results.get((c["service"], cid), {})),
+                        "expired": None if now is None else epoch(c["expires_utc"]) <= now}
                        for cid, c in st.claims.items() if not c["ended"]]}

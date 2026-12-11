@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import secrets
-import shutil
 
 from . import planner
 from .executor import CheckoutError, _Checkout
@@ -82,18 +81,18 @@ def _claim_path(fleet, fleet_dir, sid):
     return root if rel in ("", ".") else os.path.join(root, rel)
 
 
-def _item_ids(items):
-    return [i["id"] if isinstance(i, dict) else i for i in items]
-
-
 def claim_next(fleet, led, *, holder: Holder, fleet_dir: str, now: float, ttl_s: int, preflight, actor: str) -> dict:
     """The holder's active claim, else claim the planner's first allowed Python service with a READY item."""
+    if holder.claim_id:
+        close_if_done(led, fleet, holder.claim_id, actor)  # repairs a crash between the last result and the close
     st = state_from_ledger(led.entries(), fleet)
     active = active_claims(st, now)
     if holder.claim_id:
         mine = active.get(holder.claim_id)
         if mine and mine.get("holder_id") == holder.holder_id and holder.view:
-            return holder.view
+            done = st.item_results.get((mine["service"], holder.claim_id), {})
+            return {**holder.view, "items": [i for i in holder.view["items"] if i["id"] not in done],
+                    "done": dict(done), "skipped": []}
         holder.set_claim(None)
     taken = {c["service"] for c in active.values()}
     actions = planner.plan(fleet, st, now)
@@ -134,11 +133,15 @@ def claim_next(fleet, led, *, holder: Holder, fleet_dir: str, now: float, ttl_s:
         data = {"service": sid, "claim_id": cid, "holder_id": holder.holder_id, "head": co.head,
                 "items": [r["id"] for r in ready], "not_ready": not_ready, "expires_utc": _iso(now + ttl_s)}
 
-        def other_claim(entries, sid=sid):
-            return sid in {c["service"] for c in active_claims(state_from_ledger(entries, fleet), now).values()}
+        def other_claim(entries, sid=sid, head=co.head):
+            # under the ledger lock: another claim, a local ship, or a hold at this head landed meanwhile
+            now_st = state_from_ledger(entries, fleet)
+            held = now_st.holds.get(sid)
+            return (sid in {c["service"] for c in active_claims(now_st, now).values()}
+                    or sid in now_st.code_shipped or bool(held and held.get("head") == head))
 
         if led.append("claim", data, actor, skip_if=other_claim) is None:
-            skipped.append({"service": sid, "reason": "claimed by another holder"})
+            skipped.append({"service": sid, "reason": "claimed, shipped or held by another holder meanwhile"})
             continue
         view = {"claim_id": cid, "service": sid, "repo": svc.repo, "path": _claim_path(fleet, fleet_dir, sid),
                 "head": co.head, "expires_utc": data["expires_utc"], "items": ready, "not_ready": not_ready,
@@ -191,7 +194,7 @@ def record(led, fleet, claim: dict, result: dict, *, diff: str, fleet_dir: str, 
     """Append the item's terminal result; when it is the claim's last item, append code_shipped or hold.
     Refused (recorded: false) when the claim has ended or expired at `now`, or the item already has a result."""
     sid, cid, head = claim["service"], claim["claim_id"], claim["head"]
-    items, item = _item_ids(claim["items"]), result["work_item"]
+    item = result["work_item"]
 
     def refusal(entries):
         c = state_from_ledger(entries, fleet).claims.get(cid)
@@ -215,26 +218,45 @@ def record(led, fleet, claim: dict, result: dict, *, diff: str, fleet_dir: str, 
         bdir = os.path.join(fleet_dir, "bundles", sid, head[:12])
         os.makedirs(bdir, exist_ok=True)
         dst = os.path.join(bdir, f"{item}.json")
-        shutil.copyfile(os.path.join(workspace_root, result["attestation"]), dst)
+        with open(os.path.join(workspace_root, result["attestation"]), "rb") as f:
+            bundle = f.read()  # read once: the hash is of exactly the bytes written, not a later re-read
+        with open(dst, "wb") as f:
+            f.write(bundle)
         with open(os.path.join(bdir, f"{item}.diff"), "w", encoding="utf-8") as f:
             f.write(diff)
-        data["bundle_sha3"] = _sha3_file(dst)
+        data["bundle_sha3"] = hashlib.sha3_256(bundle).hexdigest()
         if result.get("signer"):
             data["signer_fp"] = result["signer"]
 
     if led.append("item_result", data, actor, skip_if=lambda en: refusal(en) is not None) is None:
         return {"recorded": False, "claim_id": cid, "reason": refusal(led.entries()) or "refused"}
-    entries = led.entries()
-    results = {e["data"]["item"]: e["data"] for e in entries
-               if e["kind"] == "item_result" and e["data"].get("claim_id") == cid}
-    remaining = [i for i in items if i not in results]
-    if not remaining:
-        if all(results[i]["verdict"] == "SHIP" for i in items):
-            led.append("code_shipped", {"service": sid, "claim_id": cid, "head": head,
-                                        "items": [{"item": i, "bundle_sha3": results[i]["bundle_sha3"]}
-                                                  for i in items]}, actor)
-        else:
-            led.append("hold", {"service": sid, "claim_id": cid, "head": head,
-                                "reasons": [f"{i}: {results[i]['verdict']}" for i in items
-                                            if results[i]["verdict"] != "SHIP"]}, actor)
+    remaining = close_if_done(led, fleet, cid, actor)
     return {"recorded": True, "claim_id": cid, "remaining_items": remaining, "claim_ended": not remaining}
+
+
+def close_if_done(led, fleet, claim_id: str, actor: str) -> list:
+    """End the claim with code_shipped (every item shipped) or hold, once every item has a result. Idempotent and
+    safe against concurrent callers (skip_if under the ledger lock). Returns the items still without a result."""
+    def state(entries):
+        st = state_from_ledger(entries, fleet)
+        c = st.claims.get(claim_id)
+        if c is None:
+            return None, None, []
+        results = {e["data"]["item"]: e["data"] for e in entries
+                   if e["kind"] == "item_result" and e["data"].get("claim_id") == claim_id}
+        return c, results, [i for i in c["items"] if i not in results]
+
+    c, results, remaining = state(led.entries())
+    if c is None or remaining or c["ended"]:
+        return remaining
+    items, sid, head = c["items"], c["service"], c["head"]
+    already = lambda entries: (state(entries)[0] or {}).get("ended", True)
+    if all(results[i]["verdict"] == "SHIP" for i in items):
+        led.append("code_shipped", {"service": sid, "claim_id": claim_id, "head": head,
+                                    "items": [{"item": i, "bundle_sha3": results[i].get("bundle_sha3")}
+                                              for i in items]}, actor, skip_if=already)
+    else:
+        led.append("hold", {"service": sid, "claim_id": claim_id, "head": head,
+                            "reasons": [f"{i}: {results[i]['verdict']}" for i in items
+                                        if results[i]["verdict"] != "SHIP"]}, actor, skip_if=already)
+    return []
