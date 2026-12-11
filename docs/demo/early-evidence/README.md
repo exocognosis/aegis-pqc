@@ -6,6 +6,7 @@ What the records show, specifically:
 - Three work items reached SHIP, each passing every gate. Each SHIP migrates one Ed25519 work item to a staged hybrid Ed25519 + ML-DSA-65 path.
 - Several items correctly HOLD, on out-of-scope policies, a fixed wire format and an environment mismatch.
 - Every SHIP bundle is signed with ML-DSA-65 and checks with a standalone verifier that third parties can run.
+- A negative control: a correct hybrid patch paired with weak tests is refused. The gate HOLDs with 3 of 10 mutants surviving, one of them `strip-pqc-verify` (the ML-DSA-65 check deleted), and no bundle is signed ([`negative-control/`](negative-control/)).
 
 What they do not show:
 - runs with any model family other than Claude Opus 5.5
@@ -13,7 +14,20 @@ What they do not show:
 - quantum protection at the default rollout setting
 - independent review or an upstream merge
 
-**Check the SHIP claims yourself.** The signed bundles, signer fingerprints and the standalone verifier (`tools/aegis-verify.py`, which needs only `pip install pqcrypto`) are published in this repository. [`verify/`](verify/) has the exact commands and their output (re-run 2026-12-10), plus two tamper checks showing the verifier fails on an edited bundle and on a wrong signer.
+**Check the SHIP claims yourself.** The signed bundles, signer fingerprints and the standalone verifier (`tools/aegis-verify.py`, which needs only `pip install pqcrypto`) are published in this repository. [`verify/`](verify/) has the exact commands and their output (re-run 2026-12-10), plus two tamper checks showing the verifier fails on an edited bundle and on a wrong signer. Abridged output (full output in [`verify/`](verify/)):
+
+```
+$ python3 tools/aegis-verify.py bundle docs/demo/airlock-unattended/attestation-wi-7ddbab25.json \
+    --trust 2215a5b9ac7d82f43668b2b25aba7f0d34bdb62072e16bf87225f6d622a0338b
+  "signer_pinned": true,
+  "ml_dsa_65_signature_over_bundle": true,
+  "merkle_root_recomputed_matches": true,
+  "verdict": "SHIP",
+VERIFIED
+$ python3 tools/aegis-verify.py bundle <copy with gate "killed" edited 9 -> 8> --trust 2215a5b9...338b
+  "ml_dsa_65_signature_over_bundle": false,
+FAILED
+```
 
 All artifacts are under `docs/demo/`. Raw local evidence for the agent-link runs is kept outside the repository (`evidence/`, git-excluded).
 
@@ -76,24 +90,22 @@ These are open, and later documents will report on them.
 
 | Gap | Effect | Status |
 |---|---|---|
-| Single model family | Every SHIP used Claude Opus 5.5, as a Claude Code subagent or through a relay to the desktop session | Not yet run with another family |
+| Single model family | Every SHIP used Claude Opus 5.5, as a Claude Code subagent or through a relay to the desktop session; no independent API-key run (the CLI key was out of credit) | Not yet run with another family |
 | No upstream merge | No maintainer of either target has reviewed or merged these patches | Not yet offered upstream |
-| `protection_at_default: none` | The staged default (`accept-both`) gives no quantum protection until operators switch to `sign-hybrid` and then `hybrid-only` | By design for safe rollout; the operator steps are listed in each run record |
+| `protection_at_default: none` | The staged default (`accept-both`) gives no quantum protection, and classical-only signatures stay accepted (a downgrade window) until operators switch to `sign-hybrid` and then `hybrid-only` | By design for safe rollout; the operator steps are listed in each run record |
 | Absolute local path in signed `inventory.root` (agent-link 2026-12-06) | Leaks an operator path and hurts reproducibility | Disclosed. The published bundle is not re-signed, so it still matches what was published. |
 | No per-mutant kill evidence | The records list each mutant and the totals, but not which test killed which mutant or each mutant run's output | Needs an engine change and re-runs |
 | Narrow coverage | One item per successful run; 21 and 51 findings unplanned; X25519 out of scope | Expected at this stage |
-| Environment brittleness | airlock first HOLD on Python version; Rust tests ran unsandboxed before PR #81 | Python fixed in PR #75; Rust fixed in PR #81 (merged 2026-12-11) |
+| Environment brittleness | airlock first HOLD on Python version; Rust tests ran unsandboxed before PR #81 | Python fixed in PR #75; Rust fixed in PR #81 (merged) |
 | No independent review | No outside cryptographer has reviewed the hybrid construction or the mutation operators | Not yet |
 
 ## Patterns across the runs
 
-1. **Both SHIPs give zero quantum protection as merged.** The staged default `accept-both` records `protection_at_default: none`, and classical-only signatures stay accepted (a downgrade window) until operators flip `sign-hybrid` and then `hybrid-only`.
-2. **Coverage per run is small.** agent-link migrated one item and left 21 findings unplanned. airlock migrated one 37-line change in one file and left 51 unplanned, plus one scope HOLD and one item never run.
-3. **The hard cases HOLD rather than ship.** Fixed wire formats (relay join proof) and X25519 key exchange HOLD; the refusal is correct behaviour. The only one-command SHIP needed a human-declared suppression first.
-4. **The gate is real, within its limits.** 100% mutant kill on every SHIP (12, 13 and 9 mutants), every bundle verifies with the standalone tool, and the negative control shows the gate refusing weak tests. pin-mode mutants dominate (8/12, 8/13, 4/9), so much of the gate exercises the rollout-mode plumbing rather than the crypto checks (see [`mutation-split.md`](mutation-split.md)).
-5. **Model independence is limited.** Every SHIP model was Claude Opus 5.5 running as a Claude Code subagent or through a relay to the desktop session. No independent API-key run and no second model family has SHIPped (the CLI key was out of credit).
-6. **Environment brittleness.** airlock's first run HOLD on Python version. Rust tests were unsandboxed until PR #81 (merged 2026-12-11), which runs them offline in the Docker sandbox against vendored crates.
-7. **Cost.** About 195–215k tokens and 16–20 min of agent time per single-item SHIP, plus 80 min wall clock for the one-command run (dominated by mutant test runs).
+Limitations are in the table above. Three things the table does not cover:
+
+1. **The hard cases HOLD rather than ship.** Fixed wire formats (the relay join proof, which an external relay verifies as raw Ed25519) and X25519 key exchange HOLD; the refusal is correct behaviour. The only one-command SHIP needed a human-declared suppression first.
+2. **The gate does its job, within its limits.** 100% mutant kill on every SHIP (12, 13 and 9 mutants), every bundle verifies with the standalone tool, and the negative control shows the gate refusing weak tests. But `pin-mode` mutants make up 8/12, 8/13 and 4/9 of those totals, so much of each gate exercises the rollout-mode switch rather than the crypto checks (see [`mutation-split.md`](mutation-split.md)).
+3. **Cost.** About 195–215k tokens and 16–20 min of agent time per single-item SHIP, plus 80 min wall clock for the one-command run (dominated by mutant test runs).
 
 ## What this adds up to
 
