@@ -603,7 +603,25 @@ def remediate_cmd(argv):
         port=AnswerBookPort(a.answers, model=a.answers_model)
     else:
         port=_make_port(a)
-    o=Orchestrator(port, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)),
+    runner=SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo))
+    ready=None
+    if not a.answers:
+        # Zero-token preflight before any model call: the model is only called if at least one item can ship.
+        # Replays (--answers) skip it so their numbered calls stay byte-identical.
+        pre=Orchestrator(None, runner, Budgets(), allow_unsandboxed=a.allow_unsandboxed, scope=sc,
+                         scope_override=a.scope_override,
+                         rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
+                         **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
+        ready=list(pre.get("ready") or [])
+        if not ready:
+            for r in pre.get("items") or []:
+                print(f"{r['id']}  {r.get('policy', '')}  {r.get('directory') or '.'}  {r['verdict']}")
+            if not (pre.get("signer") or {}).get("ready", True):
+                print(f"no bundle signing key: run `aegis setup {a.repo}` (creates it once, never overwrites)")
+            print(f"Preflight: no item is READY, so no model was called. Report: {a.out}/preflight/preflight.json")
+            return 1
+        print(f"Preflight: {len(ready)} READY item(s): {', '.join(ready)}")
+    o=Orchestrator(port, runner,
                    Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
@@ -612,7 +630,7 @@ def remediate_cmd(argv):
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
     print(f"Scope: {sc.id}@{sc.version} sha3={sc.sha3}" + (f"  OVERRIDE: {a.scope_override}" if a.scope_override else ""))
-    rec=o.run(a.repo, a.out)
+    rec=o.run(a.repo, a.out) if ready is None else o.run(a.repo, a.out, only=set(ready))
     for it in rec["items"]:
         print(f"{it['id']}  {it['policy']}  {it['directory'] or '.'}  attempts={it['attempts']}  "
               f"patch={it.get('patch_source', 'model')}  {it['verdict']}")

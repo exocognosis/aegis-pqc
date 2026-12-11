@@ -103,3 +103,60 @@ def test_setup_build_failure_exits_1(home, monkeypatch, tmp_path):
     monkeypatch.setattr(si, "image_present", lambda tag: False)
     assert cli.main(["setup", _repo(tmp_path)]) == 1
     assert si.saved_image() is None
+
+
+# ------------------------------------------------------------------ Task 3: preflight-first remediate, MCP readiness
+from aegis.remediate import orchestrator as orch  # noqa: E402
+
+FIXTOKEN = os.path.join(os.path.dirname(__file__), "fixtures", "remediation", "token", "before")
+
+
+def _remediate(tmp_path, *extra):
+    return cli.main(["remediate", FIXTOKEN, "--out", str(tmp_path / "run"), "--sandbox", "none",
+                     "--allow-unsandboxed", "--provider", "anthropic", *extra])
+
+
+def test_remediate_stops_before_the_model_when_nothing_is_ready(home, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_make_port", lambda a: object())  # building a port calls no model
+
+    def no_run(self, repo, out, only=None):
+        raise AssertionError("the model run started although no item was READY")
+    monkeypatch.setattr(orch.Orchestrator, "run", no_run)
+    assert _remediate(tmp_path) == 1  # no signing key in this AEGIS_HOME: every item HOLDs on the signer
+    out = capsys.readouterr().out
+    assert "signer unavailable" in out and "aegis setup" in out
+
+
+def test_remediate_runs_only_ready_items(home, tmp_path, monkeypatch):
+    from aegis import signing
+    signing.keygen()
+    seen = {}
+    monkeypatch.setattr(cli, "_make_port", lambda a: object())
+    monkeypatch.setattr(orch.Orchestrator, "preflight",
+                        lambda self, repo, out: {"items": [{"id": "wi-1", "verdict": "READY"},
+                                                           {"id": "wi-2", "verdict": "HOLD - out of scope"}],
+                                                 "ready": ["wi-1"]})
+
+    def run(self, repo, out, only=None):
+        seen["only"] = only
+        return {"items": [], "signature": {}}
+    monkeypatch.setattr(orch.Orchestrator, "run", run)
+    _remediate(tmp_path)
+    assert seen["only"] == {"wi-1"}
+
+
+def test_answers_replay_skips_preflight(home, tmp_path, monkeypatch):
+    def boom(self, repo, out):
+        raise AssertionError("preflight ran for an answer-book replay")
+    monkeypatch.setattr(orch.Orchestrator, "preflight", boom)
+    monkeypatch.setattr(orch.Orchestrator, "run", lambda self, repo, out, only=None: {"items": [], "signature": {}})
+    (tmp_path / "answers").mkdir()
+    _remediate(tmp_path, "--answers", str(tmp_path / "answers"))
+
+
+def test_mcp_readiness_line(home):
+    from aegis import mcp_server, signing
+    line = mcp_server.readiness_line()
+    assert "aegis setup" in line and si.default_image() in line
+    fp = signing.keygen()
+    assert fp in mcp_server.readiness_line()

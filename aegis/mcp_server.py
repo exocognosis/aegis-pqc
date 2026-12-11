@@ -829,6 +829,20 @@ def build_server(tools: AegisTools):
     return srv
 
 
+def readiness_line(image: str | None = None) -> str:
+    """One stderr line at start: the bundle signer this server will sign with (or how to create it) and the image."""
+    from . import keystore
+    from .sandbox_image import default_image
+    try:
+        d = keystore.load("aegis.key.json")
+        signer = f"signer {keystore.fp(keystore.unb64(d['public_key']))}"
+    except keystore.KeyMissing:
+        signer = "no bundle signing key: run `aegis setup <repo>` (SHIP needs it)"
+    except (KeyError, ValueError) as e:
+        signer = f"bundle signing key unreadable ({e}): run `aegis keygen --show`"
+    return f"ready check: {signer}; sandbox image {image or default_image()}"
+
+
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="aegis mcp", description="Aegis-PQC MCP server (stdio)")
@@ -856,6 +870,7 @@ def main(argv=None) -> int:
         ap.add_argument(f"--{f}", default=None, help=f"model {f} for --fleet-execute")
     a = ap.parse_args(argv)
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="aegis-mcp %(levelname)s %(message)s")
+    logging.getLogger("aegis-mcp").info(readiness_line(a.image))
     if a.reset_budgets:
         Budget(a.max_attempts).reset()
         print("attempt budgets reset", file=sys.stderr)
