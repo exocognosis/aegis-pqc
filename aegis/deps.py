@@ -1018,3 +1018,196 @@ def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed
                                 argv, hosts, changed, getattr(runner, "backend", "?"))
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- Rust: vendored crates for offline tests
+#
+# Phase (b) runs `cargo test` with no network, so every crate the lockfile names must already be on disk. Phase (a)
+# builds a staging copy that holds ONLY the workspace's Cargo.toml files, the root Cargo.lock and empty Aegis-written
+# target stubs (never repository code, never `.cargo/config*` or a toolchain file), and runs `cargo vendor` there
+# through the allowlisting proxy. `cargo vendor` downloads and checksums; it never builds or runs build scripts.
+# The vendor directory is then mounted read-only in phase (b) and crates.io is replaced with it (`--offline`).
+# A patched tree is vendored again from its own manifests and lockfile: those are patch-edited, but the patch applier
+# admits only allowlisted crates at plain crates.io versions (patch._check_manifest), so the fetch stays within the
+# allowlist and its crates.io dependency closure; git and alternate registries are refused here too.
+
+CRATES_IO_SOURCES = ("registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/")
+_TARGET_TABLES = ("bin", "test", "bench", "example")
+_SKIP_DIRS = {"target", "vendor", "node_modules"}
+
+
+@dataclass
+class CargoVendor:
+    vendor_dir: str           # host path, mounted read-only at VENDOR_MOUNT in phase (b)
+    mode: str                 # "locked" (repository Cargo.lock) or "resolved" (lockfile generated in phase (a))
+    lock_sha3: str            # sha3 of the Cargo.lock the vendor set was built from
+    manifest_sha3: str        # sha3 over the staged Cargo.toml files (path + content)
+    vendor_sha3: str          # sha3 over every vendored file (path + content hash)
+    crates: list              # ["name-version", ...]
+    image_id: str
+    egress_hosts: list
+    cached: bool = False
+
+    VENDOR_MOUNT = "/deps/vendor"
+
+    def release(self):
+        shutil.rmtree(os.path.dirname(self.vendor_dir), ignore_errors=True)
+
+    def cargo_args(self, docker: bool) -> list[str]:
+        """Global cargo flags for phase (b): offline, crates.io replaced by the vendored directory."""
+        where = self.VENDOR_MOUNT if docker else self.vendor_dir
+        return ["--offline", "--config", 'source.crates-io.replace-with="aegis-vendored"',
+                "--config", f'source.aegis-vendored.directory="{where}"']
+
+    def record(self) -> dict:
+        return {"status": "resolved", "ecosystem": "cargo", "cached": self.cached, "mode": self.mode,
+                "manifest_sha3": self.manifest_sha3, "lock_sha3": self.lock_sha3, "resolved_sha3": self.vendor_sha3,
+                "image_id": self.image_id, "egress_hosts": list(self.egress_hosts), "crates": list(self.crates)}
+
+    def subject(self) -> dict:
+        return {"mode": self.mode, "manifest_sha3": self.manifest_sha3, "resolved_sha3": self.vendor_sha3,
+                "package_count": len(self.crates)}
+
+
+def has_cargo_manifest(root: str) -> bool:
+    p = os.path.join(root, "Cargo.toml")
+    return os.path.isfile(p) and not os.path.islink(p)
+
+
+def cargo_lock_sha3(tree: str) -> str | None:
+    p = os.path.join(tree, "Cargo.lock")
+    if not os.path.isfile(p) or os.path.islink(p):
+        return None
+    with open(p, "rb") as fh:
+        return _sha3(fh.read())
+
+
+def _safe_rel(rel, where: str) -> str:
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+        raise ManifestError(f"{where}: path {rel!r} must be relative and inside the repository")
+    return rel
+
+
+def _stage_cargo(root: str, staging: str) -> str:
+    """Copy every Cargo.toml (and the root Cargo.lock) into staging with empty target stubs. Returns the
+    manifest sha3. Refuses path dependencies that leave the repository and non-crates.io lockfile sources."""
+    h = hashlib.sha3_256()
+    for dirpath, dirnames, files in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in _SKIP_DIRS
+                             and not os.path.islink(os.path.join(dirpath, d)))
+        if "Cargo.toml" not in files:
+            continue
+        rel_dir = os.path.relpath(dirpath, root)
+        rel = os.path.normpath(os.path.join(rel_dir, "Cargo.toml"))
+        raw = _read(root, rel)
+        try:
+            doc = tomllib.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+            raise ManifestError(f"{rel} does not parse: {e}") from None
+        h.update(rel.encode() + b"\0" + raw + b"\0")
+        out_dir = os.path.join(staging, rel_dir)
+        os.makedirs(out_dir, exist_ok=True)
+        with open(os.path.join(out_dir, "Cargo.toml"), "wb") as fh:
+            fh.write(raw)
+        stubs = []
+        if "package" in doc:
+            stubs.append("src/lib.rs")
+            lib = doc.get("lib")
+            if isinstance(lib, dict) and "path" in lib:
+                stubs.append(_safe_rel(lib["path"], rel))
+            for t in _TARGET_TABLES:
+                for entry in doc.get(t, []) if isinstance(doc.get(t), list) else []:
+                    if isinstance(entry, dict) and "path" in entry:
+                        stubs.append(_safe_rel(entry["path"], rel))
+            build = doc["package"].get("build") if isinstance(doc["package"], dict) else None
+            if isinstance(build, str):
+                stubs.append(_safe_rel(build, rel))
+        for s in stubs:
+            p = os.path.join(out_dir, s)
+            if not _inside(staging, p):
+                raise ManifestError(f"{rel}: target path {s!r} leaves the repository")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            if not os.path.exists(p):
+                open(p, "w").close()
+        tables = [doc.get(k, {}) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+        ws = doc.get("workspace", {})
+        if isinstance(ws, dict):
+            tables.append(ws.get("dependencies", {}))
+        tables += [t.get(k, {}) for t in doc.get("target", {}).values() if isinstance(t, dict)
+                   for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+        for t in tables:
+            for name, spec in (t.items() if isinstance(t, dict) else ()):
+                if isinstance(spec, dict) and "path" in spec:
+                    if not _inside(root, os.path.join(dirpath, str(spec["path"]))):
+                        raise ManifestError(f"{rel}: path dependency {name} points outside the repository")
+                if isinstance(spec, dict) and ("git" in spec or "registry" in spec or "registry-index" in spec):
+                    raise ManifestError(f"{rel}: dependency {name} is not from crates.io (git/alternate registries "
+                                        "are not supported for offline Rust tests yet)")
+    if not os.path.isfile(os.path.join(staging, "Cargo.toml")):
+        raise ManifestError("no Cargo.toml at the repository root")
+    if cargo_lock_sha3(root) is not None:
+        lock = _read(root, "Cargo.lock")
+        try:
+            pkgs = tomllib.loads(lock.decode("utf-8")).get("package", [])
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+            raise ManifestError(f"Cargo.lock does not parse: {e}") from None
+        bad = sorted({p.get("source") for p in pkgs if p.get("source") and not p["source"].startswith(CRATES_IO_SOURCES)})
+        if bad:
+            raise ManifestError("Cargo.lock has sources other than crates.io: " + ", ".join(s.split("#")[0] for s in bad))
+        with open(os.path.join(staging, "Cargo.lock"), "wb") as fh:
+            fh.write(lock)
+    return h.hexdigest()
+
+
+def _tree_sha3(top: str) -> str:
+    h = hashlib.sha3_256()
+    for dirpath, dirnames, files in os.walk(top):
+        dirnames.sort()
+        for f in sorted(files):
+            p = os.path.join(dirpath, f)
+            with open(p, "rb") as fh:
+                h.update(os.path.relpath(p, top).encode() + b"\0" + _sha3(fh.read()).encode() + b"\n")
+    return h.hexdigest()
+
+
+def vendor_cargo(root: str, runner, extra_hosts=()) -> CargoVendor:
+    """Phase (a) for Rust: vendor every crate the workspace needs. Raises ManifestError (refused before running)
+    or ResolveError (ran, failed). The caller owns the result and must release() it."""
+    hosts = sorted(set(ECOSYSTEM_HOSTS["Rust"]) | {h.strip().lower() for h in extra_hosts if h and h.strip()})
+    staging = tempfile.mkdtemp(prefix="aegis-cargo-")
+    keep = None
+    try:
+        manifest_sha3 = _stage_cargo(root, staging)
+        os.makedirs(os.path.join(staging, "tmp"), exist_ok=True)
+        env = dict(_CARGO_ENV)
+        mode = "locked" if os.path.isfile(os.path.join(staging, "Cargo.lock")) else "resolved"
+        steps = ([] if mode == "locked" else [["cargo", "generate-lockfile"]])
+        steps.append(["cargo", "vendor", "--locked", "--versioned-dirs", "--quiet", "vendor"])
+        for argv in steps:
+            try:
+                r = runner.add_dependencies(staging, argv, hosts, env)
+            except OSError as e:
+                raise ResolveError(f"cargo could not start ({type(e).__name__}); use the Rust sandbox image "
+                                   "(`aegis sandbox build --rust`)") from None
+            if not r.passed:
+                raise ResolveError(f"`{' '.join(argv[:2])}`: " + failure_reason(r, "", hosts))
+        vendor = os.path.join(staging, "vendor")
+        if not os.path.isdir(vendor):
+            raise ResolveError("cargo vendor ran but wrote no vendor directory")
+        with open(os.path.join(staging, "Cargo.lock"), "rb") as fh:
+            lock_sha3 = _sha3(fh.read())
+        keep = tempfile.mkdtemp(prefix="aegis-vendor-")
+        dest = os.path.join(keep, "vendor")
+        shutil.move(vendor, dest)
+        try:
+            image_id = runner.image_id()
+        except Exception:  # identity is informational here; the vendor hash is what the bundle binds
+            image_id = "unknown"
+        return CargoVendor(dest, mode, lock_sha3, manifest_sha3, _tree_sha3(dest),
+                           sorted(d for d in os.listdir(dest) if not d.startswith(".")), image_id, hosts)
+    except BaseException:
+        if keep:
+            shutil.rmtree(keep, ignore_errors=True)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)

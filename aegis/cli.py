@@ -123,19 +123,27 @@ def _dashboard_cmd(args):
     return 0
 
 
+def _si_image_for(repo):
+    from . import sandbox_image as si
+    return si.image_for(repo)
+
+
 def _sandbox_cmd(args):
     from . import sandbox_image as si
     if args[0:1]==["build"]:
         py=args[args.index("--python")+1] if "--python" in args and args.index("--python")+1<len(args) else None
         if py is not None and py not in si.PYTHON_BASES:
             print(f"--python: no pinned base for {py}; known: {', '.join(sorted(si.PYTHON_BASES))}"); return 2
-        tag=args[args.index("--tag")+1] if "--tag" in args else si.local_tag(py)
-        rc=si.build(tag, py)
+        rust="--rust" in args
+        if rust and py is not None:
+            print("--rust and --python are exclusive"); return 2
+        tag=args[args.index("--tag")+1] if "--tag" in args else (si.RUST_LOCAL_TAG if rust else si.local_tag(py))
+        rc=si.build(tag, py, rust=rust)
         if rc==0: print(f"built {tag}. Use it with: --image {tag}  (or export AEGIS_SANDBOX_IMAGE={tag})")
         return rc
     if args[0:1]==["show"]:
         print(si.default_image()); return 0
-    print("usage: aegis sandbox build [--tag TAG] [--python 3.13] | aegis sandbox show"); return 2
+    print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust] | aegis sandbox show"); return 2
 
 
 def _export_dsse_cmd(args):
@@ -557,7 +565,7 @@ def remediate_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis remediate")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v3.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v4.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"],
                     help="rollout strategy for Python Ed25519 signature items (default: from scope (staged in pilot-v3)); "
                          "Go, Rust and key-exchange items are always cutover")
@@ -594,7 +602,7 @@ def remediate_cmd(argv):
         port=AnswerBookPort(a.answers, model=a.answers_model)
     else:
         port=_make_port(a)
-    o=Orchestrator(port, SandboxRunner(backend=a.sandbox, image=a.image),
+    o=Orchestrator(port, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)),
                    Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
@@ -632,7 +640,7 @@ def preflight_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v3.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v4.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"])
     ap.add_argument("--scope-override", metavar="REASON")
     a=ap.parse_args(argv)
@@ -643,7 +651,7 @@ def preflight_cmd(argv):
         sc=scopes.load(a.scope)
     except scopes.ScopeError as e:
         print(f"invalid scope: {e}"); return 2
-    o=Orchestrator(None, SandboxRunner(backend=a.sandbox, image=a.image), allow_unsandboxed=a.allow_unsandboxed,
+    o=Orchestrator(None, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)), allow_unsandboxed=a.allow_unsandboxed,
                    scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    max_baseline_failures=a.max_baseline_failures, **_deps_opts(a))
     rep=o.preflight(a.repo, a.out)

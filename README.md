@@ -234,7 +234,7 @@ Measured with `aegis bench` on an arm64 macOS laptop ([raw](docs/demo/benchmarks
 Aegis-PQC is **alpha**. Be clear about what it does and doesn't do today:
 
 - The scanner combines line rules with a binding pass: Python `ast`, and tree-sitter for Go, Rust, TypeScript, JavaScript, Java, C, C++ and C#. Expect some false positives on TLS and curve-name mentions; measured precision and recall are in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
-- `migrate` covers the four template patterns above, on services shaped like those in `examples/`. `remediate` handles other code with a model ([docs/INFERENCE.md](docs/INFERENCE.md)); its built-in scope is Python only, and a person reviews every patch.
+- `migrate` covers the four template patterns above, on services shaped like those in `examples/`. `remediate` handles other code with a model ([docs/INFERENCE.md](docs/INFERENCE.md)); its built-in scope (`pilot-v4`) is Python Ed25519 and Rust ed25519-dalek, and a person reviews every patch. Rust tests run in the Rust sandbox image (`aegis sandbox build --rust`, picked automatically for a Cargo repo) with `--network none`, against crates that `cargo vendor` fetched beforehand through the allowlisting proxy (crates.io only).
 - `pqcrypto` implements the FIPS 203/204/205 algorithms but is **not** a CMVP-validated module. Aegis makes no compliance-certification claims.
 - `migrate` runs the target tree's own test suite. Only run it on code you trust, or inside a sandbox.
 - `remediate` and `qualify` run the target's tests in a Docker sandbox in two phases:

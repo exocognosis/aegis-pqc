@@ -52,7 +52,7 @@ carries `run_record_signature`: the run record is signed whatever the verdict.
 ## Rollout
 
 The rollout strategy for Python Ed25519 signature items (every other item is cutover) is server configuration: `aegis mcp --rollout {staged,cutover}` (default: from
-the scope, staged in pilot-v3). For staged items `aegis_context` also returns `rollout` (`strategy`, `helper_path`,
+the scope, staged in pilot-v3 and v4). For staged items `aegis_context` also returns `rollout` (`strategy`, `helper_path`,
 `import_line`) and `instructions` (the staged patch and test prompts), so the agent knows where the provided helper
 goes, how to import it, and the per-mode test requirements (all four signature modes). Cutover items are unchanged.
 No tool argument can select cutover: `rollout` is not an argument of any tool, and staged patches go through the same
