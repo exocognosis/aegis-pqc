@@ -634,8 +634,10 @@ def remediate_cmd(argv):
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
     print(f"Scope: {sc.id}@{sc.version} sha3={sc.sha3}" + (f"  OVERRIDE: {a.scope_override}" if a.scope_override else ""))
-    rec=(o.run(a.repo, a.out, only=set(a.only) if a.only else None) if ready is None
-         else o.run(a.repo, a.out, only=set(ready)))
+    if ready is not None:
+        rec=o.run(a.repo, a.out, only=set(ready))
+    else:
+        rec=o.run(a.repo, a.out, only=set(a.only)) if a.only else o.run(a.repo, a.out)
     for it in rec["items"]:
         print(f"{it['id']}  {it['policy']}  {it['directory'] or '.'}  attempts={it['attempts']}  "
               f"patch={it.get('patch_source', 'model')}  {it['verdict']}")

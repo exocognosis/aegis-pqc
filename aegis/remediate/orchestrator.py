@@ -35,6 +35,7 @@ from . import test_outcome
 from .. import deps as depres
 from .. import rollout_helper
 from .. import scope as scopes
+from .. import size_budget
 from ..inference import PatchRequest, PRRequest, TestRequest
 from ..inference.port import CodeFile, call_or_hold_with_leaves
 from ..planner import plan as make_plan
@@ -688,7 +689,17 @@ class Orchestrator:
             reason = rescan.hold_reason(left)
             it.findings_left = [asdict(s) for s in left]
             return reason, f"HOLD - {reason}"
-        return self._side_channel_reason(pre, tree, w, it) or self._rollout_shape_reason(pre, tree, w, it, now)
+        return (self._side_channel_reason(pre, tree, w, it) or self._rollout_shape_reason(pre, tree, w, it, now)
+                or self._size_budget_reason(tree, w))
+
+    @staticmethod
+    def _size_budget_reason(tree: str, w: WorkItem) -> tuple[str, str] | None:
+        """Roadmap 3.3: a declared limit in the item's directory (a column width, a header or datagram size) that the
+        hybrid artifact cannot fit, as the patch left it. A HOLD for architectural review, never a retry."""
+        found = size_budget.check(tree, w.directory, w.policy.rule)
+        if not found:
+            return None
+        return f"size budget: {len(found)} limit(s)", "HOLD - " + size_budget.hold_reason(found)
 
     def _late_check_reason(self, pre: str, tree: str, w: WorkItem, it: ItemRun, now: dict) -> str | None:
         """The "HOLD - …" verdict of the first failing late check, or None; no state transition."""

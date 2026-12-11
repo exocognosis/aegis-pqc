@@ -27,6 +27,9 @@ HOLD_KINDS = (
      "field must carry the hybrid encoding. Revise the patch, or decline if that wire format is externally fixed."),
     ("post-patch re-scan", "patch", "Classical sign or verify paths in the item's files have no PQC companion after "
      "the patch. The reason names each site: cover them, or keep them out with a suppression (a human decision)."),
+    ("size budget", "architecture", "The hybrid artifact cannot fit a size limit the code declares (a column width, "
+     "a header or datagram size). Tagged for architectural review: a schema migration, protocol limit or transport "
+     "change is needed, which no patch to the crypto call site makes."),
     ("awaiting_answer", "retry", "The patch or tests failed a check; the feedback says which. Revise and "
      "resubmit."),
     ("budget", "budget", "All attempts for this work item are used. An operator can reset with "
