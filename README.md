@@ -74,7 +74,10 @@ Evidence so far: the one-command path ran on agent-link as a working prototype
 ([demo](docs/demo/agent-link-one-command/)), and two real repositories shipped unattended over the MCP route,
 [agent-link](docs/demo/agent-link-unattended/) and [airlock](docs/demo/airlock-unattended/). A third run used
 `aegis setup` and let the agent submit under the HOLD policy: SHIP on attempt 1, with a scope HOLD escalated in the same
-signed record ([airlock checkpoint](docs/demo/airlock-hold-policy/)).
+signed record ([airlock checkpoint](docs/demo/airlock-hold-policy/)). Under scope v5, an X25519 run on
+[foundation-protocol](docs/demo/foundation-protocol-x25519/) held on an engine bug, escalated, and shipped after the fix
+(hybrid X25519 + ML-KEM-768). A Go run on [cristalhq/jwt](docs/demo/jwt-go-escalation/) surfaced two engine bugs, both
+fixed, then stopped cleanly for a human: the cutover changes the standard JWT `EdDSA` format its tests pin.
 
 <details>
 <summary><b>Example output</b> (from <code>examples/vuln-sample</code>)</summary>

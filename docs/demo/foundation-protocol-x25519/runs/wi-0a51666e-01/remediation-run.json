@@ -1,0 +1,939 @@
+{
+  "tool": "aegis-pqc",
+  "kind": "remediation-run",
+  "started_utc": "2026-12-11T13:44:39.193344+00:00",
+  "model": {
+    "provider": "mcp-agent",
+    "model_requested": "claude-opus-5-5",
+    "adapter_version": "mcp-agent-1"
+  },
+  "sandbox": "docker",
+  "items": [
+    {
+      "id": "wi-e3afd87c",
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "language": "Python",
+      "directory": "fp",
+      "files": [
+        "fp/mail.py"
+      ],
+      "state": "HOLD",
+      "attempts": 0,
+      "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern",
+      "baseline_tolerated": 0,
+      "transitions": [
+        {
+          "state": "HOLD",
+          "attempt": 0,
+          "note": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+        }
+      ],
+      "inference": [],
+      "applied_diff": "",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-0e04425e6493e80c3c9a8d4478877a15",
+        "F1-105abbc5924173592e4d64b6473eeed4",
+        "F1-5e04d66fb61aa532f74a0ab253a5682e",
+        "F1-8bf3a562369eddc7964f5b8d20c71030"
+      ],
+      "eligibility": {
+        "eligible": false,
+        "preconditions_passed": false,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [
+          "no anchor: no finding with code evidence matches a supported pattern"
+        ],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-0e04425e6493e80c3c9a8d4478877a15",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-105abbc5924173592e4d64b6473eeed4",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-5e04d66fb61aa532f74a0ab253a5682e",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-8bf3a562369eddc7964f5b8d20c71030",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          }
+        ],
+        "policy": {
+          "id": "ED25519 -> HYBRID-ED25519-MLDSA65",
+          "language": "Python",
+          "sha3": "be45f4554b5b9a674f62043f07a984a901362e0f36d7ed5798de01f6df91a2aa"
+        },
+        "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+      },
+      "dependency_change": null,
+      "findings_left": [],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    },
+    {
+      "id": "wi-e305e9d5",
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "language": "Python",
+      "directory": "fp/core",
+      "files": [
+        "fp/core/cryptor.py"
+      ],
+      "state": "PLANNED",
+      "attempts": 0,
+      "verdict": "NOT REQUESTED",
+      "baseline_tolerated": 0,
+      "transitions": [],
+      "inference": [],
+      "applied_diff": "",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-732acda3055894ae8a6988f5a601abdd",
+        "F1-ba942614912d8c26561258039baafd65",
+        "F1-fa50b10b8c4b8695de4a05ed1fee741d"
+      ],
+      "eligibility": {
+        "eligible": true,
+        "preconditions_passed": true,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-732acda3055894ae8a6988f5a601abdd",
+            "rule": "ED25519",
+            "pattern": "PY-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-ba942614912d8c26561258039baafd65",
+            "rule": "ED25519",
+            "pattern": "PY-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-fa50b10b8c4b8695de4a05ed1fee741d",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          }
+        ],
+        "policy": {
+          "id": "ED25519 -> HYBRID-ED25519-MLDSA65",
+          "language": "Python",
+          "sha3": "be45f4554b5b9a674f62043f07a984a901362e0f36d7ed5798de01f6df91a2aa"
+        },
+        "verdict": ""
+      },
+      "dependency_change": null,
+      "findings_left": [],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    },
+    {
+      "id": "wi-0042e85f",
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "language": "Python",
+      "directory": "fp/trade",
+      "files": [
+        "fp/trade/hashing.py",
+        "fp/trade/models.py"
+      ],
+      "state": "HOLD",
+      "attempts": 0,
+      "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern",
+      "baseline_tolerated": 0,
+      "transitions": [
+        {
+          "state": "HOLD",
+          "attempt": 0,
+          "note": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+        }
+      ],
+      "inference": [],
+      "applied_diff": "",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-3524bcef3badfe49766af8b8dd17308e",
+        "F1-3ad264b4099693b361dc81f13e7cd141",
+        "F1-5c83ae15ce8af55e6d103a7dfa8c73a3",
+        "F1-8157043e3dc3962ee5169beaeabdea01",
+        "F1-a71f97e5ab4ed18068480bcc532bc3b9",
+        "F1-b67e3660483226c239ec14035479646a",
+        "F1-d76ab2c0aa3560b9acea2036f4b1b2e2",
+        "F1-d7e034a81e5b6c02574cb3bda4a99d5e"
+      ],
+      "eligibility": {
+        "eligible": false,
+        "preconditions_passed": false,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [
+          "no anchor: no finding with code evidence matches a supported pattern"
+        ],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-3524bcef3badfe49766af8b8dd17308e",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-3ad264b4099693b361dc81f13e7cd141",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-5c83ae15ce8af55e6d103a7dfa8c73a3",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-8157043e3dc3962ee5169beaeabdea01",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-a71f97e5ab4ed18068480bcc532bc3b9",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-b67e3660483226c239ec14035479646a",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-d76ab2c0aa3560b9acea2036f4b1b2e2",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-d7e034a81e5b6c02574cb3bda4a99d5e",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          }
+        ],
+        "policy": {
+          "id": "ED25519 -> HYBRID-ED25519-MLDSA65",
+          "language": "Python",
+          "sha3": "be45f4554b5b9a674f62043f07a984a901362e0f36d7ed5798de01f6df91a2aa"
+        },
+        "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+      },
+      "dependency_change": null,
+      "findings_left": [],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    },
+    {
+      "id": "wi-0c8e43a9",
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "language": "Python",
+      "directory": "fp/utils",
+      "files": [
+        "fp/utils/common.py"
+      ],
+      "state": "HOLD",
+      "attempts": 0,
+      "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern",
+      "baseline_tolerated": 0,
+      "transitions": [
+        {
+          "state": "HOLD",
+          "attempt": 0,
+          "note": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+        }
+      ],
+      "inference": [],
+      "applied_diff": "",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-2f9f221e4f0c8a5455d288fab83220ff",
+        "F1-5a252d74215bfe3128b5fadf7edb5455"
+      ],
+      "eligibility": {
+        "eligible": false,
+        "preconditions_passed": false,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [
+          "no anchor: no finding with code evidence matches a supported pattern"
+        ],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-2f9f221e4f0c8a5455d288fab83220ff",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-5a252d74215bfe3128b5fadf7edb5455",
+            "rule": "ED25519",
+            "pattern": null,
+            "role": "companion"
+          }
+        ],
+        "policy": {
+          "id": "ED25519 -> HYBRID-ED25519-MLDSA65",
+          "language": "Python",
+          "sha3": "be45f4554b5b9a674f62043f07a984a901362e0f36d7ed5798de01f6df91a2aa"
+        },
+        "verdict": "HOLD - precondition failed: no anchor: no finding with code evidence matches a supported pattern"
+      },
+      "dependency_change": null,
+      "findings_left": [],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    },
+    {
+      "id": "wi-0a51666e",
+      "policy": "X25519 -> HYBRID-X25519-MLKEM768",
+      "language": "Python",
+      "directory": "fp/core",
+      "files": [
+        "fp/core/cryptor.py"
+      ],
+      "state": "HOLD",
+      "attempts": 1,
+      "verdict": "HOLD - post-patch re-scan: classical sign at fp/core/cryptor.py:55 in Ed25519SignerVerifier.sign (`signature_bytes = private_key_obj.sign(data)`) has no PQC companion in the same code path",
+      "baseline_tolerated": 0,
+      "transitions": [
+        {
+          "state": "CONTEXT_BUILT",
+          "attempt": 1,
+          "note": "5 files"
+        },
+        {
+          "state": "PATCH_PROPOSED",
+          "attempt": 1,
+          "note": ""
+        },
+        {
+          "state": "PATCH_APPLIED",
+          "attempt": 1,
+          "note": "fp/core/cryptor.py"
+        },
+        {
+          "state": "TESTS_PASS",
+          "attempt": 1,
+          "note": ""
+        },
+        {
+          "state": "PATCHED",
+          "attempt": 1,
+          "note": ""
+        },
+        {
+          "state": "HOLD",
+          "attempt": 1,
+          "note": "post-patch re-scan: classical sign at fp/core/cryptor.py:55 in Ed25519SignerVerifier.sign (`signature_bytes = private_key_obj.sign(data)`) has no PQC companion in the same code path"
+        }
+      ],
+      "inference": [
+        {
+          "work_item": "wi-0a51666e",
+          "op": "propose_patch",
+          "provider": "mcp-agent",
+          "model_requested": "claude-opus-5-5",
+          "model_answered": "claude-opus-5-5",
+          "schema_id": "aegis.patch_proposal.v1",
+          "prompt_sha3": "9fac7bbf21051d49cefaeacfe9f1eff4942d206a6388e3d2c3cf46a1d46e966b",
+          "response_sha3": "03fb079902a3c5d89995c133cc62704b5eed73899eb7f6a3555e583061a60983",
+          "redactions": 0
+        }
+      ],
+      "applied_diff": "diff --git a/fp/core/cryptor.py b/fp/core/cryptor.py\nindex 059032f..1b5a09d 100644\n--- a/fp/core/cryptor.py\n+++ b/fp/core/cryptor.py\n@@ -3,8 +3,11 @@\n from __future__ import annotations\n \n import base64\n+import hashlib\n import json\n import os\n+import re\n+import textwrap\n from abc import ABC, abstractmethod\n \n \n@@ -91,10 +94,50 @@ class Ed25519SignerVerifier(SignerVerifier):\n         return public_key_pem, private_key_pem\n \n \n+# Hybrid key format: each key string is PEM text holding the X25519 key block exactly as before\n+# (SubjectPublicKeyInfo / PKCS#8) followed by one ML-KEM-768 (FIPS 203) block with the raw key bytes.\n+_ML_KEM_PUBLIC_LABEL = \"ML-KEM-768 PUBLIC KEY\"\n+_ML_KEM_PRIVATE_LABEL = \"ML-KEM-768 PRIVATE KEY\"\n+_HYBRID_ALG = \"X25519-MLKEM768+AESGCM\"\n+_COMBINER_LABEL = b\"fp/x25519-mlkem768/combiner/v2\"\n+_PEM_BLOCK = re.compile(r\"-----BEGIN ([A-Z0-9 -]+)-----\\s*(.*?)\\s*-----END \\1-----\", re.DOTALL)\n+\n+\n+def _pem_block(label: str, raw: bytes) -> str:\n+    lines = \"\\n\".join(textwrap.wrap(base64.b64encode(raw).decode(\"ascii\"), 64))\n+    return f\"-----BEGIN {label}-----\\n{lines}\\n-----END {label}-----\\n\"\n+\n+\n+def _split_hybrid_key(key_text: str, ml_kem_label: str) -> tuple[bytes, bytes]:\n+    \"\"\"Split a hybrid key into (X25519 PEM bytes, raw ML-KEM-768 key). Classical-only keys are rejected.\"\"\"\n+    classical, ml_kem = [], []\n+    for match in _PEM_BLOCK.finditer(key_text):\n+        (ml_kem if match.group(1) == ml_kem_label else classical).append(match)\n+    if len(classical) != 1 or len(ml_kem) != 1:\n+        raise ValueError(\n+            f\"key is not a hybrid X25519 + ML-KEM-768 key: expected one X25519 PEM block \"\n+            f\"and one '{ml_kem_label}' block\"\n+        )\n+    ml_kem_raw = base64.b64decode(\"\".join(ml_kem[0].group(2).split()), validate=True)\n+    return classical[0].group(0).encode(\"utf-8\"), ml_kem_raw\n+\n+\n+def _combine(ml_kem_secret: bytes, x25519_secret: bytes, ephemeral_public: bytes, recipient_public: bytes) -> bytes:\n+    \"\"\"X-Wing style combiner: both shared secrets, the X25519 ciphertext and the recipient X25519 key.\"\"\"\n+    return hashlib.sha3_256(\n+        ml_kem_secret + x25519_secret + ephemeral_public + recipient_public + _COMBINER_LABEL\n+    ).digest()\n+\n+\n class X25519EncryptorDecryptor(EncryptorDecryptor):\n-    \"\"\"X25519 + HKDF-SHA256 + AES-GCM encrypt/decrypt implementation.\"\"\"\n+    \"\"\"Hybrid X25519 + ML-KEM-768 + HKDF-SHA256 + AES-GCM encrypt/decrypt implementation.\n \n-    _KDF_INFO = b\"fp/x25519-aesgcm/v1\"\n+    The AES key is derived from both the X25519 and the ML-KEM-768 shared secrets, so recovering it\n+    requires breaking both. Keys are hybrid PEM strings from `generate_keypair`; classical-only keys\n+    and classical-only (v1) payloads are rejected.\n+    \"\"\"\n+\n+    _KDF_INFO = b\"fp/x25519-mlkem768-aesgcm/v2\"\n \n     def encrypt(self, data: bytes, public_key: str) -> str:\n         from cryptography.hazmat.primitives import hashes, serialization\n@@ -104,15 +147,24 @@ class X25519EncryptorDecryptor(EncryptorDecryptor):\n         )\n         from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n         from cryptography.hazmat.primitives.kdf.hkdf import HKDF\n+        from pqcrypto.kem import ml_kem_768\n \n-        recipient_key_obj = serialization.load_pem_public_key(\n-            public_key.encode(\"utf-8\")\n-        )\n+        x25519_pem, ml_kem_public = _split_hybrid_key(public_key, _ML_KEM_PUBLIC_LABEL)\n+        recipient_key_obj = serialization.load_pem_public_key(x25519_pem)\n         if not isinstance(recipient_key_obj, X25519PublicKey):\n             raise ValueError(\"encrypt public key is not a valid X25519 public key\")\n \n         ephemeral_private = X25519PrivateKey.generate()\n         shared_secret = ephemeral_private.exchange(recipient_key_obj)\n+        kem_ciphertext, ml_kem_secret = ml_kem_768.encaps(ml_kem_public)\n+        ephemeral_public_raw = ephemeral_private.public_key().public_bytes(\n+            encoding=serialization.Encoding.Raw,\n+            format=serialization.PublicFormat.Raw,\n+        )\n+        recipient_public_raw = recipient_key_obj.public_bytes(\n+            encoding=serialization.Encoding.Raw,\n+            format=serialization.PublicFormat.Raw,\n+        )\n \n         salt = os.urandom(16)\n         nonce = os.urandom(12)\n@@ -121,18 +173,15 @@ class X25519EncryptorDecryptor(EncryptorDecryptor):\n             length=32,\n             salt=salt,\n             info=self._KDF_INFO,\n-        ).derive(shared_secret)\n+        ).derive(_combine(ml_kem_secret, shared_secret, ephemeral_public_raw, recipient_public_raw))\n \n         ciphertext = AESGCM(aes_key).encrypt(nonce, data, None)\n-        ephemeral_public_raw = ephemeral_private.public_key().public_bytes(\n-            encoding=serialization.Encoding.Raw,\n-            format=serialization.PublicFormat.Raw,\n-        )\n \n         payload = {\n-            \"v\": 1,\n-            \"alg\": \"X25519+AESGCM\",\n+            \"v\": 2,\n+            \"alg\": _HYBRID_ALG,\n             \"epk\": base64.b64encode(ephemeral_public_raw).decode(\"utf-8\"),\n+            \"kem_ct\": base64.b64encode(kem_ciphertext).decode(\"utf-8\"),\n             \"salt\": base64.b64encode(salt).decode(\"utf-8\"),\n             \"nonce\": base64.b64encode(nonce).decode(\"utf-8\"),\n             \"ct\": base64.b64encode(ciphertext).decode(\"utf-8\"),\n@@ -147,48 +196,59 @@ class X25519EncryptorDecryptor(EncryptorDecryptor):\n         )\n         from cryptography.hazmat.primitives.ciphers.aead import AESGCM\n         from cryptography.hazmat.primitives.kdf.hkdf import HKDF\n+        from pqcrypto.kem import ml_kem_768\n \n         payload = json.loads(encrypted)\n         if not isinstance(payload, dict):\n             raise ValueError(\"encrypted payload must be a JSON object\")\n+        if payload.get(\"v\") != 2 or payload.get(\"alg\") != _HYBRID_ALG:\n+            raise ValueError(\n+                \"encrypted payload is not hybrid X25519 + ML-KEM-768; classical-only payloads are rejected\"\n+            )\n \n-        private_key_obj = serialization.load_pem_private_key(\n-            private_key.encode(\"utf-8\"),\n-            password=None,\n-        )\n+        x25519_pem, ml_kem_private = _split_hybrid_key(private_key, _ML_KEM_PRIVATE_LABEL)\n+        private_key_obj = serialization.load_pem_private_key(x25519_pem, password=None)\n         if not isinstance(private_key_obj, X25519PrivateKey):\n             raise ValueError(\"decrypt private key is not a valid X25519 private key\")\n \n         ephemeral_public_raw = base64.b64decode(payload[\"epk\"])\n+        kem_ciphertext = base64.b64decode(payload[\"kem_ct\"])\n         salt = base64.b64decode(payload[\"salt\"])\n         nonce = base64.b64decode(payload[\"nonce\"])\n         ciphertext = base64.b64decode(payload[\"ct\"])\n \n         ephemeral_public = X25519PublicKey.from_public_bytes(ephemeral_public_raw)\n         shared_secret = private_key_obj.exchange(ephemeral_public)\n+        ml_kem_secret = ml_kem_768.decaps(ml_kem_private, kem_ciphertext)\n+        recipient_public_raw = private_key_obj.public_key().public_bytes(\n+            encoding=serialization.Encoding.Raw,\n+            format=serialization.PublicFormat.Raw,\n+        )\n         aes_key = HKDF(\n             algorithm=hashes.SHA256(),\n             length=32,\n             salt=salt,\n             info=self._KDF_INFO,\n-        ).derive(shared_secret)\n+        ).derive(_combine(ml_kem_secret, shared_secret, ephemeral_public_raw, recipient_public_raw))\n         return AESGCM(aes_key).decrypt(nonce, ciphertext, None)\n \n     def generate_keypair(self) -> tuple[str, str]:\n         from cryptography.hazmat.primitives import serialization\n         from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey\n+        from pqcrypto.kem import ml_kem_768\n \n         private_key_obj = X25519PrivateKey.generate()\n         public_key_obj = private_key_obj.public_key()\n+        ml_kem_public, ml_kem_private = ml_kem_768.keygen()\n \n         public_key_pem = public_key_obj.public_bytes(\n             encoding=serialization.Encoding.PEM,\n             format=serialization.PublicFormat.SubjectPublicKeyInfo,\n-        ).decode(\"utf-8\")\n+        ).decode(\"utf-8\") + _pem_block(_ML_KEM_PUBLIC_LABEL, ml_kem_public)\n         private_key_pem = private_key_obj.private_bytes(\n             encoding=serialization.Encoding.PEM,\n             format=serialization.PrivateFormat.PKCS8,\n             encryption_algorithm=serialization.NoEncryption(),\n-        ).decode(\"utf-8\")\n+        ).decode(\"utf-8\") + _pem_block(_ML_KEM_PRIVATE_LABEL, ml_kem_private)\n \n         return public_key_pem, private_key_pem\n",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-243af5b0957d83e9759344e3af84bb75",
+        "F1-2b34e034d53874de98b0e8e7bb84f499",
+        "F1-4afee6efac01fc79e9e1ccfbed9473cc",
+        "F1-501304a25db76bbdb23c3b838f9ba7e4",
+        "F1-740b1abd98902138f44d01e23c259af7",
+        "F1-7e1a702aab81235c132856feb640e3ec",
+        "F1-ce36c91918be54cab6b9432397e3e1d1",
+        "F1-de2f201e74ac9455e058d5031563c704",
+        "F1-e9f1d6b49ba2036ec320378f6b1deb0b",
+        "F1-ee7bcc09cbb9c6ffe3f36254df7d3c0f"
+      ],
+      "eligibility": {
+        "eligible": true,
+        "preconditions_passed": true,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-243af5b0957d83e9759344e3af84bb75",
+            "rule": "ECDH_X25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-2b34e034d53874de98b0e8e7bb84f499",
+            "rule": "ECDH_X25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-4afee6efac01fc79e9e1ccfbed9473cc",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-501304a25db76bbdb23c3b838f9ba7e4",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-740b1abd98902138f44d01e23c259af7",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-7e1a702aab81235c132856feb640e3ec",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-ce36c91918be54cab6b9432397e3e1d1",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-de2f201e74ac9455e058d5031563c704",
+            "rule": "ECDH_X25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-e9f1d6b49ba2036ec320378f6b1deb0b",
+            "rule": "ECDH_X25519",
+            "pattern": null,
+            "role": "companion"
+          },
+          {
+            "id": "F1-ee7bcc09cbb9c6ffe3f36254df7d3c0f",
+            "rule": "ECDH_X25519",
+            "pattern": "PY-X25519-001",
+            "role": "anchor"
+          }
+        ],
+        "policy": {
+          "id": "X25519 -> HYBRID-X25519-MLKEM768",
+          "language": "Python",
+          "sha3": "27a7358d528d401c49cd6239a5d8e87999a66ff5ff0b954a5a346f2c84b2b69d"
+        },
+        "verdict": ""
+      },
+      "dependency_change": null,
+      "findings_left": [
+        {
+          "file": "fp/core/cryptor.py",
+          "symbol": "Ed25519SignerVerifier.sign",
+          "kind": "sign",
+          "line": 55,
+          "call": "signature_bytes = private_key_obj.sign(data)"
+        }
+      ],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    }
+  ],
+  "scope": {
+    "id": "aegis-pilot",
+    "version": "5",
+    "sha3": "196b516d8c2414db1437502ec33136cc8252bf7f82d3006aa410b2a76e69678e",
+    "override": false,
+    "override_reason": ""
+  },
+  "finding_ids": [
+    "F1-0514ac907d242f6e936c7cf1de212ffa",
+    "F1-0e04425e6493e80c3c9a8d4478877a15",
+    "F1-105abbc5924173592e4d64b6473eeed4",
+    "F1-243af5b0957d83e9759344e3af84bb75",
+    "F1-2b34e034d53874de98b0e8e7bb84f499",
+    "F1-2f9f221e4f0c8a5455d288fab83220ff",
+    "F1-32c58f046586a10c86aeb962818b5f29",
+    "F1-3524bcef3badfe49766af8b8dd17308e",
+    "F1-3ad264b4099693b361dc81f13e7cd141",
+    "F1-3d7b9e85857ccee8a4c89f313dad9abb",
+    "F1-4afee6efac01fc79e9e1ccfbed9473cc",
+    "F1-501304a25db76bbdb23c3b838f9ba7e4",
+    "F1-5a252d74215bfe3128b5fadf7edb5455",
+    "F1-5bcee2edc1c6c1d10c38afcdf45159be",
+    "F1-5c83ae15ce8af55e6d103a7dfa8c73a3",
+    "F1-5e04d66fb61aa532f74a0ab253a5682e",
+    "F1-732acda3055894ae8a6988f5a601abdd",
+    "F1-740b1abd98902138f44d01e23c259af7",
+    "F1-7e1a702aab81235c132856feb640e3ec",
+    "F1-8157043e3dc3962ee5169beaeabdea01",
+    "F1-8bf3a562369eddc7964f5b8d20c71030",
+    "F1-92ff559a163d41550b274c2bdfb87b8d",
+    "F1-a71f97e5ab4ed18068480bcc532bc3b9",
+    "F1-b67e3660483226c239ec14035479646a",
+    "F1-ba942614912d8c26561258039baafd65",
+    "F1-ce36c91918be54cab6b9432397e3e1d1",
+    "F1-d76ab2c0aa3560b9acea2036f4b1b2e2",
+    "F1-d7e034a81e5b6c02574cb3bda4a99d5e",
+    "F1-de2f201e74ac9455e058d5031563c704",
+    "F1-e9f1d6b49ba2036ec320378f6b1deb0b",
+    "F1-ee7bcc09cbb9c6ffe3f36254df7d3c0f",
+    "F1-fa50b10b8c4b8695de4a05ed1fee741d"
+  ],
+  "unplanned": [
+    {
+      "id": "F1-3d7b9e85857ccee8a4c89f313dad9abb",
+      "rule": "ECDH_X25519",
+      "file": "fp/core/cryptor.py",
+      "line": 95,
+      "reason": "mention in a comment or docstring, not a usage"
+    },
+    {
+      "id": "F1-32c58f046586a10c86aeb962818b5f29",
+      "rule": "ED25519",
+      "file": "fp/core/cryptor.py",
+      "line": 44,
+      "reason": "mention in a comment or docstring, not a usage"
+    },
+    {
+      "id": "F1-92ff559a163d41550b274c2bdfb87b8d",
+      "rule": "ED25519",
+      "file": "fp/mail.py",
+      "line": 22,
+      "reason": "mention in a comment or docstring, not a usage"
+    },
+    {
+      "id": "F1-0514ac907d242f6e936c7cf1de212ffa",
+      "rule": "ED25519",
+      "file": "tests/test_mail.py",
+      "line": 6,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-5bcee2edc1c6c1d10c38afcdf45159be",
+      "rule": "ED25519",
+      "file": "tests/test_mail.py",
+      "line": 15,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    }
+  ],
+  "dependencies": {
+    "status": "resolved",
+    "cached": true,
+    "mode": "locked-hashes",
+    "sources": [
+      "uv.lock"
+    ],
+    "skipped_sources": [],
+    "skipped_lines": [],
+    "manifest_sha3": "d0426961324b8ab559a520f0a8dd2be1a8be7016849c7fea3dd0584e2e076840",
+    "index_url": "https://pypi.org/simple",
+    "image_id": "sha256:3711da7d89f1d3345180662b447e09b24ba35b9e66e8ab7fc0cf3e0d4e56588c",
+    "cache_key": "10f3bdd236c655f0f90539aac171ca993d28482634c15ecfe07abd125fb5fb59",
+    "resolved_sha3": "808a501e430eb8cbfebd5ed4bac7d8a0da66e92c567f690c3fc3a836ea1a455c",
+    "site_tree_sha3": "1673a32d11f899d638460390b97d50c240e1e6bc479bae86c16dc0d85d706509",
+    "packages": [
+      {
+        "name": "annotated-types",
+        "version": "0.7.0",
+        "hash": "sha256:1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53"
+      },
+      {
+        "name": "attrs",
+        "version": "26.1.0",
+        "hash": "sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+      },
+      {
+        "name": "babel",
+        "version": "2.18.0",
+        "hash": "sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35"
+      },
+      {
+        "name": "backrefs",
+        "version": "6.2",
+        "hash": "sha256:c3f4b9cb2af8cda0d87ab4f57800b57b95428488477be164dd2b47be54db0c90"
+      },
+      {
+        "name": "certifi",
+        "version": "2026.4.22",
+        "hash": "sha256:3cb2210c8f88ba2318d29b0388d1023c8492ff72ecdde4ebdaddbb13a31b1c4a"
+      },
+      {
+        "name": "cffi",
+        "version": "2.0.0",
+        "hash": "sha256:b21e08af67b8a103c71a250401c78d5e0893beff75e28c53c98f4de42f774062"
+      },
+      {
+        "name": "charset-normalizer",
+        "version": "3.4.7",
+        "hash": "sha256:6178f72c5508bfc5fd446a5905e698c6212932f25bcdd4b47a757a50605a90e2"
+      },
+      {
+        "name": "click",
+        "version": "8.3.3",
+        "hash": "sha256:a2bf429bb3033c89fa4936ffb35d5cb471e3719e1f3c8a7c3fff0b8314305613"
+      },
+      {
+        "name": "colorama",
+        "version": "0.4.6",
+        "hash": "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+      },
+      {
+        "name": "coverage",
+        "version": "7.13.5",
+        "hash": "sha256:3f4818d065964db3c1c66dc0fbdac5ac692ecbc875555e13374fdbe7eedb4376"
+      },
+      {
+        "name": "cryptography",
+        "version": "46.0.7",
+        "hash": "sha256:8a469028a86f12eb7d2fe97162d0634026d92a21f3ae0ac87ed1c4a447886c83"
+      },
+      {
+        "name": "ghp-import",
+        "version": "2.1.0",
+        "hash": "sha256:8337dd7b50877f163d4c0289bc1f1c7f127550241988d568c1db512c4324a619"
+      },
+      {
+        "name": "griffelib",
+        "version": "2.0.2",
+        "hash": "sha256:925c857658fb1ba40c0772c37acbc2ab650bd794d9c1b9726922e36ea4117ea1"
+      },
+      {
+        "name": "idna",
+        "version": "3.13",
+        "hash": "sha256:892ea0cde124a99ce773decba204c5552b69c3c67ffd5f232eb7696135bc8bb3"
+      },
+      {
+        "name": "iniconfig",
+        "version": "2.3.0",
+        "hash": "sha256:f631c04d2c48c52b84d0d0549c99ff3859c98df65b3101406327ecc7d53fbf12"
+      },
+      {
+        "name": "jinja2",
+        "version": "3.1.6",
+        "hash": "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+      },
+      {
+        "name": "jsonschema",
+        "version": "4.26.0",
+        "hash": "sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+      },
+      {
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1",
+        "hash": "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+      },
+      {
+        "name": "loguru",
+        "version": "0.7.3",
+        "hash": "sha256:31a33c10c8e1e10422bfd431aeb5d351c7cf7fa671e3c4df004162264b28220c"
+      },
+      {
+        "name": "markdown",
+        "version": "3.10.2",
+        "hash": "sha256:e91464b71ae3ee7afd3017d9f358ef0baf158fd9a298db92f1d4761133824c36"
+      },
+      {
+        "name": "markupsafe",
+        "version": "3.0.3",
+        "hash": "sha256:3a7e8ae81ae39e62a41ec302f972ba6ae23a5c5396c8e60113e9066ef893da0d"
+      },
+      {
+        "name": "mergedeep",
+        "version": "1.3.4",
+        "hash": "sha256:70775750742b25c0d8f36c55aed03d24c3384d17c951b3175d898bd778ef0307"
+      },
+      {
+        "name": "mkdocs",
+        "version": "1.6.1",
+        "hash": "sha256:db91759624d1647f3f34aa0c3f327dd2601beae39a366d6e064c03468d35c20e"
+      },
+      {
+        "name": "mkdocs-autorefs",
+        "version": "1.4.4",
+        "hash": "sha256:834ef5408d827071ad1bc69e0f39704fa34c7fc05bc8e1c72b227dfdc5c76089"
+      },
+      {
+        "name": "mkdocs-get-deps",
+        "version": "0.2.2",
+        "hash": "sha256:e7878cbeac04860b8b5e0ca31d3abad3df9411a75a32cde82f8e44b6c16ff650"
+      },
+      {
+        "name": "mkdocs-material",
+        "version": "9.7.6",
+        "hash": "sha256:71b84353921b8ea1ba84fe11c50912cc512da8fe0881038fcc9a0761c0e635ba"
+      },
+      {
+        "name": "mkdocs-material-extensions",
+        "version": "1.3.1",
+        "hash": "sha256:adff8b62700b25cb77b53358dad940f3ef973dd6db797907c49e3c2ef3ab4e31"
+      },
+      {
+        "name": "mkdocstrings",
+        "version": "1.0.4",
+        "hash": "sha256:63464b4b29053514f32a1dbbf604e52876d5e638111b0c295ab7ed3cac73ca9b"
+      },
+      {
+        "name": "mkdocstrings-python",
+        "version": "2.0.3",
+        "hash": "sha256:0b83513478bdfd803ff05aa43e9b1fca9dd22bcd9471f09ca6257f009bc5ee12"
+      },
+      {
+        "name": "packaging",
+        "version": "26.1",
+        "hash": "sha256:5d9c0669c6285e491e0ced2eee587eaf67b670d94a19e94e3984a481aba6802f"
+      },
+      {
+        "name": "paginate",
+        "version": "0.5.7",
+        "hash": "sha256:b885e2af73abcf01d9559fd5216b57ef722f8c42affbb63942377668e35c7591"
+      },
+      {
+        "name": "pathspec",
+        "version": "1.1.0",
+        "hash": "sha256:574b128f7456bd899045ccd142dd446af7e6cfd0072d63ad73fbc55fbb4aaa42"
+      },
+      {
+        "name": "platformdirs",
+        "version": "4.9.6",
+        "hash": "sha256:e61adb1d5e5cb3441b4b7710bea7e4c12250ca49439228cc1021c00dcfac0917"
+      },
+      {
+        "name": "pluggy",
+        "version": "1.6.0",
+        "hash": "sha256:e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746"
+      },
+      {
+        "name": "pycparser",
+        "version": "3.0",
+        "hash": "sha256:b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992"
+      },
+      {
+        "name": "pydantic",
+        "version": "2.13.3",
+        "hash": "sha256:6db14ac8dfc9a1e57f87ea2c0de670c251240f43cb0c30a5130e9720dc612927"
+      },
+      {
+        "name": "pydantic-core",
+        "version": "2.46.3",
+        "hash": "sha256:75a519dab6d63c514f3a81053e5266c549679e4aa88f6ec57f2b7b854aceb1b0"
+      },
+      {
+        "name": "pygments",
+        "version": "2.20.0",
+        "hash": "sha256:81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176"
+      },
+      {
+        "name": "pymdown-extensions",
+        "version": "10.21.2",
+        "hash": "sha256:5c0fd2a2bea14eb39af8ff284f1066d898ab2187d81b889b75d46d4348c01638"
+      },
+      {
+        "name": "pytest",
+        "version": "9.0.3",
+        "hash": "sha256:2c5efc453d45394fdd706ade797c0a81091eccd1d6e4bccfcd476e2b8e0ab5d9"
+      },
+      {
+        "name": "pytest-asyncio",
+        "version": "1.3.0",
+        "hash": "sha256:611e26147c7f77640e6d0a92a38ed17c3e9848063698d5c93d5aa7aa11cebff5"
+      },
+      {
+        "name": "pytest-cov",
+        "version": "7.1.0",
+        "hash": "sha256:a0461110b7865f9a271aa1b51e516c9a95de9d696734a2f71e3e78f46e1d4678"
+      },
+      {
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "hash": "sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427"
+      },
+      {
+        "name": "pyyaml",
+        "version": "6.0.3",
+        "hash": "sha256:9149cad251584d5fb4981be1ecde53a1ca46c891a79788c0df828d2f166bda28"
+      },
+      {
+        "name": "pyyaml-env-tag",
+        "version": "1.1",
+        "hash": "sha256:17109e1a528561e32f026364712fee1264bc2ea6715120891174ed1b980d2e04"
+      },
+      {
+        "name": "referencing",
+        "version": "0.37.0",
+        "hash": "sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+      },
+      {
+        "name": "requests",
+        "version": "2.33.1",
+        "hash": "sha256:4e6d1ef462f3626a1f0a0a9c42dd93c63bad33f9f1c1937509b8c5c8718ab56a"
+      },
+      {
+        "name": "rpds-py",
+        "version": "0.30.0",
+        "hash": "sha256:ca28829ae5f5d569bb62a79512c842a03a12576375d5ece7d2cadf8abe96ec28"
+      },
+      {
+        "name": "six",
+        "version": "1.17.0",
+        "hash": "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274"
+      },
+      {
+        "name": "typing-extensions",
+        "version": "4.15.0",
+        "hash": "sha256:f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548"
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.2",
+        "hash": "sha256:4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7"
+      },
+      {
+        "name": "urllib3",
+        "version": "2.6.3",
+        "hash": "sha256:bf272323e553dfb2e87d9bfd225ca7b0f467b919d7bbd355436d3fd37cb0acd4"
+      },
+      {
+        "name": "watchdog",
+        "version": "6.0.0",
+        "hash": "sha256:7607498efa04a3542ae3e05e64da8202e58159aa1fa4acddf7678d34a35d4f13"
+      }
+    ]
+  },
+  "test_command": [
+    "python",
+    "-m",
+    "pytest",
+    "-q",
+    "-p",
+    "no:cacheprovider",
+    "-rfE",
+    "--continue-on-collection-errors"
+  ],
+  "baseline_tests_pass": true,
+  "baseline": {
+    "returncode": 0,
+    "timed_out": false,
+    "passed": 89,
+    "failing": [],
+    "failing_total": 0,
+    "collection_errors": [],
+    "output_tail": "============================= test session starts ==============================\nplatform linux -- Python 3.12.16, pytest-9.0.3, pluggy-1.6.0\nrootdir: /work\nconfigfile: pyproject.toml\ntestpaths: tests\nplugins: cov-7.1.0, asyncio-1.3.0\nasyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function\ncollected 89 items\n\ntests/core/test_base.py .........                                        [ 10%]\ntests/core/test_session.py ...                                           [ 13%]\ntests/core/test_wellknown.py ...                                         [ 16%]\ntests/test_call_owner.py ...............................                 [ 51%]\ntests/test_contract_status_message.py .                                  [ 52%]\ntests/test_entity.py ......                                              [ 59%]\ntests/test_host.py ........                                              [ 68%]\ntests/test_host_load_child_url.py .                                      [ 69%]\ntests/test_mail.py .........                                             [ 79%]\ntests/test_message.py .............                                      [ 94%]\ntests/test_trade_reputation.py .                                         [ 95%]\ntests/test_trade_trust_protocol.py ...                                   [ 98%]\ntests/utils/test_storage.py .                                            [100%]\n\n=============================== warnings summary ===============================\nfp/entity.py:69\n  /work/fp/entity.py:69: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/\n    class Entity(BaseModel):\n\nfp/host.py:37\n  /work/fp/host.py:37: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.13/migration/\n    class Host(BaseModel):\n\ntests/test_call_owner.py: 2 warnings\ntests/test_trade_reputation.py: 26 warnings\ntests/test_trade_trust_protocol.py: 36 warnings\n  /work/fp/mailbox.py:89: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).\n    \"timestamp\": datetime.utcnow().isoformat(),\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n======================= 89 passed, 66 warnings in 1.07s ========================\n",
+    "known_failures_tolerated": false
+  },
+  "finished_utc": "2026-12-11T13:44:47.310615+00:00",
+  "agent_transcript": {
+    "status": "none",
+    "note": "no agent loop ran in this process (single-shot or external agent)"
+  },
+  "signature": {
+    "algorithm": "ML-DSA-65 (FIPS 204)",
+    "status": "SIGNED",
+    "backend": "local-key-file",
+    "key_id": "1a048a9651879927c749b6c488333ed176d69d78ad0ec601cbf14b87c553f3a6",
+    "public_key_b64": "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",
+    "signature_b64": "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",
+    "signed_message": "AEGIS-RUN-v1 || hex(SHA3-256(canonical_json(run record - signature)))"
+  }
+}

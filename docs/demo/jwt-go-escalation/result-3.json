@@ -1,0 +1,30 @@
+{
+ "work_item": "wi-488cff4d",
+ "verdict": "HOLD - awaiting_answer: revise the patch and resubmit with aegis_qualify_patch",
+ "shipped": false,
+ "attempt": 3,
+ "attempt_used": true,
+ "attempts_max": 4,
+ "run_record": ".aegis/mcp/runs/wi-488cff4d-03/remediation-run.json",
+ "states": [
+  "CONTEXT_BUILT",
+  "PATCH_PROPOSED",
+  "PATCH_APPLIED",
+  "DEPENDENCIES_ADDED",
+  "RETRY",
+  "CONTEXT_BUILT",
+  "HOLD"
+ ],
+ "run_record_signature": "SIGNED",
+ "escalation": {
+  "hold_kind": "retry",
+  "explanation": "The patch or tests failed a check; the feedback says which. Revise and resubmit.",
+  "action": "retry",
+  "next_step": "Read the feedback, fix what it names, resubmit.",
+  "run_record_sha3": "443281da032a35aac32daa2548d43de7b154d258b29d32aa435e970fff764394",
+  "file": ".aegis/mcp/runs/wi-488cff4d-03/escalations.jsonl"
+ },
+ "feedback": "Existing tests failed after applying your patch:\n--- FAIL: TestEdDSA (0.00s)\n    algo_eddsa_test.go:24: key is not valid\n--- FAIL: TestBuild (0.00s)\npanic: key is not valid [recovered, repanicked]\n\ngoroutine 24 [running]:\ntesting.tRunner.func1.2({0x248280, 0x4afc90})\n\t/usr/local/go/src/testing/testing.go:1872 +0x19c\ntesting.tRunner.func1()\n\t/usr/local/go/src/testing/testing.go:1875 +0x31c\npanic({0x248280?, 0x4afc90?})\n\t/usr/local/go/src/runtime/panic.go:783 +0x120\ngithub.com/cristalhq/jwt/v5.must[...](...)\n\t/work/jwt_test.go:89\ngithub.com/cristalhq/jwt/v5.TestBuild(0x4000201880)\n\t/work/build_test.go:17 +0xeb8\ntesting.tRunner(0x4000201880, 0x2ab978)\n\t/usr/local/go/src/testing/testing.go:1934 +0xc8\ncreated by testing.(*T).Run in goroutine 1\n\t/usr/local/go/src/testing/testing.go:1997 +0x364\nFAIL\tgithub.com/cristalhq/jwt/v5\t0.092s\nFAIL",
+ "next": "revise and call aegis_qualify_patch again",
+ "wall_seconds": 30
+}
