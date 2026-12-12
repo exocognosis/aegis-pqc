@@ -292,7 +292,7 @@ def test_install_rejects_symlink_escape(tmp_path):
 
 # Pinned on purpose: any change to the helper must update this literal and bump HELPER_VERSION consciously
 # (deployed copies are identified by version and SHA3 in signed rollout records).
-HELPER_SHA3 = "81c4008276c580e962d077a2b967004639457085fc43666795f7893fda9b75d0"
+HELPER_SHA3 = "c4915e22cffe663f63c2ab911676785be82adc06aecfb5eef2db37cafba2802b"
 
 
 def test_helper_source_and_version_pinned(r):

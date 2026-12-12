@@ -3,7 +3,8 @@ import struct
 
 from pqcrypto.sign import ml_dsa_65
 
-HDR = b"AEGIS-HYBRID-1"
+HDR = b"AEGIS-HYBRID-2"
+DOM = HDR + b"\x00"  # both halves sign DOM + payload, never the bare payload
 ML_SIG_LEN = 3309
 
 

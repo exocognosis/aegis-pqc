@@ -63,12 +63,12 @@ def test_patterns_match_design_list(text, rsa, ecdsa):
 
 
 def test_existing_policy_hashes_frozen():
-    """Values computed at base commit 9a894e4, before the RSA/ECDSA policies existed."""
+    """Ed25519 values from main after #90 (domain-separated hybrids); X25519 from base 9a894e4. The RSA/ECDSA policies must not move them."""
     ed, x = policy_by_id(ED_ID), policy_by_id(X_ID)
-    assert policy_sha3(ed, "Python", "staged") == "be45f4554b5b9a674f62043f07a984a901362e0f36d7ed5798de01f6df91a2aa"
-    assert policy_sha3(ed, "Python", "cutover") == "aa9fbdd59198da6cba292a470713aef577308f5eb7d5ab0ffa14c45d5d8e6436"
-    assert policy_sha3(ed, "Go") == "724db1f3dd0e8c235f493d7d43475ca7ea2a3f07c296f458ec3416bb332e8551"
-    assert policy_sha3(ed, "Rust") == "3d16a27522970333247c793dc3bb71f58de5cfdd0c001569f1911f235daa252e"
+    assert policy_sha3(ed, "Python", "staged") == "5a884fb98a9251c21833e7e7a4b81d331257fa75bbbd1f56ad0790a47489dead"
+    assert policy_sha3(ed, "Python", "cutover") == "664e822cf44a93ded7f75060bb87cee6f2f2dc988baf6bddf540d4c009362830"
+    assert policy_sha3(ed, "Go") == "fac9f9a99052fc96a5c4579b37ba22d5523a66c985c8120df78d215aba29112e"
+    assert policy_sha3(ed, "Rust") == "29bedb650372908851cddb50d65e77c33cfbce58aabc1d2cef01aaf9a62049e0"
     assert policy_sha3(x, "Python") == "27a7358d528d401c49cd6239a5d8e87999a66ff5ff0b954a5a346f2c84b2b69d"
 
 

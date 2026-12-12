@@ -235,8 +235,9 @@ alike. An unknown, misspelt or empty value raises `ValueError` at every use; it 
 | `hybrid-only` | hybrid | no | yes |
 
 At the default mode a SHIP gives **no PQC protection yet**. Aegis prints that once per run, and the bundle and PR say
-so. The hybrid encoding is unchanged (`b"AEGIS-HYBRID-1"`, a 2-byte length, the Ed25519 signature, the ML-DSA
-signature). A signature that starts with the prefix is judged as hybrid only (both halves must verify) and is never
+so. The hybrid encoding is `b"AEGIS-HYBRID-2"`, a 2-byte length, the Ed25519 signature, the ML-DSA
+signature; both halves sign `b"AEGIS-HYBRID-2\x00" + payload`, never the bare payload, so a half stripped from a
+hybrid is not a valid classical signature (v1, `AEGIS-HYBRID-1`, signed the bare payload). A signature that starts with the prefix is judged as hybrid only (both halves must verify) and is never
 retried as classical, so stripping the prefix cannot downgrade it.
 
 **The vendored helper.** All mode logic and encoding live in one file Aegis ships,

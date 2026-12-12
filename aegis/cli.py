@@ -298,7 +298,7 @@ def fuzz_cmd(argv):
     out={"tree":tree,"mode":mode,"seed":seed,"stats":stats}
     os.makedirs("reports", exist_ok=True)
     path=os.path.join(tree,"fuzz-report.json"); _json.dump(out, open(path,"w"), indent=2)
-    if vectors: _json.dump({"description":"Cross-language hybrid Ed25519 + ML-DSA-65 test vectors. Verify: header AEGIS-HYBRID-1, then Ed25519 sig (64B), then ML-DSA-65 sig, both over payload.","vectors":vectors}, open(os.path.join(tree,"test-vectors.json"),"w"), indent=2)
+    if vectors: _json.dump({"description":"Cross-language hybrid Ed25519 + ML-DSA-65 test vectors. Layout: header AEGIS-HYBRID-2, big-endian u16 Ed25519 signature length (64), Ed25519 sig, ML-DSA-65 sig. Both halves sign the header bytes, one 0x00 byte, then the payload.","vectors":vectors}, open(os.path.join(tree,"test-vectors.json"),"w"), indent=2)
     print(f"Fuzz mode: {mode} | cases: {stats['cases']} | passed: {stats['passed']}")
     for k,v in stats.items():
         if k not in ("cases","passed","failures"): print(f"  {k}: {v}")

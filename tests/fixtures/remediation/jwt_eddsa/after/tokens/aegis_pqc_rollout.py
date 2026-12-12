@@ -12,6 +12,8 @@ Settings (environment variables):
 
 Hybrid signature layout:
   PREFIX + struct.pack(">H", len(classical_sig)) + classical_sig + ml_sig
+Both halves of a hybrid sign DOMAIN + payload, never the bare payload, so a half stripped
+from a hybrid does not verify as a classical (or ML-DSA-only) signature over that payload.
 
 verify() takes classical_len: the accepted length of the classical signature, an int (default 64,
 Ed25519) or an inclusive (min, max) tuple for variable-length signatures such as DER ECDSA.
@@ -27,7 +29,8 @@ SETTING = "AEGIS_PQC_SIGNATURE_MODE"
 PEER_KEYS_SETTING = "AEGIS_PQC_PEER_KEYS"
 MODES = ("classical", "accept-both", "sign-hybrid", "hybrid-only")
 DEFAULT = "accept-both"
-PREFIX = b"AEGIS-HYBRID-1"
+PREFIX = b"AEGIS-HYBRID-2"
+DOMAIN = PREFIX + b"\x00"
 
 _DEFAULT_CLASSICAL_LEN = 64  # Ed25519
 _HEADER_LEN = len(PREFIX) + 2  # prefix + u16 length of the classical signature
@@ -51,10 +54,11 @@ def mode():
 def sign(mode, payload, sign_classical, sign_pqc):
     """Sign payload. classical/accept-both: the bare classical signature. Otherwise: hybrid blob."""
     _check(mode)
-    classical_sig = sign_classical(payload)
     if mode in ("classical", "accept-both"):
-        return classical_sig
-    return PREFIX + struct.pack(">H", len(classical_sig)) + classical_sig + sign_pqc(payload)
+        return sign_classical(payload)
+    msg = DOMAIN + bytes(payload)
+    classical_sig = sign_classical(msg)
+    return PREFIX + struct.pack(">H", len(classical_sig)) + classical_sig + sign_pqc(msg)
 
 
 def _int(n):
@@ -111,7 +115,8 @@ def verify(mode, payload, signature, verify_classical, verify_pqc, classical_len
     if not ml_sig:
         return False
     # Both halves must verify.
-    return _call(verify_classical, classical_sig, payload) and _call(verify_pqc, ml_sig, payload)
+    msg = DOMAIN + bytes(payload)
+    return _call(verify_classical, classical_sig, msg) and _call(verify_pqc, ml_sig, msg)
 
 
 def peer_pqc_key(classical_public_key):

@@ -34,7 +34,10 @@ Operators (Go / Rust):
                           `if false && (COND)`. Bare `err != nil` guards are excluded: disabling one is
                           usually an equivalent mutant (the error never happens on valid input).
 
-Not covered (see spec §12): `classical-fallback` (no backend implements it yet); Rust
+  weaken-combiner         `A && B` where both sides are verify results becomes `A || B` (weak-link hybrid
+                          verification).
+
+Not covered (see spec §12): `const-rng` (Python only for now); `classical-fallback` (no backend implements it yet); Rust
 `let PAT = EXPR else { return .. }` guards (pattern refutability, not a boolean we can force);
 statement-level verify calls whose result is discarded (stripping them changes nothing);
 verify calls inside macro arguments (`assert!`, `ensure!`, `matches!`), which tree-sitter keeps as
@@ -215,6 +218,8 @@ class _Gen:
                 self.slice(n)
             elif n.type in ("if_statement", "if_expression") and self.touches(n):
                 self.skip_guard(n)
+            elif n.type == "binary_expression" and self.touches(n):
+                self.weaken_combiner(n)
         return self.out
 
     # ------------------------------------------------------------------ strip-pqc-verify
@@ -443,6 +448,14 @@ class _Gen:
         self.replace("slice-off-by-one", b, f"({_t(b)}) + 1", f"shift split point of `{_t(call)[:60]}` by one")
 
     # ------------------------------------------------------------------ skip-length-check
+    def weaken_combiner(self, n):
+        op = n.child_by_field_name("operator")
+        left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
+        if op is None or _t(op) != "&&" or not (VERIFY.search(_t(left)) and VERIFY.search(_t(right))):
+            return
+        self.add("weaken-combiner", n, op.start_byte, op.end_byte, "||",
+                 f"`{_t(n)[:60]}`: `&&` becomes `||`")
+
     def skip_guard(self, n):
         cond = n.child_by_field_name("condition")
         body = n.child_by_field_name("consequence")

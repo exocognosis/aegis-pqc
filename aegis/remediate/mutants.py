@@ -17,6 +17,11 @@ Operators:
   drop-pqc-sign           a PQC-named sign call becomes `b""` (staged rollout). The call name needs a PQC token
                           (`ml_dsa_65.sign`, `self._mldsa.sign`, `pqc_sign`); a receiver without one
                           (`signer = oqs.Signature(...); signer.sign(m)`) is not matched.
+  weaken-combiner         an `and` joining two or more verify results becomes `or` (weak-link hybrid
+                          verification: one valid half would be enough).
+  const-rng               an entropy call (`os.urandom(n)`, `secrets.token_bytes(n)`, `random.randbytes(n)`,
+                          `get_random_bytes(n)`) becomes `bytes(n)`, n zero bytes. Killing it takes a test that
+                          two fresh nonces/seeds/keys differ; Python only (Go/Rust: not covered yet).
 """
 from __future__ import annotations
 
@@ -35,6 +40,11 @@ MAX_MUTANTS = 40
 ROLLOUT_MODES = ("classical", "accept-both", "sign-hybrid", "hybrid-only")
 # Never dropped by the cap: pin-mode proves each mode is told apart at each site, so every one must be judged.
 UNCAPPED_OPS = frozenset({"pin-mode", "drop-pqc-sign"})
+# Admitted after the original operators when the cap applies (see generate).
+LATE_OPS = frozenset({"weaken-combiner", "const-rng"})
+VERIFY_WORD = re.compile(r"verif", re.IGNORECASE)
+RNG_CALL = re.compile(r"^(os\.urandom|urandom|secrets\.token_bytes|token_bytes|random\.randbytes|randbytes|"
+                      r"(\w+\.)*get_random_bytes)$")
 
 
 @dataclass(frozen=True)
@@ -142,6 +152,18 @@ def _python_mutants(path: str, text: str, lines: set[int]) -> list[tuple[str, in
                 add("drop-pqc-sign", node, _replace(text, node, 'b""'), f'replace `{name}(...)` with b""')
             if name.endswith("verify") and PQC_NAME.search(name) and not _is_stmt_call(tree, node):
                 add("strip-pqc-verify", node, _replace(text, node, "True"), f"replace `{name}(...)` with True")
+        if isinstance(node, ast.Call) and _touches(node, lines) and RNG_CALL.match(_call_name(node)) \
+                and not node.keywords and len(node.args) <= 1:
+            n = ast.unparse(node.args[0]) if node.args else ("32" if _call_name(node).endswith("token_bytes") else None)
+            if n is not None:
+                add("const-rng", node, _replace(text, node, f"bytes({n})"),
+                    f"`{_call_name(node)}(...)` returns {n} zero bytes")
+        # weaken-combiner: `verify_a(...) and verify_b(...)` -> `or`
+        if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And) and _touches(node, lines) \
+                and sum(bool(VERIFY_WORD.search(ast.unparse(v))) for v in node.values) >= 2:
+            weak = ast.unparse(ast.BoolOp(op=ast.Or(), values=node.values))
+            add("weaken-combiner", node, _replace(text, node, f"({weak})"),
+                f"`{ast.unparse(node)[:60]}`: `and` becomes `or`")
         # accept-all: added verify function returns True first
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and "verify" in node.name.lower() \
                 and _touches(node, lines) and node.body:
@@ -210,10 +232,13 @@ def generate(tree: str, diff: str) -> list[Mutant]:
                 continue
             seen.add(new_text)
             muts.append(Mutant(f"m{len(muts) + 1:02d}-{op}", op, path, line, new_text, desc))
-    capped, kept = [], 0
-    for m in muts:   # the cap counts only the other operators; ids were assigned before capping
+    keep = set()
+    kept = 0
+    # The cap counts only the other operators; ids were assigned before capping. Newer operators
+    # are admitted last, so they never push an original operator's mutant past the cap.
+    for m in sorted(muts, key=lambda m: m.operator in LATE_OPS):
         if m.operator in UNCAPPED_OPS:
-            capped.append(m)
+            keep.add(m.id)
         elif kept < MAX_MUTANTS:
-            capped.append(m); kept += 1
-    return capped
+            keep.add(m.id); kept += 1
+    return [m for m in muts if m.id in keep]
