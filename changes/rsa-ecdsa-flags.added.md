@@ -5,8 +5,9 @@
   numbered after existing ones, so no existing finding ID changes.
 - Four context flags on `RSA_KEYGEN`/`ECDSA` findings in Python, which the RSA/ECDSA policies will forbid:
   `non_signature` (`encrypt`/`decrypt` with OAEP or PKCS1v15, `exchange(ec.ECDH(), ...)`, an
-  `ec.derive_private_key` key used only for exchange; and every `ECDSA` finding in a file that does an ECDH
-  exchange), `external_format` (whole file: imports `jwt`, `jose`, `josepy`,
+  `ec.derive_private_key` key used only for exchange; every `RSA_KEYGEN` finding in a file that uses
+  `padding.OAEP` and every `ECDSA` finding in a file that uses `ec.ECDH`, in any form), `external_format` (whole
+  file: imports `jwt`, `jose`, `josepy`,
   `authlib`, `cryptography.x509`, `ssl`, `paramiko`, `asyncssh`, `OpenSSL`, `gnupg`, `pgpy` or PKCS#7, or uses
   `Encoding.OpenSSH`), `prehashed` (`utils.Prehashed(...)`) and `curve_secp256k1` (`ECDSA` only).
 - `RSA_KEYGEN` and `ECDSA` join the already-hybrid rules: in any language, such a finding in a file that uses

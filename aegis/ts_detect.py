@@ -724,6 +724,7 @@ _PYCA_ASYM = "cryptography.hazmat.primitives.asymmetric."
 PY_SIG_PADDING = {_PYCA_ASYM + "padding.PSS", _PYCA_ASYM + "padding.PKCS1v15"}
 PY_ENC_PADDING = {_PYCA_ASYM + "padding.OAEP", _PYCA_ASYM + "padding.PKCS1v15"}
 PY_ECDSA_ALG, PY_ECDH_ALG = _PYCA_ASYM + "ec.ECDSA", _PYCA_ASYM + "ec.ECDH"
+PY_OAEP = _PYCA_ASYM + "padding.OAEP"
 PY_DERIVE_EC, PY_PREHASHED, PY_SECP256K1 = (_PYCA_ASYM + "ec.derive_private_key", _PYCA_ASYM + "utils.Prehashed",
                                             _PYCA_ASYM + "ec.SECP256K1")
 PY_LOAD_KEY = re.compile(r"^cryptography\.hazmat\.primitives\.serialization\.(?:\w+\.)?load_\w+_(?:private|public)_key$")
@@ -737,8 +738,8 @@ SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
 class _PySig:
     """One Python module: its pyca sign/verify sites and RSA encrypt/decrypt and ECDH exchange sites (`sites`;
     only sign/verify sites pull in key loading), the key loading in the functions that hold them
-    (`loads`), and the flags per line (`lines`), per file (`file`) and per file for ECDSA findings only
-    (`file_ecdsa`)."""
+    (`loads`), and the flags per line (`lines`), per file (`file`) and per file for RSA_KEYGEN or ECDSA findings
+    only (`file_rsa`, `file_ecdsa`)."""
 
     def __init__(self, tree, full):
         import ast
@@ -762,7 +763,8 @@ class _PySig:
                         if isinstance(t, ast.Name):
                             self.assigned.setdefault((scope, t.id), []).append(child.value)
         calls.sort(key=lambda c: (c.lineno, c.col_offset))
-        self.sites, self.loads, self.lines, self.file, self.file_ecdsa = [], [], {}, set(), set()
+        self.sites, self.loads, self.lines, self.file = [], [], {}, set()
+        self.file_rsa, self.file_ecdsa = set(), set()
         site_rules: dict = {}
         for c in calls:
             attr = c.func.attr if isinstance(c.func, ast.Attribute) else None
@@ -782,7 +784,6 @@ class _PySig:
             elif attr == "exchange" and PY_ECDH_ALG in self._arg_calls(c):
                 self.sites.append((c, "ECDSA", f"exchange({PY_ECDH_ALG})"))
                 self._flag(c, "non_signature")
-                self.file_ecdsa.add("non_signature")  # a module doing ECDH: every ECDSA finding (controller ruling)
             fn = full(c.func)
             if fn == PY_ECDSA_ALG and "Prehashed" in words and self._mentions(c, self._is_prehashed):
                 self._flag(c, "prehashed")
@@ -797,8 +798,16 @@ class _PySig:
                     if rule in site_rules.get(self.scope_of[c], ()):
                         self.loads.append((c, rule, fn))
         for node in ast.walk(tree):
-            if isinstance(node, (ast.Attribute, ast.Name)) and self._is_secp256k1(node):
-                self._flag(node, "curve_secp256k1")
+            if isinstance(node, (ast.Attribute, ast.Name)):
+                fq = full(node)
+                if fq == PY_SECP256K1:
+                    self._flag(node, "curve_secp256k1")
+                # Encryption-only / exchange-only algorithms anywhere in the module (an attribute, a helper's return
+                # value, an argument): the whole module is held out of the RSA / ECDSA policy (controller ruling).
+                elif fq == PY_OAEP:
+                    self.file_rsa.add("non_signature")
+                elif fq == PY_ECDH_ALG:
+                    self.file_ecdsa.add("non_signature")
             if isinstance(node, ast.Import):
                 mods = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
@@ -880,7 +889,7 @@ def python_sig_flags(text: str) -> tuple[dict, dict]:
     except (SyntaxError, ValueError):
         return {}, {}
     sig = _PySig(tree, _py_resolver(tree))
-    return {"RSA_KEYGEN": set(sig.file), "ECDSA": sig.file | sig.file_ecdsa}, sig.lines
+    return {"RSA_KEYGEN": sig.file | sig.file_rsa, "ECDSA": sig.file | sig.file_ecdsa}, sig.lines
 
 
 # ------------------------------------------------------------------------------------------------ C / C++ (OpenSSL, libsodium)

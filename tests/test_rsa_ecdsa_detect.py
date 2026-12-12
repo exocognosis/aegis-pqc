@@ -261,3 +261,33 @@ def test_ecdsa_signing_only_file_has_no_non_signature(tmp_path):
     fs = _scan(tmp_path, src)
     assert [f for f in fs if f["rule"] == "ECDSA"]
     assert all("non_signature" not in f["context_flags"] for f in fs)
+
+
+def _all_flagged(fs, rule, flag):
+    sel = [f for f in fs if f["rule"] == rule]
+    return bool(sel) and all(flag in f["context_flags"] for f in sel)
+
+
+def test_oaep_in_an_attribute_flags_every_rsa_finding(tmp_path):
+    # padding.OAEP exists only for encryption: anywhere in the module, every RSA_KEYGEN finding is non_signature.
+    src = HEAD + ("\n\nclass Box:\n    def __init__(self, pub):\n        self.pub = pub\n"
+                  "        self.pad = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), "
+                  "label=None)\n\n    def seal(self, m):\n        return self.pub.encrypt(m, self.pad)\n")
+    assert _all_flagged(_scan(tmp_path, src), "RSA_KEYGEN", "non_signature")
+
+
+def test_oaep_from_a_helper_flags_every_rsa_finding(tmp_path):
+    src = HEAD + ("\n\ndef _oaep():\n"
+                  "    return padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)\n"
+                  "\n\ndef unseal(pem, c):\n    key = serialization.load_pem_private_key(pem, password=None)\n"
+                  "    return key.decrypt(c, _oaep())\n")
+    assert _all_flagged(_scan(tmp_path, src), "RSA_KEYGEN", "non_signature")
+
+
+def test_ecdh_in_an_attribute_flags_every_ecdsa_finding(tmp_path):
+    src = HEAD + ("\n\nclass Agree:\n    def __init__(self):\n"
+                  "        self.k = ec.generate_private_key(ec.SECP256R1())\n        self.alg = ec.ECDH()\n\n"
+                  "    def run(self, peer):\n        return self.k.exchange(self.alg, peer)\n")
+    fs = _scan(tmp_path, src)
+    assert _all_flagged(fs, "ECDSA", "non_signature")
+    assert all("non_signature" not in f["context_flags"] for f in fs if f["rule"] == "RSA_KEYGEN")
