@@ -1,6 +1,6 @@
 """Versioned pilot scope (allow-list) contract.
 
-The engine loads `pilot-v5.json` by default (`pilot-v1.json` to `pilot-v4.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
+The engine loads `pilot-v6.json` by default (`pilot-v1.json` to `pilot-v5.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
 Loading is strict and fails closed: unknown keys, unknown policies, patterns or evidence names, or a missing file
 are errors, never "allow everything". The scope hash is SHA3-256 over the canonical JSON of the parsed document,
 and every key is meaningful, so the scope cannot change without its signed hash changing (bundle format 1.2)."""
@@ -18,7 +18,9 @@ from ..findings import EVIDENCE
 # v3: v2 plus a per-policy rollout strategy ("staged" for the pilot policy).
 # v4: v3 plus Rust (RS-ED25519-001, ed25519-dalek; always cutover) now that Rust tests run offline on vendored crates.
 # v5: v4 plus Go Ed25519 (GO-ED25519-001; cutover, offline Go module cache) and Python X25519 -> X25519+ML-KEM-768.
-DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v5.json")
+# v6: v5 plus staged Python RSA (PY-RSA-SIG-001) and ECDSA (PY-ECDSA-001) signatures.
+DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v6.json")
+PILOT_V5 = os.path.join(os.path.dirname(__file__), "pilot-v5.json")
 PILOT_V4 = os.path.join(os.path.dirname(__file__), "pilot-v4.json")
 PILOT_V1 = os.path.join(os.path.dirname(__file__), "pilot-v1.json")
 # Model qualification measures capability, not the pilot allow-list: every policy, language and pattern, companions on.
@@ -31,7 +33,9 @@ _OPTIONAL_KEYS = {"companions"}  # absent means false, so older scope files keep
 _POLICY_KEYS = {"policy", "languages", "patterns"}
 _POLICY_OPTIONAL = {"rollout"}  # absent means "cutover", so v1/v2 scope files keep their hash
 ROLLOUTS = ("staged", "cutover")
-STAGED_POLICY = "ED25519 -> HYBRID-ED25519-MLDSA65"  # the only policy with a staged rollout (Python signatures)
+STAGED_POLICY = "ED25519 -> HYBRID-ED25519-MLDSA65"  # kept for existing importers: the Ed25519 id
+# The policies that can have a staged rollout (Python signatures only).
+STAGED_POLICIES = frozenset({STAGED_POLICY, "RSA -> HYBRID-RSA-MLDSA65", "ECDSA -> HYBRID-ECDSA-MLDSA65"})
 
 
 class ScopeError(ValueError):
@@ -70,10 +74,10 @@ class Scope:
         return (e or {}).get("rollout", "cutover")
 
     def strategy(self, policy_id: str, language: str, override: str | None = None) -> str:
-        """The rollout strategy that governs one (policy, language): the Python Ed25519 signature policy
-        (STAGED_POLICY) takes the override or the scope's value; every other policy and language is always
+        """The rollout strategy that governs one (policy, language): the Python signature policies
+        (STAGED_POLICIES: Ed25519, RSA, ECDSA) take the override or the scope's value; every other policy and language is always
         "cutover", whatever the override. The single home of this rule."""
-        if language != "Python" or policy_id != STAGED_POLICY:
+        if language != "Python" or policy_id not in STAGED_POLICIES:
             return "cutover"
         return override or self.rollout(policy_id)
 
@@ -114,8 +118,8 @@ def validate(doc: dict) -> None:
         _req(e.get("rollout", "cutover") in ROLLOUTS, f"rollout must be one of {list(ROLLOUTS)}, got {e.get('rollout')!r}")
         pol = policy_by_id(e["policy"])
         _req(pol is not None, f"unknown policy {e['policy']!r}")
-        _req("rollout" not in e or e["policy"] == STAGED_POLICY,
-             f"{e['policy']}: only {STAGED_POLICY} may set a rollout strategy")
+        _req("rollout" not in e or e["policy"] in STAGED_POLICIES,
+             f"{e['policy']}: only {sorted(STAGED_POLICIES)} may set a rollout strategy")
         _req(e["policy"] not in seen, f"duplicate policy {e['policy']!r}"); seen.add(e["policy"])
         _req(isinstance(e["languages"], list) and e["languages"], f"{e['policy']}: languages must be a non-empty list")
         _req(isinstance(e["patterns"], list) and e["patterns"], f"{e['policy']}: patterns must be a non-empty list")

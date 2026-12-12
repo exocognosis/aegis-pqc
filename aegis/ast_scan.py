@@ -32,7 +32,7 @@ def scan_python_file(path, rel):
         if not rid: continue
         alg,cat,sev,hndl,rep=ALG[rid]
         tnfl=TNFL_BASE.get(rid, False)
-        out.append({"rule":rid,"file":rel,"line":node.lineno,"algorithm":alg,"category":cat,
+        out.append({"rule":rid,"file":rel,"line":node.lineno,"language":"Python","algorithm":alg,"category":cat,
           "severity":sev,"harvest_now_decrypt_later":hndl,"replacement":rep,"source":"ast",
           "trust_now_forge_later":tnfl,"tnfl_horizon":"standard" if tnfl else "n/a",
           "tnfl_reason":"AST-verified signature API call." if tnfl else "Not an authenticity surface.",

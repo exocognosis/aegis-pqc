@@ -226,7 +226,7 @@ class Orchestrator:
                  ci_feedback: str | None = None):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v5.json). rollout: "staged" or "cutover" for Python Ed25519
+        scope: pilot allow-list (default: aegis/scope/pilot-v6.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).
@@ -267,7 +267,7 @@ class Orchestrator:
         self.last_escalation: dict | None = None
 
     def _strategy(self, w: WorkItem) -> str:
-        """"staged" or "cutover" for one work item: only Python Ed25519 signature items can be staged."""
+        """"staged" or "cutover" for one work item: only Python signature items (Ed25519, RSA, ECDSA) can be staged."""
         return self.scope.strategy(w.policy.id, w.language, self.rollout)
 
     @staticmethod
@@ -672,7 +672,7 @@ class Orchestrator:
         if gate is None or self._helper_modified(tree, it):
             return
         it.gate = gate
-        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper)
+        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper, w.policy.id)
         self._describe(tree, w, it, diff, gate)
         item_inv = _item_inventory(inv, w)
         item_plan = make_plan(item_inv)
@@ -722,7 +722,8 @@ class Orchestrator:
         transitions. The fields are reset first so a retried patch never inherits an earlier attempt's result."""
         it.findings_left, it.wire_contract, it.rollout_shape = [], None, None
         # The mutation gate sees only added code: re-scan for classical sign/verify paths the patch left alone.
-        left = rescan.uncovered(pre, now, tree, scan_path(tree), w.files) if rescan.applies(w.policy.rule) else []
+        left = (rescan.uncovered(pre, now, tree, scan_path(tree), w.files, w.policy.accepted_rules)
+                if rescan.applies(w.policy.rule) else [])
         if left:
             reason = rescan.hold_reason(left)
             it.findings_left = [asdict(s) for s in left]
@@ -992,7 +993,7 @@ class Orchestrator:
                 it.to("HOLD", str(e)); it.verdict = f"HOLD - context too large: {e}"; return None
             req = TestRequest(work_item=w.id, task=w.policy.task, diff=diff, files=files,
                               test_command=" ".join(cmd), feedback=feedback,
-                              rollout=self._rollout_info(tree, w, it))
+                              rollout=self._rollout_info(tree, w, it), policy=w.policy.id)
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_tests, req)
             if hold:
                 it.inference.extend(held)  # agent-loop turns: kept in the run record (a HOLD makes no bundle)

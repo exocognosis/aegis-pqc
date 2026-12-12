@@ -567,10 +567,11 @@ def remediate_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis remediate")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v5.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v6.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"],
-                    help="rollout strategy for Python Ed25519 signature items (default: from scope (staged in pilot-v3)); "
-                         "Go, Rust and key-exchange items are always cutover")
+                    help="rollout strategy for Python signature items (Ed25519, RSA, ECDSA) (default: the scope's "
+                         "rollout, staged for Python signature policies in pilot-v6); Go, Rust and key-exchange "
+                         "items are always cutover")
     ap.add_argument("--scope-override", metavar="REASON",
                     help="let out-of-scope items proceed (never failed policy preconditions); the reason is "
                          "logged in the run record and signed into each bundle, and verifiers reject it by default")
@@ -710,7 +711,7 @@ def preflight_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v5.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v6.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"])
     ap.add_argument("--scope-override", metavar="REASON")
     a=ap.parse_args(argv)

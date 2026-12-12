@@ -23,6 +23,7 @@ from ..go_template import HYBRID_GO
 from ..hybrid_template import HYBRID_SIGNER
 from ..kex_template import HYBRID_KEX
 from ..rs_template import HYBRID_RS
+from ..sig_templates import HYBRID_ECDSA, HYBRID_RSA
 
 # Approved dependencies per ecosystem (spec §11 decision 3, tiers 1 and 2).
 ALLOWED_DEPS = {
@@ -44,6 +45,9 @@ class Pattern:
         return re.search(self.match, text) is not None
 
 
+DEFAULT_FORBIDDEN_FLAGS = ("test", "comment", "unlexed", "already_hybrid", "wire_identifier")
+
+
 @dataclass(frozen=True)
 class Policy:
     id: str
@@ -60,7 +64,7 @@ class Policy:
     # Findings carrying any of these flags are never eligible. "test", "comment" and "already_hybrid" findings are
     # not planned at all; "unlexed" and "wire_identifier" findings are planned and then HOLD the item (a wire
     # identifier is never rewritten as a companion: the item HOLDs on a precondition, not on model refusal).
-    forbidden_flags: tuple = ("test", "comment", "unlexed", "already_hybrid", "wire_identifier")
+    forbidden_flags: tuple = DEFAULT_FORBIDDEN_FLAGS
     # Companion findings ride along with an item that has at least one anchor (a code finding matching one of the
     # patterns): code with no matching pattern (a class named after the algorithm, a registry dict) or a string
     # literal carrying one of these flags (an algorithm-name default, a key file name). An item with no anchor HOLDs.
@@ -80,6 +84,14 @@ class Policy:
 
 _PY_ED_IMPORT = r"\bcryptography\.hazmat\.primitives\.asymmetric(?:\.ed25519\b|\s+import\s+.*\bed25519\b)"
 _PY_X_IMPORT = r"\bcryptography\.hazmat\.primitives\.asymmetric(?:\.x25519\b|\s+import\s+.*\bx25519\b)"
+_PY_RSA_IMPORT = (r"\bcryptography\.hazmat\.primitives\.asymmetric"
+                  r"(?:\.(?:rsa|padding)\b|\s+import\s+.*\b(?:rsa|padding)\b)")
+_PY_EC_IMPORT = r"\bcryptography\.hazmat\.primitives\.asymmetric(?:\.ec\b|\s+import\s+.*\bec\b)"
+# RSA/ECDSA (design 2026-12-11 section 2): sites that are not a signature, sit in an externally fixed format, sign a
+# prehashed digest, use secp256k1, share a file with another signature scheme or come from a library other than
+# pyca/cryptography HOLD before any model call.
+_SIG_FLAGS = DEFAULT_FORBIDDEN_FLAGS + (
+    "non_signature", "external_format", "prehashed", "curve_secp256k1", "mixed_signature", "non_pyca")
 
 POLICIES = (
     Policy("ED25519 -> HYBRID-ED25519-MLDSA65", "ED25519",
@@ -109,6 +121,30 @@ POLICIES = (
                        "X25519PrivateKey / X25519PublicKey",
                        _PY_X_IMPORT + r"|\b(?:x25519\.)?X25519(?:PrivateKey|PublicKey)\b"),
            )),
+    Policy("RSA -> HYBRID-RSA-MLDSA65", "RSA_KEYGEN",
+           "Migrate RSA signing and verification to hybrid RSA + ML-DSA-65 (FIPS 204) through the rollout helper: "
+           "sign with both the RSA key and ML-DSA-65, keep the classical padding and hash exactly as they were, "
+           "preserve the public API, and persist the ML-DSA-65 key the same way the RSA key is persisted.",
+           {"Python": ("example/hybrid_rsa_signer.py", HYBRID_RSA)},
+           patterns=(
+               Pattern("PY-RSA-SIG-001", "Python",
+                       "pyca/cryptography RSA signatures: import of the rsa or padding module, use of "
+                       "RSAPrivateKey / RSAPublicKey, or padding.PSS / padding.PKCS1v15",
+                       _PY_RSA_IMPORT + r"|\b(?:rsa\.)?RSA(?:PrivateKey|PublicKey)\b|\bpadding\.(?:PSS|PKCS1v15)\b"),
+           ),
+           forbidden_flags=_SIG_FLAGS),
+    Policy("ECDSA -> HYBRID-ECDSA-MLDSA65", "ECDSA",
+           "Migrate ECDSA signing and verification to hybrid ECDSA + ML-DSA-65 (FIPS 204) through the rollout "
+           "helper: sign with both the EC key and ML-DSA-65, keep the classical curve and hash exactly as they "
+           "were, preserve the public API, and persist the ML-DSA-65 key the same way the EC key is persisted.",
+           {"Python": ("example/hybrid_ecdsa_signer.py", HYBRID_ECDSA)},
+           patterns=(
+               Pattern("PY-ECDSA-001", "Python",
+                       "pyca/cryptography ECDSA: import of the ec module, ec.ECDSA(...), or use of "
+                       "EllipticCurvePrivateKey / EllipticCurvePublicKey",
+                       _PY_EC_IMPORT + r"|\bec\.ECDSA\(|\b(?:ec\.)?EllipticCurve(?:PrivateKey|PublicKey)\b"),
+           ),
+           forbidden_flags=_SIG_FLAGS),
 )
 
 

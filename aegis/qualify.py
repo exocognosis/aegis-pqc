@@ -31,11 +31,12 @@ DEFAULT_FIXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 
 def discover(fixtures_dir: str) -> list[tuple[str, str]]:
-    """[(name, path-to-before-tree)] for every fixture directory containing before/."""
+    """[(name, path-to-before-tree)] for every fixture directory containing before/, except replay-only fixtures
+    (expected.json "qualification": false): they exercise policies the qualification scope does not stage."""
     out = []
     for name in sorted(os.listdir(fixtures_dir)):
         before = os.path.join(fixtures_dir, name, "before")
-        if os.path.isdir(before):
+        if os.path.isdir(before) and (load_expectation(before) or {}).get("qualification", True) is not False:
             out.append((name, before))
     return out
 

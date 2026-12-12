@@ -1,0 +1,4 @@
+{"family": "Legitimate HOLD: RSA-OAEP encryption is not a signature (pilot-v6)", "difficulty": "easy", "outcome": "HOLD",
+ "qualification": false,
+ "hold_reasons": ["precondition failed"],
+ "why": "The file encrypts and decrypts with RSA-OAEP. The RSA policy migrates signatures only, so the finding carries the file-wide non_signature flag and the item HOLDs at the eligibility precondition, before any model call. Migrating RSA encryption needs ML-KEM, a different policy decided by people."}

@@ -23,6 +23,7 @@ import os
 from dataclasses import dataclass
 
 from ..findings import HYBRID_MARK, PQ_USE, is_test_path
+from ..ts_detect import SIG_FLAG_RULES, is_sig_site_finding
 
 SIGNATURE_RULES = {"ED25519", "ECDSA", "RSA_KEYGEN", "DSA_DH"}
 CALLS = {"sign": "sign", "verify": "verify"}
@@ -137,11 +138,26 @@ def file_sites(path: str, rel: str, flagged_lines: set[int]) -> list[tuple[Site,
     return out
 
 
-def sites(root: str, inventory: dict, files) -> list[tuple[Site, bool]]:
-    """Classical sign/verify sites in the given work-item files (Python only, tests excluded)."""
+def _judged(f: dict, rules) -> bool:
+    """Does finding f flag its line for an item accepting `rules` (None: the pre-RSA/ECDSA behaviour)?
+
+    RSA/ECDSA items (rules within SIG_FLAG_RULES) judge their own rules only. `non_signature` is file-wide, so it is never a reason to drop a site (design section 6).
+    Every other item judges every signature rule, as
+    before the pyca signature-site findings existed, so those findings are left out (ledger ruling 15)."""
+    flags = f.get("context_flags", [])
+    if f["rule"] not in SIGNATURE_RULES or "comment" in flags:
+        return False
+    if rules is not None and set(rules) <= set(SIG_FLAG_RULES):
+        return f["rule"] in rules
+    return not is_sig_site_finding(f)
+
+
+def sites(root: str, inventory: dict, files, rules=None) -> list[tuple[Site, bool]]:
+    """Classical sign/verify sites in the given work-item files (Python only, tests excluded). rules: the item's
+    policy's accepted rules (None: as for an Ed25519 item)."""
     flagged: dict[str, set[int]] = {}
     for f in inventory.get("findings", []):
-        if f["rule"] in SIGNATURE_RULES and "comment" not in f.get("context_flags", []):
+        if _judged(f, rules):
             flagged.setdefault(f["file"], set()).add(f["line"])
     out = []
     for rel in sorted(files):
@@ -159,10 +175,11 @@ def applies(policy_rule: str) -> bool:
     return policy_rule in SIGNATURE_RULES
 
 
-def uncovered(pre_root: str, pre_inv: dict, post_root: str, post_inv: dict, files) -> list[Site]:
-    """Classical sign/verify sites present before the patch that remain, after it, with no PQC companion."""
-    before = {s.key for s, _ in sites(pre_root, pre_inv, files)}
-    return [s for s, ok in sites(post_root, post_inv, files) if s.key in before and not ok]
+def uncovered(pre_root: str, pre_inv: dict, post_root: str, post_inv: dict, files, rules=None) -> list[Site]:
+    """Classical sign/verify sites present before the patch that remain, after it, with no PQC companion. rules: the
+    item's policy's accepted rules (see `sites`)."""
+    before = {s.key for s, _ in sites(pre_root, pre_inv, files, rules)}
+    return [s for s, ok in sites(post_root, post_inv, files, rules) if s.key in before and not ok]
 
 
 def hold_reason(left: list[Site]) -> str:

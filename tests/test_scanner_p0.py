@@ -160,14 +160,19 @@ def test_policy_and_scope_hashes_pinned():
     assert got == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Go"): "724db1f3dd0e8c23",
                    ("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "aa9fbdd59198da6c",
                    ("ED25519 -> HYBRID-ED25519-MLDSA65", "Rust"): "3d16a27522970333",
-                   ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "27a7358d528d401c"}
+                   ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "27a7358d528d401c",
+                   ("RSA -> HYBRID-RSA-MLDSA65", "Python"): "2e6bfce00199bbb7",
+                   ("ECDSA -> HYBRID-ECDSA-MLDSA65", "Python"): "fa78228f0589ccde"}
     staged = {(p.id, "Python"): policy_sha3(p, "Python", "staged")[:16] for p in POLICIES if "Python" in p.languages}
     assert staged == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "be45f4554b5b9a67",
-                      ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "447ed93e3adafbfd"}  # staged (pilot-v3 default)
-    assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v2")).sha3.startswith("704b6be44accb9ae")  # frozen
-    assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v3")).sha3.startswith("08812d8e652db613")  # frozen
+                      ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "447ed93e3adafbfd",  # staged (pilot-v3 default)
+                      ("RSA -> HYBRID-RSA-MLDSA65", "Python"): "d826ee78492e1e2d",
+                      ("ECDSA -> HYBRID-ECDSA-MLDSA65", "Python"): "0efa293be6ecb340"}
+    assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2")).sha3.startswith("704b6be44accb9ae")  # frozen
+    assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v3")).sha3.startswith("08812d8e652db613")  # frozen
     assert scope.load(scope.PILOT_V4).sha3.startswith("c078c8fa842a01b1")  # frozen: v3 plus Rust RS-ED25519-001
-    assert scope.load().sha3.startswith("196b516d8c2414db")  # v5 (default): v4 plus Go Ed25519 and Python X25519
+    assert scope.load(scope.PILOT_V5).sha3.startswith("196b516d8c2414db")  # frozen: v4 plus Go Ed25519 and Python X25519
+    assert scope.load().sha3.startswith("be3780db85f83eb4")  # v6 (default): v5 plus staged Python RSA and ECDSA
     assert scope.load(scope.QUALIFICATION_SCOPE_V1).sha3.startswith("9bd27be5e842334a")
     assert scope.load(scope.QUALIFICATION_SCOPE).sha3.startswith("17b74548ade30363")  # v2: staged Ed25519
 
