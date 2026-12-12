@@ -154,3 +154,14 @@ def test_keygen_refuses_overwrite_and_sets_0600(tmp_path, monkeypatch):
     assert oct(os.stat(tmp_path / "aegis.key.json").st_mode & 0o777) == "0o600"
     try: keygen(); assert False, "existing key overwritten"
     except FileExistsError: pass
+
+
+def test_rekor_entry_signed_by_an_unpinned_log_does_not_count(aegis_home):
+    """A self-made 'transparency log' (attacker-held key) yields a well-formed rekor field; it must not verify."""
+    from aegis.reanchor import reanchor, verify_anchor
+    from test_rekor import FakeRekor
+    attacker, real = FakeRekor(), FakeRekor()
+    a = reanchor(b"evidence", rekor_url="https://rekor.example", rekor_transport=attacker)
+    trusted = [aegis_home["anchor_ml"], aegis_home["anchor_slh"]]
+    c = verify_anchor(a, b"evidence", trusted, rekor_keys=[real.pem], require_rekor=True)
+    assert c["rekor_log_pinned"] is False and c["rekor_set_valid"] is False and c["verdict"] == "FAILED"

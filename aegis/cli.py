@@ -313,10 +313,10 @@ def reanchor_cmd(argv):
     from .reanchor import reanchor, verify_anchor
     if argv and argv[0]=="verify":
         from .signing import trusted_from_env
-        require_tsa="--require-tsa" in argv
-        try: opts, pos = _value_flags([a for a in argv[1:] if a!="--require-tsa"], ("--trust", "--tsa-trust", "--anchored-not-after"))
+        require_tsa="--require-tsa" in argv; require_rekor="--require-rekor" in argv
+        try: opts, pos = _value_flags([a for a in argv[1:] if a not in ("--require-tsa","--require-rekor")], ("--trust", "--tsa-trust", "--anchored-not-after", "--rekor-key"))
         except ValueError as e: print(e); return 2
-        if len(pos)!=2: print("Usage: python -m aegis reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>...] [--anchored-not-after <ISO-8601>] [--require-tsa]"); return 2
+        if len(pos)!=2: print("Usage: python -m aegis reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>...] [--anchored-not-after <ISO-8601>] [--require-tsa] [--rekor-key <log-key.pem>...] [--require-rekor]"); return 2
         cutoff=(opts["--anchored-not-after"] or [None])[-1]
         if cutoff is not None:
             import datetime as _dt
@@ -326,23 +326,29 @@ def reanchor_cmd(argv):
         with open(pos[0]) as f: anchor=_json.load(f)
         with open(pos[1],"rb") as f: evidence=f.read()
         tsa=[t.lower().replace(":","") for t in opts["--tsa-trust"]] or rfc3161.trusted_from_env()
-        checks=verify_anchor(anchor, evidence, [t.lower() for t in opts["--trust"]] or trusted_from_env(), tsa, cutoff, require_tsa)
+        from . import rekor as _rekor
+        rkeys=[open(p,"rb").read() for p in opts["--rekor-key"]] or _rekor.pins_from_env()
+        checks=verify_anchor(anchor, evidence, [t.lower() for t in opts["--trust"]] or trusted_from_env(), tsa, cutoff, require_tsa,
+                             rkeys, require_rekor)
         print(_json.dumps(checks, indent=2))
         return 0 if checks["verdict"].startswith("ANCHORED") else 1
     from .keystore import KeyMissing
-    try: opts, pos = _value_flags(argv, ("--tsa",))
+    from . import rekor as _rekor
+    try: opts, pos = _value_flags(argv, ("--tsa", "--rekor"))
     except ValueError as e: print(e); return 2
-    if len(pos)!=1: print("Usage: python -m aegis reanchor <file> [--tsa URL]"); return 2
+    if len(pos)!=1: print("Usage: python -m aegis reanchor <file> [--tsa URL] [--rekor https://REKOR]  (--rekor publishes the payload's SHA-256 to that public log)"); return 2
     path=pos[0]
     with open(path,"rb") as f: evidence=f.read()
-    try: anchor=reanchor(evidence, label=os.path.basename(path).replace("|","_"), tsa_url=(opts["--tsa"] or [None])[-1])
-    except (KeyMissing, rfc3161.TimestampError) as e: print(f"REFUSED: {e}"); return 1
+    try: anchor=reanchor(evidence, label=os.path.basename(path).replace("|","_"), tsa_url=(opts["--tsa"] or [None])[-1],
+                        rekor_url=(opts["--rekor"] or [None])[-1])
+    except (KeyMissing, rfc3161.TimestampError, _rekor.RekorError) as e: print(f"REFUSED: {e}"); return 1
     out=path+".anchor.json"
     with open(out,"w") as f: _json.dump(anchor, f, indent=2)
     print(f"Re-anchored {path} ({len(evidence)} bytes)")
     print(f"  evidence SHA3-256: {anchor['evidence_sha3_256'][:24]}...")
     print("  ML-DSA-65 (FIPS 204): signed | SLH-DSA-SHA2-128f (FIPS 205): signed")
     if "rfc3161" in anchor: print(f"  {rfc3161.describe(anchor['rfc3161'])}")
+    if "rekor" in anchor: print(f"  Rekor: logIndex {anchor['rekor']['log_index']} in log {anchor['rekor']['log_id'][:16]}... (pin the log key with --rekor-key)")
     print(f"  Anchor record: {out}")
     return 0
 
