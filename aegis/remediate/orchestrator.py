@@ -785,7 +785,9 @@ class Orchestrator:
             req = PatchRequest(work_item=w.id, task=w.policy.task, policy=w.policy.id, files=files,
                                allowed_paths=w.allowed_paths, allowed_dependencies=ALLOWED_DEPS.get(w.language, ()),
                                feedback=feedback, examples=(CodeFile(ex_path, ex_src),),
-                               rollout=self._rollout_info(tree, w, it), **_sites(guard, w))
+                               rollout=self._rollout_info(tree, w, it),
+                               size_assumptions=tuple(size_budget.assumption_sites(tree, w.directory, w.policy.rule)),
+                               **_sites(guard, w))
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_patch, req)
             if hold:
                 it.inference.extend(held)  # agent-loop turns: kept in the run record (a HOLD makes no bundle)

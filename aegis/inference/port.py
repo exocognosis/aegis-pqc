@@ -119,6 +119,7 @@ class PatchRequest:
     rollout: dict | None = None    # staged rollout (Python): {"strategy", "helper_path", "import_line"}
     in_item: tuple[str, ...] = ()  # the item's findings, "path:line symbol (RULE)" (eligibility.item_sites)
     kept: tuple[tuple[str, str], ...] = ()  # (site, reason): same-rule findings in its files it does not migrate
+    size_assumptions: tuple[str, ...] = ()  # "path:line: code -- why": classical-size checks (size_budget.assumption_sites)
 
 
 @dataclass(frozen=True)
@@ -287,6 +288,13 @@ def render_user(op: str, req, extended: bool = False) -> tuple[str, int]:
                          "format, for example) are not a reason to decline this item.")
             parts.append(data("findings kept out of this item",
                               "\n".join(f"{site}: {why}" for site, why in req.kept)))
+        if req.size_assumptions:  # only then, so other prompts stay byte-identical
+            parts.append("These lines hard-code the classical artifact's size (data block below). Each still passes "
+                         "with the classical artifact and breaks on the first hybrid one: update the size, length "
+                         "check, buffer or format, or version the framing, as part of this patch. Where the limit "
+                         "is external (a cookie, a peer's parser), keep the hybrid artifact out of it, for example "
+                         "by storing it server-side and sending a reference.")
+            parts.append(data("size assumptions", "\n".join(req.size_assumptions)))
         parts += [data(f"example:{f.path}", f.content) for f in req.examples]
         parts += [data(f"file:{f.path}", f.content) for f in req.files]
         if req.feedback: parts.append(data("feedback from previous attempt", req.feedback))
