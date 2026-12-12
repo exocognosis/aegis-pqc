@@ -113,3 +113,14 @@ def test_ml_key_is_persisted_beside_the_pem_key(tmp_path, monkeypatch):
     _mode(monkeypatch, "hybrid-only")
     v = ReceiptVerifier(s.public_key_bytes(), s.pqc_public_key_bytes())
     assert v.verify(b"order:1", restarted.sign(b"order:1")) is True
+
+
+def test_malformed_ml_key_file_is_an_error(tmp_path, monkeypatch):
+    s = _signer(tmp_path)
+    bad = tmp_path / "receipt_key.pem.mldsa65"
+    bad.write_bytes(b"\0" * 100)
+    _mode(monkeypatch, "sign-hybrid")
+    with pytest.raises(ValueError):
+        s.sign(b"m")
+    with pytest.raises(ValueError):
+        ReceiptSigner(str(tmp_path / "receipt_key.pem")).pqc_public_key_bytes()

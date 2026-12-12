@@ -14,8 +14,8 @@ def _mode(mp, mode):
     mp.setenv("AEGIS_PQC_SIGNATURE_MODE", mode)
 
 
-def _signer(tmp_path, name="token_key.pem"):
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+def _signer(tmp_path, name="token_key.pem", bits=2048):
+    key = rsa.generate_private_key(public_exponent=65537, key_size=bits)
     path = tmp_path / name
     path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                        serialization.NoEncryption()))
@@ -108,3 +108,23 @@ def test_ml_key_is_persisted_beside_the_pem_key(tmp_path, monkeypatch):
     _mode(monkeypatch, "hybrid-only")
     v = TokenVerifier(s.public_key_bytes(), s.pqc_public_key_bytes())
     assert v.verify(b"user:1", restarted.sign(b"user:1")) is True
+
+
+def test_malformed_ml_key_file_is_an_error(tmp_path, monkeypatch):
+    s = _signer(tmp_path)
+    bad = tmp_path / "token_key.pem.mldsa65"
+    bad.write_bytes(b"\0" * 100)
+    _mode(monkeypatch, "sign-hybrid")
+    with pytest.raises(ValueError):
+        s.sign(b"m")
+    with pytest.raises(ValueError):
+        TokenSigner(str(tmp_path / "token_key.pem")).pqc_public_key_bytes()
+
+
+def test_modulus_not_a_multiple_of_8_bits(tmp_path, monkeypatch):
+    s = _signer(tmp_path, "odd.pem", bits=2052)
+    v = TokenVerifier(s.public_key_bytes(), s.pqc_public_key_bytes())
+    _mode(monkeypatch, "sign-hybrid")
+    sig = s.sign(b"user:42")
+    _mode(monkeypatch, "hybrid-only")
+    assert v.verify(b"user:42", sig) is True and v.verify(b"user:43", sig) is False

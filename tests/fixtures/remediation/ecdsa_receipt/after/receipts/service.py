@@ -9,7 +9,6 @@ SubjectPublicKeyInfo) before sign-hybrid."""
 import math
 import os
 import tempfile
-import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -20,7 +19,6 @@ from . import aegis_pqc_rollout as rollout
 
 # Unchanged from the original code: the classical signature algorithm and hash.
 _ALGORITHM = ec.ECDSA(hashes.SHA256())
-_ORPHAN_WAIT_S = 2.0  # how long a signer that lost the key-creation race waits for the winner's public key
 
 
 def _spki(public_key) -> bytes:
@@ -32,40 +30,29 @@ def _der_len(public_key):
     return (8, 2 * math.ceil(public_key.curve.key_size / 8) + 9)
 
 
-def _replace(path, data):
-    """Atomic write: a temporary file in the same directory, then rename over path."""
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-
-
 def _load_ml_keypair(key_path):
-    """The ML-DSA-65 (public, secret) pair stored beside the EC key; created on first need. The secret key is claimed
-    with O_EXCL and the public key is written last (temporary file + rename), so a public key file means a complete
-    pair. A secret key that never gets one (its writer died) is replaced by a new pair."""
-    pk_path, sk_path = key_path + ".mldsa65.pub", key_path + ".mldsa65"
-    if not os.path.exists(pk_path):
+    """The ML-DSA-65 (public, secret) pair stored beside the EC key; created on first need. One file holds the pair
+    (public key, then secret key). It is created complete or not at all: written to a temporary file in the same
+    directory and hard-linked into place, which fails if the file exists, and a signer that loses that race loads
+    the winner's pair. A file of the wrong length is an error, never replaced."""
+    path = key_path + ".mldsa65"
+    if not os.path.exists(path):
         pk, sk = ml_dsa_65.keygen()
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")  # mode 0600
         try:
-            fd = os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            deadline = time.monotonic() + _ORPHAN_WAIT_S
-            while not os.path.exists(pk_path) and time.monotonic() < deadline:
-                time.sleep(0.01)
-            if not os.path.exists(pk_path):
-                _replace(sk_path, bytes(sk))   # orphaned secret key: a fresh pair replaces it
-                _replace(pk_path, bytes(pk))
-        else:
             with os.fdopen(fd, "wb") as f:
-                f.write(bytes(sk))
-            _replace(pk_path, bytes(pk))
-    with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
-        return f.read(), g.read()
+                f.write(bytes(pk) + bytes(sk))
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass  # another signer created the pair first: load theirs
+        finally:
+            os.unlink(tmp)
+    with open(path, "rb") as f:
+        raw = f.read()
+    if len(raw) != ml_dsa_65.PUBLIC_KEY_SIZE + ml_dsa_65.SECRET_KEY_SIZE:
+        raise ValueError("malformed ML-DSA-65 key file %s: %d bytes" % (path, len(raw)))
+    return raw[:ml_dsa_65.PUBLIC_KEY_SIZE], raw[ml_dsa_65.PUBLIC_KEY_SIZE:]
 
 
 class ReceiptSigner:

@@ -13,7 +13,6 @@ only passes it sign/verify callables. The RSA padding and hash are exactly the o
 The ML-DSA-65 key pair is created lazily and persisted beside the RSA key."""
 import os
 import tempfile
-import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -25,7 +24,6 @@ import aegis_pqc_rollout as rollout
 # Unchanged from the original code: the classical padding and hash objects.
 _PADDING = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH)
 _HASH = hashes.SHA256()
-_ORPHAN_WAIT_S = 2.0  # how long a signer that lost the key-creation race waits for the winner's public key
 
 
 def _spki(public_key):
@@ -33,46 +31,34 @@ def _spki(public_key):
     return public_key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
-def _replace(path, data):
-    """Atomic write: a temporary file in the same directory, then rename over path."""
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-
-
 def _load_ml_keypair(key_path, create):
     """The ML-DSA-65 (public, secret) pair stored beside the classical key, or None (absent and create is False).
 
-    The secret key is claimed with O_EXCL and the public key is written last (temporary file + rename), so a public
-    key file means a complete pair. A signer that loses the race waits for the winner's public key. A secret key that
-    never gets one (its writer died) is replaced by a new pair: ML-DSA public keys are not derived from the secret
-    key here, so the pair is regenerated, never half-reused."""
+    One file holds the pair (public key, then secret key; fixed sizes). It is created complete or not at all: the
+    pair is written to a temporary file in the same directory and hard-linked into place, which fails if the file
+    exists. A signer that loses that race discards its own pair and loads the winner's. A file of the wrong length
+    is an error, never replaced."""
     # Raw key files are illustrative: persist the ML-DSA-65 key the same way this repository persists its RSA key.
-    pk_path, sk_path = key_path + ".mldsa65.pub", key_path + ".mldsa65"
-    if not os.path.exists(pk_path) and create:
+    path = key_path + ".mldsa65"
+    if create and not os.path.exists(path):
         pk, sk = ml_dsa_65.keygen()
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")  # mode 0600
         try:
-            fd = os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            deadline = time.monotonic() + _ORPHAN_WAIT_S
-            while not os.path.exists(pk_path) and time.monotonic() < deadline:
-                time.sleep(0.01)
-            if not os.path.exists(pk_path):
-                _replace(sk_path, bytes(sk))   # orphaned secret key: a fresh pair replaces it
-                _replace(pk_path, bytes(pk))
-        else:
             with os.fdopen(fd, "wb") as f:
-                f.write(bytes(sk))
-            _replace(pk_path, bytes(pk))
-    if not os.path.exists(pk_path):
+                f.write(bytes(pk) + bytes(sk))
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass  # another signer created the pair first: load theirs
+        finally:
+            os.unlink(tmp)
+    if not os.path.exists(path):
         return None
-    with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
-        return f.read(), g.read()
+    with open(path, "rb") as f:
+        raw = f.read()
+    if len(raw) != ml_dsa_65.PUBLIC_KEY_SIZE + ml_dsa_65.SECRET_KEY_SIZE:
+        raise ValueError("malformed ML-DSA-65 key file %s: %d bytes" % (path, len(raw)))
+    return raw[:ml_dsa_65.PUBLIC_KEY_SIZE], raw[ml_dsa_65.PUBLIC_KEY_SIZE:]
 
 
 class RSASigner:
@@ -120,7 +106,7 @@ class RSASigner:
 
         # No ML-DSA-65 key: pass None and rollout.verify decides.
         return rollout.verify(mode, payload, signature, verify_classical, verify_pqc if pair else None,
-                              classical_len=public_key.key_size // 8)
+                              classical_len=(public_key.key_size + 7) // 8)
 
 
 class RSAVerifier:
@@ -149,7 +135,7 @@ class RSAVerifier:
 
         # No ML-DSA-65 key: pass None and rollout.verify decides.
         return rollout.verify(rollout.mode(), payload, signature, verify_classical,
-                              verify_pqc if ml_public_key else None, classical_len=self._public_key.key_size // 8)
+                              verify_pqc if ml_public_key else None, classical_len=(self._public_key.key_size + 7) // 8)
 '''
 
 HYBRID_ECDSA = '''"""Reference example (Aegis-PQC): staged ECDSA -> hybrid ECDSA + ML-DSA-65 (FIPS 204) signing.
@@ -161,7 +147,6 @@ The ML-DSA-65 key pair is created lazily and persisted beside the EC key."""
 import math
 import os
 import tempfile
-import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -172,7 +157,6 @@ import aegis_pqc_rollout as rollout
 
 # Unchanged from the original code: the classical signature algorithm and hash.
 _ALGORITHM = ec.ECDSA(hashes.SHA256())
-_ORPHAN_WAIT_S = 2.0  # how long a signer that lost the key-creation race waits for the winner's public key
 
 
 def _spki(public_key):
@@ -185,46 +169,34 @@ def _der_len(public_key):
     return (8, 2 * math.ceil(public_key.curve.key_size / 8) + 9)
 
 
-def _replace(path, data):
-    """Atomic write: a temporary file in the same directory, then rename over path."""
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
-
-
 def _load_ml_keypair(key_path, create):
     """The ML-DSA-65 (public, secret) pair stored beside the classical key, or None (absent and create is False).
 
-    The secret key is claimed with O_EXCL and the public key is written last (temporary file + rename), so a public
-    key file means a complete pair. A signer that loses the race waits for the winner's public key. A secret key that
-    never gets one (its writer died) is replaced by a new pair: ML-DSA public keys are not derived from the secret
-    key here, so the pair is regenerated, never half-reused."""
+    One file holds the pair (public key, then secret key; fixed sizes). It is created complete or not at all: the
+    pair is written to a temporary file in the same directory and hard-linked into place, which fails if the file
+    exists. A signer that loses that race discards its own pair and loads the winner's. A file of the wrong length
+    is an error, never replaced."""
     # Raw key files are illustrative: persist the ML-DSA-65 key the same way this repository persists its EC key.
-    pk_path, sk_path = key_path + ".mldsa65.pub", key_path + ".mldsa65"
-    if not os.path.exists(pk_path) and create:
+    path = key_path + ".mldsa65"
+    if create and not os.path.exists(path):
         pk, sk = ml_dsa_65.keygen()
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")  # mode 0600
         try:
-            fd = os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            deadline = time.monotonic() + _ORPHAN_WAIT_S
-            while not os.path.exists(pk_path) and time.monotonic() < deadline:
-                time.sleep(0.01)
-            if not os.path.exists(pk_path):
-                _replace(sk_path, bytes(sk))   # orphaned secret key: a fresh pair replaces it
-                _replace(pk_path, bytes(pk))
-        else:
             with os.fdopen(fd, "wb") as f:
-                f.write(bytes(sk))
-            _replace(pk_path, bytes(pk))
-    if not os.path.exists(pk_path):
+                f.write(bytes(pk) + bytes(sk))
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass  # another signer created the pair first: load theirs
+        finally:
+            os.unlink(tmp)
+    if not os.path.exists(path):
         return None
-    with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
-        return f.read(), g.read()
+    with open(path, "rb") as f:
+        raw = f.read()
+    if len(raw) != ml_dsa_65.PUBLIC_KEY_SIZE + ml_dsa_65.SECRET_KEY_SIZE:
+        raise ValueError("malformed ML-DSA-65 key file %s: %d bytes" % (path, len(raw)))
+    return raw[:ml_dsa_65.PUBLIC_KEY_SIZE], raw[ml_dsa_65.PUBLIC_KEY_SIZE:]
 
 
 class ECDSASigner:

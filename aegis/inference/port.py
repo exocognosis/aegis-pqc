@@ -245,9 +245,9 @@ _STAGED_SIG_PARAGRAPH = _STAGED_INTRO + (
     "verification succeeds: pyca's public_key.verify(...) returns None and raises InvalidSignature, so the classical "
     "callable calls it, converts InvalidSignature to False and otherwise returns True; pqcrypto's ml_dsa_65.verify "
     "likewise returns None and raises on a bad signature. classical_len bounds the classical part of a hybrid "
-    "signature: for RSA pass public_key.key_size // 8; for ECDSA pass (8, 2 * math.ceil(public_key.curve.key_size "
-    "/ 8) + 9), the DER signature bounds. Call rollout.mode() on every call; never cache it at import or "
-    "construction.\n"
+    "signature: for RSA pass (public_key.key_size + 7) // 8, the modulus length in bytes; for ECDSA pass "
+    "(8, 2 * math.ceil(public_key.curve.key_size / 8) + 9), the DER signature bounds. Call rollout.mode() on every "
+    "call; never cache it at import or construction.\n"
 ) + _STAGED_LAZY_KEY + (
     "- Add pqc_public_key_bytes() for operators to export and distribute the ML-DSA public key; it creates the key "
     "if absent. public_key_bytes() (or the module's equivalent existing public key export) keeps returning exactly "

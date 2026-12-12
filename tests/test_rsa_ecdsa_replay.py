@@ -105,12 +105,12 @@ def _ship(tmp_path, name, pid, pkg, aegis_home):
 
 def test_rsa_token_ships_staged(tmp_path, aegis_home):
     it = _ship(tmp_path, "rsa_token", RSA_ID, "tokens", aegis_home)
-    assert it["gate"]["total_mutants"] == 13
+    assert it["gate"]["total_mutants"] == 14
 
 
 def test_ecdsa_receipt_ships_staged(tmp_path, aegis_home):
     it = _ship(tmp_path, "ecdsa_receipt", ECDSA_ID, "receipts", aegis_home)
-    assert it["gate"]["total_mutants"] == 13
+    assert it["gate"]["total_mutants"] == 14
 
 
 @pytest.mark.parametrize("name,pid,pkg,fn,word", SHIP)

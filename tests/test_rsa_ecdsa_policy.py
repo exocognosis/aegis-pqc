@@ -87,7 +87,7 @@ def test_rsa_staged_prompt_mentions_classical_len_and_spki():
     assert sorted(SYSTEM_PROMPTS_STAGED_SIG) == sorted(SYSTEM_PROMPTS_STAGED)
     p = SYSTEM_PROMPTS_STAGED_SIG["propose_patch"]
     for must in ("classical_len", "SubjectPublicKeyInfo", "peer_pqc_key", "SHA-256", "InvalidSignature",
-                 "key_size // 8", "(8, 2 * math.ceil(", "padding, hash and curve", "pqc_public_key_bytes()",
+                 "(public_key.key_size + 7) // 8", "(8, 2 * math.ceil(", "padding, hash and curve", "pqc_public_key_bytes()",
                  "public_key_bytes()", "rollout.sign(rollout.mode()", "rollout.verify(rollout.mode()",
                  "AEGIS_PQC_PEER_KEYS", "lazily", "new sibling field or header", "randomised"):
         assert must in p, must
@@ -249,7 +249,7 @@ def test_reference_examples_shape():
                      "public_key_bytes", "InvalidSignature", "ml_dsa_65"):
             assert must in src, must
         assert "ed25519" not in src.lower()
-    assert "key_size // 8" in HYBRID_RSA and "padding.PSS" in HYBRID_RSA
+    assert "key_size + 7) // 8" in HYBRID_RSA and "padding.PSS" in HYBRID_RSA
     assert "2 * math.ceil(" in HYBRID_ECDSA and "ec.ECDSA(" in HYBRID_ECDSA
 
 
@@ -265,33 +265,105 @@ def test_reference_examples_pass_the_rollout_shape_check(name, tmp_path):
     assert rollout_shape.check(str(pre), str(post), rollout_helper.FILENAME, {}) == []
 
 
-@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
-def test_reference_ml_keypair_survives_races_and_a_missing_public_key(name, tmp_path, monkeypatch):
-    """The ML-DSA secret key is claimed with O_EXCL: a signer that loses the race reloads the winner's pair, and an
-    existing secret key whose public key file is missing is replaced by a fresh, consistent pair."""
-    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+def _template_signer(tmp_path, monkeypatch, name, key=None):
+    """(module, signer class, key path) for a reference example, with a fresh classical key written as PEM."""
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
     from aegis import sig_templates
-    mod = _load(tmp_path, monkeypatch, "race_" + name.lower(), getattr(sig_templates, name))
+    mod = _load(tmp_path, monkeypatch, "keys_" + name.lower(), getattr(sig_templates, name))
     cls = mod.RSASigner if name == "HYBRID_RSA" else mod.ECDSASigner
-    key = _rsa_key(2048) if name == "HYBRID_RSA" else _ec_key(ec.SECP256R1)
+    key = key or (_rsa_key(2048) if name == "HYBRID_RSA" else _ec_key(ec.SECP256R1))
     key_path = tmp_path / "k.pem"
     key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                            serialization.NoEncryption()))
-    a, b = cls(str(key_path)), cls(str(key_path))
-    first = a.pqc_public_key_bytes()
-    assert b.pqc_public_key_bytes() == first  # b finds a's pair instead of overwriting it
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "k.pem.mldsa65.pub", "mod"]
-    (tmp_path / "k.pem.mldsa65.pub").unlink()
-    monkeypatch.setattr(mod, "_ORPHAN_WAIT_S", 0.05)  # no concurrent writer here: do not wait the full grace period
-    fresh = cls(str(key_path)).pqc_public_key_bytes()  # orphaned secret key: replaced by a new consistent pair
-    assert len(fresh) == 1952 and fresh != first
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "k.pem.mldsa65.pub", "mod"]
+    return mod, cls, key_path
+
+
+def _round_trip(cls, key_path, pqc_pk, monkeypatch):
+    """A fresh signer on key_path signs hybrid with the pair whose public key is pqc_pk."""
     monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", "hybrid-only")
-    c = cls(str(key_path))
-    assert c.pqc_public_key_bytes() == fresh and c.verify(b"m", c.sign(b"m")) is True
+    s = cls(str(key_path))
+    assert s.pqc_public_key_bytes() == pqc_pk and s.verify(b"m", s.sign(b"m")) is True
+
+
+@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
+def test_reference_ml_keypair_concurrent_first_creation(name, tmp_path, monkeypatch):
+    """Signers racing to create the ML-DSA-65 pair all end with the same complete pair, stored as one file."""
+    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+    import threading
+    mod, cls, key_path = _template_signer(tmp_path, monkeypatch, name)
+    signers = [cls(str(key_path)) for _ in range(8)]
+    start, got, errors = threading.Barrier(len(signers)), [None] * len(signers), []
+
+    def create(i):
+        try:
+            start.wait()
+            got[i] = signers[i].pqc_public_key_bytes()
+        except Exception as e:  # surfaced below
+            errors.append(e)
+    threads = [threading.Thread(target=create, args=(i,)) for i in range(len(signers))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and len(set(got)) == 1 and len(got[0]) == 1952
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "mod"]  # no temp file left
+    _round_trip(cls, key_path, got[0], monkeypatch)
+
+
+@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
+def test_reference_ml_keypair_loser_loads_the_winner(name, tmp_path, monkeypatch):
+    """Forced loser: another signer links its complete pair into place first; this one discards its own pair."""
+    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+    from pqcrypto.sign import ml_dsa_65
+    mod, cls, key_path = _template_signer(tmp_path, monkeypatch, name)
+    winner_pk, winner_sk = ml_dsa_65.keygen()
+    real_link, calls = os.link, []
+
+    def link_after_winner(src, dst):
+        calls.append(dst)
+        (tmp_path / "winner.tmp").write_bytes(bytes(winner_pk) + bytes(winner_sk))
+        real_link(tmp_path / "winner.tmp", dst)
+        os.unlink(tmp_path / "winner.tmp")
+        raise FileExistsError(dst)
+    monkeypatch.setattr(mod.os, "link", link_after_winner)
+    assert cls(str(key_path)).pqc_public_key_bytes() == bytes(winner_pk)
+    assert calls == [str(key_path) + ".mldsa65"]
+    monkeypatch.setattr(mod.os, "link", real_link)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "mod"]
+    _round_trip(cls, key_path, bytes(winner_pk), monkeypatch)
+
+
+@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
+def test_reference_ml_keypair_malformed_file_raises(name, tmp_path, monkeypatch):
+    """A key file of the wrong length is an error, never silently replaced by a new pair."""
+    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+    mod, cls, key_path = _template_signer(tmp_path, monkeypatch, name)
+    bad = tmp_path / "k.pem.mldsa65"
+    bad.write_bytes(b"\0" * 100)
+    for mode in ("sign-hybrid", "accept-both"):
+        monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", mode)
+        with pytest.raises(ValueError, match="malformed"):
+            cls(str(key_path)).pqc_public_key_bytes()
+        with pytest.raises(ValueError, match="malformed"):
+            cls(str(key_path)).sign(b"m") if mode == "sign-hybrid" else cls(str(key_path)).verify(b"m", b"x")
+    assert bad.read_bytes() == b"\0" * 100
+
+
+def test_reference_rsa_classical_len_rounds_up_odd_modulus(tmp_path, monkeypatch):
+    """classical_len is the modulus length in bytes, (key_size + 7) // 8: a 2052-bit key signs 257 bytes."""
+    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+    key = _rsa_key(2052)
+    assert key.key_size % 8 != 0 and key.key_size // 8 != (key.key_size + 7) // 8
+    mod, cls, key_path = _template_signer(tmp_path, monkeypatch, "HYBRID_RSA", key=key)
+    s = cls(str(key_path))
+    pqc_pk = s.pqc_public_key_bytes()
+    monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", "sign-hybrid")
+    sig = s.sign(b"m")
+    monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", "hybrid-only")
+    assert s.verify(b"m", sig) is True
+    assert mod.RSAVerifier(key.public_key(), pqc_public_key=pqc_pk).verify(b"m", sig) is True
 
 
 # -- rollout record -------------------------------------------------------------------------------------------------

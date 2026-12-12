@@ -124,7 +124,8 @@ Same file name, standard library only, `HELPER_VERSION = "2"`. It is a strict su
 - `verify(mode, payload, signature, verify_classical, verify_pqc, classical_len=64)`. The new keyword bounds the
   classical part of a hybrid blob: an `int` means exactly that length; a `(min, max)` tuple means a range. The
   default (64) is version 1's Ed25519 check, so existing Ed25519 call sites behave identically. For RSA the patch
-  passes `key.key_size // 8`; for ECDSA `(8, 2 * ceil(curve.key_size / 8) + 9)` (DER bounds).
+  passes `(key.key_size + 7) // 8` (the modulus length in bytes, rounded up for moduli that are not a multiple
+  of 8); for ECDSA `(8, 2 * ceil(curve.key_size / 8) + 9)` (DER bounds).
 - `peer_pqc_key(classical_public_key: bytes)`: matches a file key equal to the hex of the bytes given (version 1),
   or to the hex SHA-256 of those bytes. For RSA and ECDSA the documented form is SHA-256 of the DER
   SubjectPublicKeyInfo; the patch passes the DER bytes.
@@ -139,8 +140,11 @@ As for Ed25519 staged (wire-compat design, section 3), with these differences:
 
 - The classical callables keep the original padding, hash and curve objects. pyca `verify` raises
   `InvalidSignature`; the callable converts that to `False` (the helper already treats an exception as invalid).
-- Verify sites pass `classical_len` as in section 4.
+- Verify sites pass `classical_len` as in section 4 (RSA: `(key.key_size + 7) // 8`, never `key_size // 8`).
 - The ML-DSA-65 key is persisted next to the classical key in the same way (same storage, same encoding family).
+  The reference examples keep the pair in one file (public key then secret key, fixed sizes), created by writing a
+  temporary file and hard-linking it into place (`os.link` fails if it exists, and the loser loads the winner's
+  pair), so a partial or mismatched pair can never exist on disk; a file of the wrong length is an error.
 - ECDSA signatures are randomised: tests compare verification results, never signature bytes.
 
 ### 6. Checks that already apply
