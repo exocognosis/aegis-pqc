@@ -27,6 +27,9 @@ HOLD_KINDS = (
      "field must carry the hybrid encoding. Revise the patch, or decline if that wire format is externally fixed."),
     ("post-patch re-scan", "patch", "Classical sign or verify paths in the item's files have no PQC companion after "
      "the patch. The reason names each site: cover them, or keep them out with a suppression (a human decision)."),
+    ("size budget", "architecture", "The hybrid artifact cannot fit a size limit the code declares (a column width, "
+     "a header or datagram size). Tagged for architectural review: a schema migration, protocol limit or transport "
+     "change is needed, which no patch to the crypto call site makes."),
     ("awaiting_answer", "retry", "The patch or tests failed a check; the feedback says which. Revise and "
      "resubmit."),
     ("budget", "budget", "All attempts for this work item are used. An operator can reset with "
@@ -35,6 +38,9 @@ HOLD_KINDS = (
      "A human must review the change."),
     ("mutation", "gate", "A patch-derived mutant survived: the tests do not detect that change. Strengthen the "
      "tests (tamper and classical-only rejection) or the patch."),
+    ("dependency manifest not resolvable: the project requires python", "sandbox", "The project's requires-python "
+     "excludes the sandbox interpreter, so its own tests cannot run there. Not a patch problem: run it in a sandbox "
+     "image whose Python matches (`aegis setup <repo>` builds it; `aegis supervisor` does so automatically)."),
     ("dependency", "dependencies", "A dependency could not be resolved or is not allowlisted."),
     ("refusal", "refusal", "The submission declined the migration; the work item needs a human decision."),
     ("invalid_output", "model", "The model's reply was not valid JSON for its schema. Retry, or use a model (or "
@@ -81,6 +87,8 @@ HOLD_ACTIONS = {
     "invalid_output": (CHANGE, "Rerun with --tool-mode json, or with a model that follows the tool schema."),
     "max_tokens": (CHANGE, "Rerun with a smaller work item or a larger output limit."),
     "context too large": (CHANGE, "Split the work item into fewer files, then run each part."),
+    "dependency manifest not resolvable: the project requires python": (
+        CHANGE, "Build the sandbox image whose Python matches requires-python (`aegis setup <repo>`), then rerun."),
     "replay_divergence": (CHANGE, "Record a fresh transcript live on this engine version, then replay that."),
 }
 _STOP_NEXT = "Stop work on this item; the escalation record names the HOLD for a human."

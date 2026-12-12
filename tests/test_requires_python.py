@@ -43,13 +43,13 @@ def _orch(probe):
     return o
 
 
-def test_mismatch_holds_with_a_precise_stop_reason(tmp_path):
+def test_mismatch_holds_with_a_precise_change_reason(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nrequires-python = ">=3.13"\n')
     with pytest.raises(deps.ManifestError) as e:
         _orch(_Probe())._check_python(str(tmp_path))
     msg = f"HOLD - dependency manifest not resolvable: {e.value}"
     assert "requires Python >=3.13 and the sandbox has Python 3.12.7" in msg
-    assert explain_hold(msg)["kind"] == "dependencies" and explain_hold(msg)["action"] == "stop"
+    assert explain_hold(msg)["kind"] == "sandbox" and explain_hold(msg)["action"] == "change"  # roadmap 1.2
 
 
 def test_match_unknown_or_broken_probe_never_holds(tmp_path):

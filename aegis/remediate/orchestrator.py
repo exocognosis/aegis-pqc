@@ -35,6 +35,7 @@ from . import test_outcome
 from .. import deps as depres
 from .. import rollout_helper
 from .. import scope as scopes
+from .. import size_budget
 from ..inference import PatchRequest, PRRequest, TestRequest
 from ..inference.port import CodeFile, call_or_hold_with_leaves
 from ..planner import plan as make_plan
@@ -154,6 +155,35 @@ def _tail(r: SandboxResult, n: int = 4000) -> str:
     return ("timed out\n" if r.timed_out else "") + text[-n:]
 
 
+MUTANT_DIFF_BUDGET = 6000  # characters across all survivor diffs in one feedback message
+MUTANT_DIFF_LINES = 3      # context lines per hunk
+
+
+def mutant_diffs(tree: str, survivors: list, budget: int = MUTANT_DIFF_BUDGET) -> str:
+    """The exact change each surviving mutant made, as a unified diff against the patched tree, so the model can
+    write a test that fails for that change rather than guess from the description. Capped at `budget` characters
+    in total; a diff that does not fit is named, not truncated mid-hunk."""
+    parts, used, skipped = [], 0, []
+    for m in survivors:
+        try:
+            with open(os.path.join(tree, m.path), encoding="utf-8") as fh:
+                before = fh.read().splitlines(keepends=True)
+        except OSError:
+            skipped.append(m.id); continue
+        d = "".join(difflib.unified_diff(before, m.source.splitlines(keepends=True), f"a/{m.path}", f"b/{m.path}",
+                                         n=MUTANT_DIFF_LINES))
+        block = f"\n--- mutant {m.id} ---\n{d}"
+        if not d or used + len(block) > budget:
+            skipped.append(m.id); continue
+        parts.append(block); used += len(block)
+    if not parts and not skipped:
+        return ""
+    out = "\n\nSurviving mutant diffs (a test must fail when this change is applied):" + "".join(parts)
+    if skipped:
+        out += "\n(diff omitted for size: " + ", ".join(skipped) + ")"
+    return out
+
+
 def _copy_ignore(repo: str):
     """Names never copied into the run tree. `<repo>/.aegis/mcp` holds earlier MCP runs (their trees, tests and
     records); copying it would nest runs and let old migrated code be scanned and test-discovered."""
@@ -192,7 +222,8 @@ class Orchestrator:
                  scope: scopes.Scope | None = None, scope_override: str | None = None,
                  deps_max_resolve_bytes: int = depres.DEFAULT_RESOLVE_MAX_BYTES,
                  deps_cache_max_bytes: int = depres.DEFAULT_CACHE_MAX_BYTES, egress_hosts=(),
-                 rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0):
+                 rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0,
+                 ci_feedback: str | None = None):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
         scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
@@ -224,6 +255,9 @@ class Orchestrator:
         self.deps_max_resolve_bytes, self.deps_cache_max_bytes = deps_max_resolve_bytes, deps_cache_max_bytes
         self.egress_hosts = tuple(egress_hosts)
         self.rule_first = rule_first
+        # A failing CI run of an earlier pull request for this repository (aegis fleet, roadmap 1.4): the first patch
+        # attempt of every item sees it, so the model fixes what CI reported instead of re-proposing the same patch.
+        self.ci_feedback = ci_feedback
         self.deps: depres.ResolvedDeps | depres.CargoVendor | None = None
         self._cargo_vendors: dict = {}  # Cargo.lock sha3 -> CargoVendor
         # Opt-in forge escalation (off unless an operator sets both): a ForgeClient and its OWNER/REPO.
@@ -430,7 +464,16 @@ class Orchestrator:
                                        self._strategy(works[it.id]))
             if not it.eligibility["eligible"]:
                 it.to("HOLD", it.eligibility["verdict"]); it.verdict = it.eligibility["verdict"]
-            elif it.eligibility["scope_overridden"]:
+                continue
+            # Roadmap 3.3, on the pristine copy and before any model call (preflight included): a declared limit
+            # in the item's directory the hybrid artifact cannot fit. Read before the patch, so a patch that only
+            # widens a schema file cannot pass it: the deployed schema or protocol is not migrated by that edit.
+            over = size_budget.check(tree, works[it.id].directory, works[it.id].policy.rule)
+            if over:
+                it.verdict = "HOLD - " + size_budget.hold_reason(over)
+                it.to("HOLD", f"size budget: {len(over)} limit(s)")
+                continue
+            if it.eligibility["scope_overridden"]:
                 it.transitions.append({"state": "PLANNED", "attempt": 0,
                                        "note": f"SCOPE OVERRIDE: {self.scope_override}"[:300]})
         if only is not None:
@@ -557,7 +600,8 @@ class Orchestrator:
             if retry:
                 post_helper = os.path.join(keep, "post_helper")
                 shutil.copytree(tree, post_helper)
-            feedback = ""
+            feedback = ("The previous pull request for this change failed CI. Fix what the log reports; every "
+                        "gate still applies.\n" + self.ci_feedback) if self.ci_feedback else ""
             while True:
                 # The first call keeps today's signature (tests substitute _patch_phase with the old one).
                 diff = (self._patch_phase(tree, w, it, cmd, guard, feedback=feedback) if feedback
@@ -974,6 +1018,7 @@ class Orchestrator:
                                 "with the mutation applied). Add tests that fail for each:\n"
                                 + "\n".join(f"- {m.id} [{m.fingerprint}] at {m.path}:{m.line}: {m.description}"
                                             for m in survivors)
+                                + mutant_diffs(scratch, survivors)
                                 + "\nNext step: " + hold_action("HOLD - mutation gate")["next_step"])
                     it.to("RETRY", f"{len(survivors)} of {len(muts)} mutants survived"); continue
                 shutil.rmtree(tree); shutil.copytree(scratch, tree)
