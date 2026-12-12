@@ -628,7 +628,7 @@ class Orchestrator:
         if gate is None or self._helper_modified(tree, it):
             return
         it.gate = gate
-        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper)
+        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper, w.policy.id)
         self._describe(tree, w, it, diff, gate)
         item_inv = _item_inventory(inv, w)
         item_plan = make_plan(item_inv)
@@ -948,7 +948,7 @@ class Orchestrator:
                 it.to("HOLD", str(e)); it.verdict = f"HOLD - context too large: {e}"; return None
             req = TestRequest(work_item=w.id, task=w.policy.task, diff=diff, files=files,
                               test_command=" ".join(cmd), feedback=feedback,
-                              rollout=self._rollout_info(tree, w, it))
+                              rollout=self._rollout_info(tree, w, it), policy=w.policy.id)
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_tests, req)
             if hold:
                 it.inference.extend(held)  # agent-loop turns: kept in the run record (a HOLD makes no bundle)

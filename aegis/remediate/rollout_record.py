@@ -20,14 +20,34 @@ _RISKS = [
     "In classical, accept-both and sign-hybrid, a classical-only signature is accepted (downgrade window).",
 ]
 
+# RSA and ECDSA (design 2026-12-11 section 8): same schema, their own sizes and peer-key file key.
+_SIG_STEPS = _STEPS[:1] + [
+    "Publish each signer's ML-DSA-65 public key (pqc_public_key_bytes()) to every verifier of its signatures, via "
+    "AEGIS_PQC_PEER_KEYS (keyed by the SHA-256 hex of the signer's DER SubjectPublicKeyInfo) or the constructor "
+    "argument.",
+] + _STEPS[2:]
+_SIZE_RSA = ("Signature size grows from 256 B (RSA-2048) to about 3.6 KB, and from 512 B (RSA-4096) to about 3.8 KB; "
+             "check header, cookie and message size limits before sign-hybrid.")
+_SIZE_ECDSA = ("Signature size grows from about 72 to 139 B (DER ECDSA, by curve) to about 3.4 KB; check header, "
+               "cookie and message size limits before sign-hybrid.")
+_TEXT = {  # policy id -> (steps, risks); None is the Ed25519 text (records made before policies had their own)
+    None: (_STEPS, _RISKS),
+    "ED25519 -> HYBRID-ED25519-MLDSA65": (_STEPS, _RISKS),
+    "RSA -> HYBRID-RSA-MLDSA65": (_SIG_STEPS, [_SIZE_RSA] + _RISKS[1:]),
+    "ECDSA -> HYBRID-ECDSA-MLDSA65": (_SIG_STEPS, [_SIZE_ECDSA] + _RISKS[1:]),
+}
 
-def record(strategy: str, helper_rel: str | None) -> dict:
+
+def record(strategy: str, helper_rel: str | None, policy_id: str | None = None) -> dict:
     if strategy != "staged":
         return {"strategy": "cutover"}
+    if policy_id not in _TEXT:
+        raise ValueError(f"no staged rollout text for policy {policy_id!r}")
+    steps, risks = _TEXT[policy_id]
     return {"strategy": "staged", "setting": SETTING, "modes": list(MODES),
             "default": DEFAULT, "protection_at_default": "none",
             "helper": {"file": helper_rel, "version": aegis_pqc_rollout.HELPER_VERSION, "sha3": rollout_helper.SHA3},
-            "steps": list(_STEPS), "risks": list(_RISKS)}
+            "steps": list(steps), "risks": list(risks)}
 
 
 def pr_section(rec: dict) -> str:

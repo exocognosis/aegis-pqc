@@ -312,14 +312,14 @@ def test_patch_touching_other_findings_is_rejected(tmp_path, aegis_home):
     (good / "auth" / "legacy.py").write_text(LEGACY)
     shutil.copytree(good, bad)
     (bad / "auth" / "legacy.py").write_text(LEGACY.replace("PAD = PKCS1v15()", "PAD = None"))
-    (w,) = plan(scan_path(str(base)))[0]
+    (w,) = [w for w in plan(scan_path(str(base)))[0] if w.policy.id.startswith("ED25519")]
     assert w.files == ("auth/signer.py",)
     bdiff, btouch = make_diff(str(base), str(bad))
     gdiff, gtouch = make_diff(str(base), str(good))
     o, port = _orch([proposal(w.id, bdiff, btouch, ["pqcrypto"]), proposal(w.id, gdiff, gtouch, ["pqcrypto"]),
                      make_test_proposal(w.id, WRAPPER_STRONG)], attempts=2, rollout="cutover")
     rec = o.run(str(base), str(tmp_path / "out"))
-    (it,) = rec["items"]
+    (it,) = [i for i in rec["items"] if i["id"] == w.id]
     notes = [t["note"] for t in it["transitions"] if t["state"] == "RETRY"]
     assert notes and "out-of-item finding" in notes[0]
     assert it["verdict"] == "SHIP", it["transitions"]
@@ -348,7 +348,7 @@ def test_lost_findings_unit(tmp_path):
     (tmp_path / "a" / "legacy.py").write_text(LEGACY)
     (tmp_path / "a" / "svc.py").write_text(PY_SRC)
     inv = scan_path(str(tmp_path))
-    (w,) = plan(inv)[0]
+    (w,) = [w for w in plan(inv)[0] if w.policy.id.startswith("ED25519")]
     prot = elig.protected_ids(inv, w)
     assert prot and not prot & set(w.findings)
     before = {f["id"]: f for f in inv["findings"]}
