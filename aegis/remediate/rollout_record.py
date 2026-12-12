@@ -2,6 +2,9 @@
 from .. import rollout_helper
 from ..data import aegis_pqc_rollout
 from ..data.aegis_pqc_rollout import DEFAULT, MODES, SETTING
+from ..inference.port import STAGED_SIG_POLICIES
+from ..scope import STAGED_POLICIES, STAGED_POLICY
+from .workitems import policy_by_id
 
 NOTICE = ("Staged rollout: a SHIP at the default mode (accept-both) means no PQC protection until signers move "
           "to sign-hybrid.")
@@ -36,6 +39,22 @@ _TEXT = {  # policy id -> (steps, risks); None is the Ed25519 text (records made
     "RSA -> HYBRID-RSA-MLDSA65": (_SIG_STEPS, [_SIZE_RSA] + _RISKS[1:]),
     "ECDSA -> HYBRID-ECDSA-MLDSA65": (_SIG_STEPS, [_SIZE_ECDSA] + _RISKS[1:]),
 }
+
+
+def check_policy_ids(staged=STAGED_POLICIES, text=None, sig_policies=STAGED_SIG_POLICIES) -> None:
+    """The policy ids written out by hand here and in aegis/inference/port.py must stay in step with the scope and the
+    policy registry: every staged Python signature policy has rollout text (or is the Ed25519 default), and every
+    STAGED_SIG_POLICIES id names a registered policy. Raises RuntimeError (not assert: -O must not skip it)."""
+    text = _TEXT if text is None else text
+    missing = sorted(p for p in staged if p not in text and p != STAGED_POLICY)
+    if missing:
+        raise RuntimeError(f"no staged rollout text for policies {missing} (aegis/remediate/rollout_record.py)")
+    unknown = sorted(p for p in sig_policies if policy_by_id(p) is None)
+    if unknown:
+        raise RuntimeError(f"unknown policy ids {unknown} in aegis.inference.port.STAGED_SIG_POLICIES")
+
+
+check_policy_ids()
 
 
 def record(strategy: str, helper_rel: str | None, policy_id: str | None = None) -> dict:

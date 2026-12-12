@@ -443,3 +443,17 @@ def test_mcp_serves_prompts_for_item_policy(tmp_path, monkeypatch, aegis_home):
     assert ctx["instructions"] == SYSTEM_PROMPTS_STAGED_SIG and ctx["instructions"] != SYSTEM_PROMPTS_STAGED
     ed = dataclasses.replace(w, policy=policy_by_id(ED_ID))
     assert tools._rollout_context(str(svc), ed)["instructions"] == SYSTEM_PROMPTS_STAGED
+
+
+def test_staged_policy_ids_are_checked_at_import():
+    """Review M5: policy ids hard-coded in rollout_record._TEXT and port.STAGED_SIG_POLICIES are checked against the
+    scope's staged set and the policy registry when aegis.remediate.rollout_record is imported."""
+    import pytest
+    from aegis.inference.port import STAGED_SIG_POLICIES
+    from aegis.remediate import rollout_record as rr
+    from aegis.scope import STAGED_POLICIES
+    rr.check_policy_ids()  # the shipped tables are consistent
+    with pytest.raises(RuntimeError, match="no staged rollout text"):
+        rr.check_policy_ids(staged=STAGED_POLICIES | {"DSA -> HYBRID-DSA-MLDSA65"})
+    with pytest.raises(RuntimeError, match="unknown policy"):
+        rr.check_policy_ids(sig_policies=STAGED_SIG_POLICIES + ("RSA -> HYBRID-RSA-MLDSA87",))
