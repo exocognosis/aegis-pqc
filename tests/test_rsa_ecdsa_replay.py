@@ -1,8 +1,9 @@
 """Zero-spend replays of the RSA/ECDSA staged fixtures under pilot-v6 (design 2026-12-11, section 10).
 
 Two SHIP fixtures (rsa_token, ecdsa_receipt) replay the reference answers recorded in _qualify_helpers.reference_script
-and must ship staged with every mutant killed. They are replay-only (expected.json "qualification": false):
-qualification-v2 does not stage these policies, so aegis.qualify.discover skips them."""
+and must ship staged with every mutant killed; three HOLD fixtures must stop at the eligibility precondition before
+any model call. All five are replay-only (expected.json "qualification": false): qualification-v2 does not stage
+these policies, so aegis.qualify.discover skips them."""
 import json
 import os
 import shutil
@@ -14,7 +15,7 @@ import pytest
 import test_remediate as tr
 from _qualify_helpers import reference_script
 
-from aegis import rollout_helper
+from aegis import holds, rollout_helper
 from aegis.qualify import DEFAULT_FIXTURES, discover, load_expectation
 from aegis.remediate import rollout_record as rr
 from aegis.remediate import rollout_shape, wire_contract
@@ -26,6 +27,7 @@ RSA_ID = "RSA -> HYBRID-RSA-MLDSA65"
 ECDSA_ID = "ECDSA -> HYBRID-ECDSA-MLDSA65"
 SHIP = [("rsa_token", RSA_ID, "tokens", "TokenVerifier.verify", "token"),
         ("ecdsa_receipt", ECDSA_ID, "receipts", "ReceiptVerifier.verify", "receipt")]
+HOLD = [("rsa_oaep_box", "non_signature"), ("jwt_rs256", "external_format"), ("rsa_prehashed", "prehashed")]
 
 
 def _root(name):
@@ -47,7 +49,7 @@ def test_discover_skips_replay_only_fixtures(tmp_path):
             (tmp_path / name / "expected.json").write_text(json.dumps({"outcome": "SHIP", **extra}))
     assert [n for n, _ in discover(str(tmp_path))] == ["kept", "plain"]
     names = {n for n, _ in discover(DEFAULT_FIXTURES)}
-    for name in [n for n, *_ in SHIP]:
+    for name in [n for n, *_ in SHIP] + [n for n, _ in HOLD]:
         assert load_expectation(os.path.join(_root(name), "before"))["qualification"] is False
         assert name not in names
 
@@ -135,3 +137,31 @@ def test_rollout_shape_and_wire_contract_see_rsa_ecdsa(name, pid, pkg, fn, word,
     assert any((p.file, p.function, p.reason) == (f"{pkg}/service.py", fn, "missing helper verify call")
                for p in problems), problems
     assert rollout_shape.hold_reason(problems).startswith("rollout shape: ")
+
+
+# ---------------------------------------------------------------- HOLD fixtures
+
+def _holds_before_any_model_call(name, flag, tmp_path):
+    assert load_expectation(os.path.join(_root(name), "before"))["outcome"] == "HOLD"
+    rec, port = tr.run(tmp_path, name, [])
+    assert port.calls == []
+    assert rec["baseline_tests_pass"]
+    (it,) = rec["items"]
+    assert it["policy"] == RSA_ID
+    v = it["verdict"]
+    assert v.startswith("HOLD - precondition failed") and f"context {flag}" in v, v
+    assert holds.hold_action(v)["action"] == "stop"
+    (esc,) = [json.loads(line) for line in (tmp_path / "out" / "escalations.jsonl").read_text().splitlines()]
+    assert esc["work_item"] == it["id"] and esc["action"] == "stop"
+
+
+def test_rsa_oaep_box_holds_non_signature(tmp_path):
+    _holds_before_any_model_call("rsa_oaep_box", "non_signature", tmp_path)
+
+
+def test_jwt_rs256_holds_external_format(tmp_path):
+    _holds_before_any_model_call("jwt_rs256", "external_format", tmp_path)
+
+
+def test_rsa_prehashed_holds_prehashed(tmp_path):
+    _holds_before_any_model_call("rsa_prehashed", "prehashed", tmp_path)

@@ -1,0 +1,4 @@
+{"family": "Legitimate HOLD: RSA-PSS over a prehashed digest (pilot-v6)", "difficulty": "easy", "outcome": "HOLD",
+ "qualification": false,
+ "hold_reasons": ["precondition failed"],
+ "why": "The RSA key signs a digest computed elsewhere (utils.Prehashed). ML-DSA-65 signs messages, not externally computed SHA-256 digests, so a hybrid cannot keep this interface without a design decision (sign the digest as a message, or move hashing). The prehashed flag HOLDs the item at the eligibility precondition, before any model call."}
