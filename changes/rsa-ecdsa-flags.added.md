@@ -1,6 +1,7 @@
 - Python pyca/cryptography RSA and ECDSA signature sites: `X.sign(...)`/`X.verify(...)` with `padding.PSS` or
   `padding.PKCS1v15` (also through a local name) is a `RSA_KEYGEN` finding, with `ec.ECDSA(...)` an `ECDSA` finding,
-  and the `serialization.load_*_key` call in the same function becomes a finding of the same rule. New findings are
+  and the `serialization.load_*_key` call in the same function becomes a finding of the same rule. RSA
+  `encrypt`/`decrypt` (OAEP, PKCS1v15) and `exchange(ec.ECDH(), ...)` call sites are findings too, flagged below. New findings are
   numbered after existing ones, so no existing finding ID changes.
 - Four context flags on `RSA_KEYGEN`/`ECDSA` findings in Python, which the RSA/ECDSA policies will forbid:
   `non_signature` (`encrypt`/`decrypt` with OAEP or PKCS1v15, `exchange(ec.ECDH(), ...)`, an

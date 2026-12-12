@@ -83,6 +83,19 @@ def test_oaep_encrypt_flagged_non_signature(tmp_path):
     assert cont and all("non_signature" in f["context_flags"] for f in cont)
 
 
+def test_encrypt_and_exchange_through_a_local_name_are_flagged(tmp_path):
+    # The call line has no inline pyca call: the site itself is the finding, so the item HOLDs.
+    src = HEAD + ("\nPAD = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)\n"
+                  "ALG = ec.ECDH()\n\n\n"
+                  "def enc(pub, m):\n    return pub.encrypt(m, PAD)\n\n\n"
+                  "def agree(k, peer):\n    return k.exchange(ALG, peer)\n")
+    fs = _scan(tmp_path, src)
+    enc = _at(fs, _line_of(src, "pub.encrypt("), "RSA_KEYGEN")
+    assert len(enc) == 1 and "non_signature" in enc[0]["context_flags"]
+    ex = _at(fs, _line_of(src, "k.exchange("), "ECDSA")
+    assert len(ex) == 1 and "non_signature" in ex[0]["context_flags"]
+
+
 def test_ecdh_exchange_flagged_non_signature(tmp_path):
     src = HEAD + ("\n\ndef agree(peer, n):\n"
                   "    k = ec.derive_private_key(n, ec.SECP384R1())\n"

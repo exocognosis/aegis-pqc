@@ -735,7 +735,8 @@ SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
 
 
 class _PySig:
-    """One Python module: its pyca sign/verify sites (`sites`), the key loading in the functions that hold them
+    """One Python module: its pyca sign/verify sites and RSA encrypt/decrypt and ECDH exchange sites (`sites`;
+    only sign/verify sites pull in key loading), the key loading in the functions that hold them
     (`loads`), and the flags per line (`lines`) and per file (`file`)."""
 
     def __init__(self, tree, full):
@@ -774,8 +775,11 @@ class _PySig:
                     if "Prehashed" in words and self._mentions(c, self._is_prehashed):
                         self._flag(c, "prehashed")
             elif attr in ("encrypt", "decrypt") and self._arg_calls(c) & PY_ENC_PADDING:
+                # a finding of its own, so the flag has somewhere to land when the padding is a name
+                self.sites.append((c, "RSA_KEYGEN", f"{attr}({sorted(self._arg_calls(c) & PY_ENC_PADDING)[0]})"))
                 self._flag(c, "non_signature")
             elif attr == "exchange" and PY_ECDH_ALG in self._arg_calls(c):
+                self.sites.append((c, "ECDSA", f"exchange({PY_ECDH_ALG})"))
                 self._flag(c, "non_signature")
             fn = full(c.func)
             if fn == PY_ECDSA_ALG and "Prehashed" in words and self._mentions(c, self._is_prehashed):
