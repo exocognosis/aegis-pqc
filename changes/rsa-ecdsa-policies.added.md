@@ -6,3 +6,5 @@
   padding/hash/curve, randomised ECDSA signatures), also served by `aegis mcp`, and their own rollout record steps and
   risks (RSA-2048/4096 and ECDSA signature sizes). The Ed25519 staged prompts, rollout text and policy hashes are
   unchanged.
+- The RSA and ECDSA reference examples now pass the rollout shape check, the ML-DSA key pair is persisted as one
+  atomically created file, and the RSA `classical_len` rounds up to whole bytes.

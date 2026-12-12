@@ -29,13 +29,18 @@ re-anchors, explicit key management, CI and packaging.
 - [x] wire-compatibility: staged rollout with dual-accept windows (`AEGIS_PQC_SIGNATURE_MODE`, bundle format 1.3)
 - [x] wire-compatibility: cross-service rollout sequencing (`aegis fleet`, [FLEET.md](FLEET.md))
 - [ ] wire-compatibility: protocol negotiation
+- [x] Python RSA and ECDSA signatures (pyca/cryptography) to ML-DSA-65 hybrids, staged rollout (`pilot-v6`); RSA encryption, ECDH and standard formats HOLD
+- [ ] Go, Rust and TypeScript RSA and ECDSA
+- [ ] RSA encryption and ECDH to ML-KEM
+- [ ] live run on a real repository (needs a spend approval)
+- [ ] qualification-v3 (fixtures for the v6 policies)
 
 ## Open attestation standard
 - [x] subject binding: repository, base and head trees and commit, migration policy (format 1.1)
 - [x] verifier policy flags: minimum mutation score, minimum judged mutants, maximum equivalents, base commit
 - [x] known-good and known-bad example bundles for verifier implementers
-- [ ] Rust verifier ([aegis-attest](https://github.com/exocognosis/aegis-attest)) for formats 1.2 and anchor format 3
-      (1.0 and 1.1 today), and a branch-protection GitHub Action
+- [x] Rust verifier ([aegis-attest](https://github.com/exocognosis/aegis-attest)) for formats 1.3 and 1.4 (aegis-attest#3, merged)
+- [ ] branch-protection GitHub Action for the verifier
 - [ ] verifier policy: require zero remaining classical primitives (needs a signed post-patch inventory)
 - [ ] richer evidence leaves: before/after CBOM diff, fuzz corpus hash and divergence count, cross-language verifier run
 
