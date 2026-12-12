@@ -520,7 +520,7 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
         argmask = call_arg_mask(lines, cls) if cls is not None else None
         syms = enclosing_symbols(text, language, cls)
         pq = _pq_scopes(lines, cls, syms) if cls is not None else {}
-        sig_file, sig_lines = set(), {}
+        sig_file, sig_lines = {}, {}
         if language == "Python" and any(f["rule"] in SIG_FLAG_RULES for f in fs):
             sig_file, sig_lines = python_sig_flags(text)
         seen: dict[tuple, int] = {}
@@ -547,7 +547,7 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
             if f["rule"] in HYBRID_RULES and "comment" not in flags and is_already_hybrid(symbol, pq):
                 flags = flags + ["already_hybrid"]
             if f["rule"] in SIG_FLAG_RULES and "comment" not in flags:  # pyca: what keeps it out of the policies
-                sig = sig_file | sig_lines.get(ln, set())
+                sig = sig_file.get(f["rule"], set()) | sig_lines.get(ln, set())
                 flags = flags + sorted(sig if f["rule"] == "ECDSA" else sig - {"curve_secp256k1"})
             if _wire_match(line, row, rule_regex.get(f["rule"])):
                 flags = flags + ["wire_identifier"]

@@ -737,7 +737,8 @@ SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
 class _PySig:
     """One Python module: its pyca sign/verify sites and RSA encrypt/decrypt and ECDH exchange sites (`sites`;
     only sign/verify sites pull in key loading), the key loading in the functions that hold them
-    (`loads`), and the flags per line (`lines`) and per file (`file`)."""
+    (`loads`), and the flags per line (`lines`), per file (`file`) and per file for ECDSA findings only
+    (`file_ecdsa`)."""
 
     def __init__(self, tree, full):
         import ast
@@ -761,7 +762,7 @@ class _PySig:
                         if isinstance(t, ast.Name):
                             self.assigned.setdefault((scope, t.id), []).append(child.value)
         calls.sort(key=lambda c: (c.lineno, c.col_offset))
-        self.sites, self.loads, self.lines, self.file = [], [], {}, set()
+        self.sites, self.loads, self.lines, self.file, self.file_ecdsa = [], [], {}, set(), set()
         site_rules: dict = {}
         for c in calls:
             attr = c.func.attr if isinstance(c.func, ast.Attribute) else None
@@ -781,6 +782,7 @@ class _PySig:
             elif attr == "exchange" and PY_ECDH_ALG in self._arg_calls(c):
                 self.sites.append((c, "ECDSA", f"exchange({PY_ECDH_ALG})"))
                 self._flag(c, "non_signature")
+                self.file_ecdsa.add("non_signature")  # a module doing ECDH: every ECDSA finding (controller ruling)
             fn = full(c.func)
             if fn == PY_ECDSA_ALG and "Prehashed" in words and self._mentions(c, self._is_prehashed):
                 self._flag(c, "prehashed")
@@ -869,15 +871,16 @@ class _PySig:
         return "exchange" in uses and "sign" not in uses
 
 
-def python_sig_flags(text: str) -> tuple[set, dict]:
-    """(flags for every RSA/ECDSA finding in the file, line -> flags for the RSA/ECDSA findings on that line)."""
+def python_sig_flags(text: str) -> tuple[dict, dict]:
+    """(rule -> flags for every finding of that rule in the file, line -> flags for the RSA/ECDSA findings on that
+    line; `curve_secp256k1` applies to ECDSA only, which `annotate` enforces)."""
     import ast
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
-        return set(), {}
+        return {}, {}
     sig = _PySig(tree, _py_resolver(tree))
-    return sig.file, sig.lines
+    return {"RSA_KEYGEN": set(sig.file), "ECDSA": sig.file | sig.file_ecdsa}, sig.lines
 
 
 # ------------------------------------------------------------------------------------------------ C / C++ (OpenSSL, libsodium)

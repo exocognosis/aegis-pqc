@@ -232,3 +232,32 @@ def test_existing_ids_stable(tmp_path):
     added = set(got) - set(SAMPLE_IDS)
     assert added >= {("signer.py", 6, "RSA_KEYGEN"), ("signer.py", 7, "RSA_KEYGEN"), ("signer.py", 16, "ECDSA")}
     assert {r for _f, _l, r in added} <= {"RSA_KEYGEN", "ECDSA"}
+
+
+def test_generated_key_used_only_for_ecdh_is_non_signature(tmp_path):
+    src = HEAD + ("\n\ndef agree(peer):\n"
+                  "    k = ec.generate_private_key(ec.SECP256R1())\n"
+                  "    return k.exchange(ec.ECDH(), peer)\n")
+    fs = _scan(tmp_path, src)
+    gen = _at(fs, _line_of(src, "generate_private_key"), "ECDSA")
+    assert gen and all("non_signature" in f["context_flags"] for f in gen)
+
+
+def test_ecdh_anywhere_in_file_flags_every_ecdsa_finding(tmp_path):
+    # File-wide (controller ruling): a module that does ECDH is held out of the ECDSA policy as a whole.
+    src = HEAD + ("\n\ndef sign(key, d):\n"
+                  "    return key.sign(\n        d,\n        ec.ECDSA(hashes.SHA256()),\n    )\n\n\n"
+                  "def agree(k, peer):\n    return k.exchange(ec.ECDH(), peer)\n")
+    fs = _scan(tmp_path, src)
+    ecdsa = [f for f in fs if f["rule"] == "ECDSA"]
+    assert len(ecdsa) >= 3 and all("non_signature" in f["context_flags"] for f in ecdsa)
+    assert all("non_signature" not in f["context_flags"] for f in fs if f["rule"] == "RSA_KEYGEN")
+
+
+def test_ecdsa_signing_only_file_has_no_non_signature(tmp_path):
+    src = HEAD + ("\n\ndef sign(d):\n"
+                  "    key = ec.generate_private_key(ec.SECP256R1())\n"
+                  "    return key.sign(d, ec.ECDSA(hashes.SHA256()))\n")
+    fs = _scan(tmp_path, src)
+    assert [f for f in fs if f["rule"] == "ECDSA"]
+    assert all("non_signature" not in f["context_flags"] for f in fs)
