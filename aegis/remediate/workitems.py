@@ -17,7 +17,7 @@ import os
 import re
 from dataclasses import dataclass, replace
 
-from .. import levels
+from .. import levels, providers
 from ..findings import is_test_path as _is_test_path
 from ..suppress import silenced
 from ..go_template import HYBRID_GO
@@ -69,12 +69,19 @@ class Policy:
     # NIST security level of the output (aegis/levels.py). Policies are written at L3; at_level renders the task
     # and examples for another level and keeps the id, so scope files still name the policy.
     security_level: str = levels.DEFAULT
+    # Python crypto provider of the output (aegis/providers.py): pqcrypto (default) or openssl.
+    crypto_provider: str = providers.DEFAULT
 
-    def at_level(self, level: str) -> "Policy":
-        if levels.check(level) == self.security_level:
+    def at_level(self, level: str, provider: str = providers.DEFAULT) -> "Policy":
+        if levels.check(level) == self.security_level and providers.check(provider) == self.crypto_provider:
             return self
-        return replace(self, task=levels.render(self.task, level), security_level=level,
-                       examples={k: (path, levels.render(src, level)) for k, (path, src) in self.examples.items()})
+
+        def ex(lang, src):
+            src = levels.render(src, level)
+            return providers.render(src, provider) if lang == "Python" else src
+        return replace(self, task=levels.render(self.task, level) + providers.task_note(provider),
+                       security_level=level, crypto_provider=provider,
+                       examples={k: (path, ex(k, src)) for k, (path, src) in self.examples.items()})
 
     @property
     def accepted_rules(self) -> tuple:
@@ -150,6 +157,7 @@ def policy_definition(p: Policy, language: str, rollout: str = "cutover") -> dic
         "rollout": rollout,
         # Only off the default, so every L3 policy hash (and signed record) is unchanged.
         **({"security_level": p.security_level} if p.security_level != levels.DEFAULT else {}),
+        **({"crypto_provider": p.crypto_provider} if p.crypto_provider != providers.DEFAULT else {}),
     }
 
 
@@ -172,10 +180,11 @@ class WorkItem:
         return (self.directory + "/",) if self.directory else ("",)
 
 
-def plan(inventory: dict, security_level: str = levels.DEFAULT) -> tuple[list[WorkItem], list[dict]]:
+def plan(inventory: dict, security_level: str = levels.DEFAULT,
+         crypto_provider: str = providers.DEFAULT) -> tuple[list[WorkItem], list[dict]]:
     """(work items, unplanned findings with a reason). Every finding is in exactly one of the two.
     security_level renders each item's policy for that NIST level (aegis/levels.py)."""
-    levels.check(security_level)
+    levels.check(security_level); providers.check(crypto_provider)
     groups: dict[tuple, dict] = {}
     unplanned = []
     by_rule = {r: p for p in POLICIES for r in p.accepted_rules}
@@ -201,7 +210,7 @@ def plan(inventory: dict, security_level: str = levels.DEFAULT) -> tuple[list[Wo
             g["ids"].add(f["id"])
     items = []
     for (pid, lang, d), g in sorted(groups.items()):
-        pol = policy_by_id(pid).at_level(security_level)
+        pol = policy_by_id(pid).at_level(security_level, crypto_provider)
         digest = hashlib.sha3_256(f"{pid}|{lang}|{d}".encode()).hexdigest()[:8]
         items.append(WorkItem(f"wi-{digest}", pol, lang, d, tuple(sorted(g["files"])), tuple(sorted(g["ids"]))))
     return items, unplanned

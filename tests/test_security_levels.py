@@ -87,3 +87,53 @@ def test_rule_first_candidate_renders(tmp_path):
     assert c3.template_sha3 != c5.template_sha3
     assert "ml_dsa_87" in c5.files["hybrid_signer.py"] and "ml_dsa_65" not in c5.files["hybrid_signer.py"]
     assert rule_first.candidate(root, item, elig, security_level="L3").template_sha3 == c3.template_sha3
+
+
+# --crypto-provider -----------------------------------------------------------------------------
+from aegis import providers  # noqa: E402
+
+
+def test_pqcrypto_provider_is_identity():
+    for t in (HYBRID_SIGNER, HYBRID_KEX):
+        assert providers.render(t, "pqcrypto") is t
+    for p in POLICIES:
+        assert p.at_level("L3", "pqcrypto") is p
+
+
+@pytest.mark.parametrize("level", ["L3", "L5", "L1"])
+def test_openssl_signer_works_without_pqcrypto(tmp_path, level):
+    src = providers.render(levels.render(HYBRID_SIGNER, level), "openssl")
+    assert "pqcrypto" not in src
+    s = _load(tmp_path, f"ossl_signer_{level}", src).HybridSigner()
+    sig = s.sign(b"payload")
+    assert s.verify(b"payload", sig) and not s.verify(b"payload!", sig)
+    bad = bytearray(sig); bad[-1] ^= 1
+    assert not s.verify(b"payload", bytes(bad))
+
+
+@pytest.mark.parametrize("level", ["L3", "L5"])
+def test_openssl_kex_works(tmp_path, level):
+    src = providers.render(levels.render(HYBRID_KEX, level), "openssl")
+    assert "pqcrypto" not in src
+    kex = _load(tmp_path, f"ossl_kex_{level}", src)
+    a, b = kex.HybridKeyExchange(), kex.HybridKeyExchange()
+    transcript, k1 = a.initiate(b.public_material())
+    assert b.respond(transcript) == k1
+
+
+def test_openssl_refuses_ml_kem_512():
+    with pytest.raises(ValueError, match="ML-KEM-512"):
+        providers.render(levels.render(HYBRID_KEX, "L1"), "openssl")
+
+
+def test_openssl_policy_and_candidate():
+    import os
+    p = POLICIES[0].at_level("L3", "openssl")
+    assert p.id == POLICIES[0].id and "pyca/cryptography" in p.task
+    assert policy_definition(p, "Python")["crypto_provider"] == "openssl"
+    assert "crypto_provider" in policy_definition(p, "Go")  # task text differs too, so the hash must say why
+    root = os.path.join(os.path.dirname(__file__), "..", "examples", "py-token-service")
+    c = rule_first.candidate(root, types.SimpleNamespace(directory=""),
+                             {"findings": [{"pattern": "PY-ED25519-001", "role": "anchor"}]}, crypto_provider="openssl")
+    assert "pqcrypto" not in c.files["hybrid_signer.py"]
+    assert {d["name"] for d in c.new_dependencies} == {"cryptography"}
