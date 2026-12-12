@@ -733,6 +733,17 @@ PY_LOAD_KEY = re.compile(r"^cryptography\.hazmat\.primitives\.serialization\.(?:
 PY_EXTERNAL_FORMAT = ("jwt", "jose", "josepy", "authlib", "cryptography.x509", "ssl", "paramiko", "asyncssh",
                       "OpenSSL", "gnupg", "pgpy", "cryptography.hazmat.primitives.serialization.pkcs7")
 SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
+# `resolved` of the findings the signature-site pass adds (`_PySig.sites`: "sign(<qualified alg>)" ...; `loads`: the
+# qualified key loader). The first Python pass resolves to qualified names or "import <module>" only.
+_SIG_SITE_WHAT = re.compile(r"^(?:sign|verify|encrypt|decrypt|exchange)\(cryptography\.")
+
+
+def is_sig_site_finding(f: dict) -> bool:
+    """Was this finding added by the pyca RSA/ECDSA signature-site pass (`_PySig`)? Such findings are new in this
+    scanner version; the post-patch re-scan of Ed25519 and X25519 items leaves them out (aegis/remediate/rescan.py)."""
+    what = f.get("resolved") or ""
+    return (f.get("parser") == "tree-sitter" and f.get("language") == "Python" and f.get("rule") in SIG_FLAG_RULES
+            and bool(_SIG_SITE_WHAT.match(what) or PY_LOAD_KEY.match(what)))
 
 
 class _PySig:
