@@ -253,6 +253,47 @@ def test_reference_examples_shape():
     assert "2 * math.ceil(" in HYBRID_ECDSA and "ec.ECDSA(" in HYBRID_ECDSA
 
 
+@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
+def test_reference_examples_pass_the_rollout_shape_check(name, tmp_path):
+    """A model that copies the reference example must not HOLD at the rollout shape check."""
+    from aegis import rollout_helper, sig_templates
+    from aegis.remediate import rollout_shape
+    pre, post = tmp_path / "pre", tmp_path / "post"
+    pre.mkdir(); post.mkdir()
+    (post / "signer.py").write_text(getattr(sig_templates, name))
+    (post / rollout_helper.FILENAME).write_text(rollout_helper.source())
+    assert rollout_shape.check(str(pre), str(post), rollout_helper.FILENAME, {}) == []
+
+
+@pytest.mark.parametrize("name", ["HYBRID_RSA", "HYBRID_ECDSA"])
+def test_reference_ml_keypair_survives_races_and_a_missing_public_key(name, tmp_path, monkeypatch):
+    """The ML-DSA secret key is claimed with O_EXCL: a signer that loses the race reloads the winner's pair, and an
+    existing secret key whose public key file is missing is replaced by a fresh, consistent pair."""
+    pytest.importorskip("pqcrypto.sign.ml_dsa_65")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from aegis import sig_templates
+    mod = _load(tmp_path, monkeypatch, "race_" + name.lower(), getattr(sig_templates, name))
+    cls = mod.RSASigner if name == "HYBRID_RSA" else mod.ECDSASigner
+    key = _rsa_key(2048) if name == "HYBRID_RSA" else _ec_key(ec.SECP256R1)
+    key_path = tmp_path / "k.pem"
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()))
+    a, b = cls(str(key_path)), cls(str(key_path))
+    first = a.pqc_public_key_bytes()
+    assert b.pqc_public_key_bytes() == first  # b finds a's pair instead of overwriting it
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "k.pem.mldsa65.pub", "mod"]
+    (tmp_path / "k.pem.mldsa65.pub").unlink()
+    monkeypatch.setattr(mod, "_ORPHAN_WAIT_S", 0.05)  # no concurrent writer here: do not wait the full grace period
+    fresh = cls(str(key_path)).pqc_public_key_bytes()  # orphaned secret key: replaced by a new consistent pair
+    assert len(fresh) == 1952 and fresh != first
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["k.pem", "k.pem.mldsa65", "k.pem.mldsa65.pub", "mod"]
+    monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", "hybrid-only")
+    c = cls(str(key_path))
+    assert c.pqc_public_key_bytes() == fresh and c.verify(b"m", c.sign(b"m")) is True
+
+
 # -- rollout record -------------------------------------------------------------------------------------------------
 
 # The Ed25519 record text at base commit 9a894e4.

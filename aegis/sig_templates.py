@@ -2,7 +2,9 @@
 
 Each is written in the staged shape: the module passes its classical and ML-DSA-65 sign/verify callables to the
 rollout helper (aegis_pqc_rollout.py, installed beside it by Aegis), which owns the mode and the hybrid wire format.
-The examples are hashed into their policy definitions, so editing one changes that policy's signed hash."""
+The verify callables are defs nested in the verifying method and passed by name, the shape the rollout shape check
+(aegis/remediate/rollout_shape.py) accepts. The examples are hashed into their policy definitions, so editing one
+changes that policy's signed hash."""
 
 HYBRID_RSA = '''"""Reference example (Aegis-PQC): staged RSA -> hybrid RSA + ML-DSA-65 (FIPS 204) signing.
 
@@ -10,6 +12,8 @@ The rollout helper owns the mode (AEGIS_PQC_SIGNATURE_MODE) and the hybrid wire 
 only passes it sign/verify callables. The RSA padding and hash are exactly the ones used before.
 The ML-DSA-65 key pair is created lazily and persisted beside the RSA key."""
 import os
+import tempfile
+import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -21,6 +25,7 @@ import aegis_pqc_rollout as rollout
 # Unchanged from the original code: the classical padding and hash objects.
 _PADDING = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH)
 _HASH = hashes.SHA256()
+_ORPHAN_WAIT_S = 2.0  # how long a signer that lost the key-creation race waits for the winner's public key
 
 
 def _spki(public_key):
@@ -28,23 +33,46 @@ def _spki(public_key):
     return public_key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
-def _rsa_verify(public_key):
-    def check(signature, payload):
+def _replace(path, data):
+    """Atomic write: a temporary file in the same directory, then rename over path."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def _load_ml_keypair(key_path, create):
+    """The ML-DSA-65 (public, secret) pair stored beside the classical key, or None (absent and create is False).
+
+    The secret key is claimed with O_EXCL and the public key is written last (temporary file + rename), so a public
+    key file means a complete pair. A signer that loses the race waits for the winner's public key. A secret key that
+    never gets one (its writer died) is replaced by a new pair: ML-DSA public keys are not derived from the secret
+    key here, so the pair is regenerated, never half-reused."""
+    # Raw key files are illustrative: persist the ML-DSA-65 key the same way this repository persists its RSA key.
+    pk_path, sk_path = key_path + ".mldsa65.pub", key_path + ".mldsa65"
+    if not os.path.exists(pk_path) and create:
+        pk, sk = ml_dsa_65.keygen()
         try:
-            public_key.verify(signature, payload, _PADDING, _HASH)
-        except InvalidSignature:
-            return False
-        return True
-    return check
-
-
-def _ml_verify(ml_public_key):
-    if ml_public_key is None:
-        return None  # no ML-DSA-65 key: rollout.verify decides
-    def check(signature, payload):
-        ml_dsa_65.verify(ml_public_key, payload, signature)  # raises on a bad signature
-        return True
-    return check
+            fd = os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            deadline = time.monotonic() + _ORPHAN_WAIT_S
+            while not os.path.exists(pk_path) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            if not os.path.exists(pk_path):
+                _replace(sk_path, bytes(sk))   # orphaned secret key: a fresh pair replaces it
+                _replace(pk_path, bytes(pk))
+        else:
+            with os.fdopen(fd, "wb") as f:
+                f.write(bytes(sk))
+            _replace(pk_path, bytes(pk))
+    if not os.path.exists(pk_path):
+        return None
+    with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
+        return f.read(), g.read()
 
 
 class RSASigner:
@@ -61,19 +89,8 @@ class RSASigner:
         return _spki(self._key.public_key())
 
     def _ml_keypair(self, create):
-        """The ML-DSA-65 (public, secret) pair stored beside the RSA key; created and persisted once, on first need."""
         if self._ml is None:
-            pk_path, sk_path = self._key_path + ".mldsa65.pub", self._key_path + ".mldsa65"
-            if os.path.exists(sk_path):
-                with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
-                    self._ml = (f.read(), g.read())
-            elif create:
-                pk, sk = ml_dsa_65.keygen()
-                with open(pk_path, "wb") as f:
-                    f.write(bytes(pk))
-                with os.fdopen(os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-                    f.write(bytes(sk))
-                self._ml = (bytes(pk), bytes(sk))
+            self._ml = _load_ml_keypair(self._key_path, create)
         return self._ml
 
     def pqc_public_key_bytes(self):
@@ -89,7 +106,20 @@ class RSASigner:
         mode = rollout.mode()
         pair = None if mode == "classical" else self._ml_keypair(create=False)
         public_key = self._key.public_key()
-        return rollout.verify(mode, payload, signature, _rsa_verify(public_key), _ml_verify(pair and pair[0]),
+
+        def verify_classical(sig, p):
+            try:
+                public_key.verify(sig, p, _PADDING, _HASH)
+            except InvalidSignature:
+                return False
+            return True
+
+        def verify_pqc(sig, p):
+            ml_dsa_65.verify(pair[0], p, sig)  # raises on a bad signature
+            return True
+
+        # No ML-DSA-65 key: pass None and rollout.verify decides.
+        return rollout.verify(mode, payload, signature, verify_classical, verify_pqc if pair else None,
                               classical_len=public_key.key_size // 8)
 
 
@@ -105,8 +135,21 @@ class RSAVerifier:
         ml_public_key = self._pqc_public_key
         if ml_public_key is None:
             ml_public_key = rollout.peer_pqc_key(_spki(self._public_key))
-        return rollout.verify(rollout.mode(), payload, signature, _rsa_verify(self._public_key),
-                              _ml_verify(ml_public_key), classical_len=self._public_key.key_size // 8)
+
+        def verify_classical(sig, p):
+            try:
+                self._public_key.verify(sig, p, _PADDING, _HASH)
+            except InvalidSignature:
+                return False
+            return True
+
+        def verify_pqc(sig, p):
+            ml_dsa_65.verify(ml_public_key, p, sig)  # raises on a bad signature
+            return True
+
+        # No ML-DSA-65 key: pass None and rollout.verify decides.
+        return rollout.verify(rollout.mode(), payload, signature, verify_classical,
+                              verify_pqc if ml_public_key else None, classical_len=self._public_key.key_size // 8)
 '''
 
 HYBRID_ECDSA = '''"""Reference example (Aegis-PQC): staged ECDSA -> hybrid ECDSA + ML-DSA-65 (FIPS 204) signing.
@@ -117,6 +160,8 @@ ECDSA signatures are randomised: compare verification results, never signature b
 The ML-DSA-65 key pair is created lazily and persisted beside the EC key."""
 import math
 import os
+import tempfile
+import time
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -127,6 +172,7 @@ import aegis_pqc_rollout as rollout
 
 # Unchanged from the original code: the classical signature algorithm and hash.
 _ALGORITHM = ec.ECDSA(hashes.SHA256())
+_ORPHAN_WAIT_S = 2.0  # how long a signer that lost the key-creation race waits for the winner's public key
 
 
 def _spki(public_key):
@@ -139,23 +185,46 @@ def _der_len(public_key):
     return (8, 2 * math.ceil(public_key.curve.key_size / 8) + 9)
 
 
-def _ecdsa_verify(public_key):
-    def check(signature, payload):
+def _replace(path, data):
+    """Atomic write: a temporary file in the same directory, then rename over path."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def _load_ml_keypair(key_path, create):
+    """The ML-DSA-65 (public, secret) pair stored beside the classical key, or None (absent and create is False).
+
+    The secret key is claimed with O_EXCL and the public key is written last (temporary file + rename), so a public
+    key file means a complete pair. A signer that loses the race waits for the winner's public key. A secret key that
+    never gets one (its writer died) is replaced by a new pair: ML-DSA public keys are not derived from the secret
+    key here, so the pair is regenerated, never half-reused."""
+    # Raw key files are illustrative: persist the ML-DSA-65 key the same way this repository persists its EC key.
+    pk_path, sk_path = key_path + ".mldsa65.pub", key_path + ".mldsa65"
+    if not os.path.exists(pk_path) and create:
+        pk, sk = ml_dsa_65.keygen()
         try:
-            public_key.verify(signature, payload, _ALGORITHM)
-        except InvalidSignature:
-            return False
-        return True
-    return check
-
-
-def _ml_verify(ml_public_key):
-    if ml_public_key is None:
-        return None  # no ML-DSA-65 key: rollout.verify decides
-    def check(signature, payload):
-        ml_dsa_65.verify(ml_public_key, payload, signature)  # raises on a bad signature
-        return True
-    return check
+            fd = os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            deadline = time.monotonic() + _ORPHAN_WAIT_S
+            while not os.path.exists(pk_path) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            if not os.path.exists(pk_path):
+                _replace(sk_path, bytes(sk))   # orphaned secret key: a fresh pair replaces it
+                _replace(pk_path, bytes(pk))
+        else:
+            with os.fdopen(fd, "wb") as f:
+                f.write(bytes(sk))
+            _replace(pk_path, bytes(pk))
+    if not os.path.exists(pk_path):
+        return None
+    with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
+        return f.read(), g.read()
 
 
 class ECDSASigner:
@@ -172,19 +241,8 @@ class ECDSASigner:
         return _spki(self._key.public_key())
 
     def _ml_keypair(self, create):
-        """The ML-DSA-65 (public, secret) pair stored beside the EC key; created and persisted once, on first need."""
         if self._ml is None:
-            pk_path, sk_path = self._key_path + ".mldsa65.pub", self._key_path + ".mldsa65"
-            if os.path.exists(sk_path):
-                with open(pk_path, "rb") as f, open(sk_path, "rb") as g:
-                    self._ml = (f.read(), g.read())
-            elif create:
-                pk, sk = ml_dsa_65.keygen()
-                with open(pk_path, "wb") as f:
-                    f.write(bytes(pk))
-                with os.fdopen(os.open(sk_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-                    f.write(bytes(sk))
-                self._ml = (bytes(pk), bytes(sk))
+            self._ml = _load_ml_keypair(self._key_path, create)
         return self._ml
 
     def pqc_public_key_bytes(self):
@@ -200,7 +258,20 @@ class ECDSASigner:
         mode = rollout.mode()
         pair = None if mode == "classical" else self._ml_keypair(create=False)
         public_key = self._key.public_key()
-        return rollout.verify(mode, payload, signature, _ecdsa_verify(public_key), _ml_verify(pair and pair[0]),
+
+        def verify_classical(sig, p):
+            try:
+                public_key.verify(sig, p, _ALGORITHM)
+            except InvalidSignature:
+                return False
+            return True
+
+        def verify_pqc(sig, p):
+            ml_dsa_65.verify(pair[0], p, sig)  # raises on a bad signature
+            return True
+
+        # No ML-DSA-65 key: pass None and rollout.verify decides.
+        return rollout.verify(mode, payload, signature, verify_classical, verify_pqc if pair else None,
                               classical_len=_der_len(public_key))
 
 
@@ -216,6 +287,19 @@ class ECDSAVerifier:
         ml_public_key = self._pqc_public_key
         if ml_public_key is None:
             ml_public_key = rollout.peer_pqc_key(_spki(self._public_key))
-        return rollout.verify(rollout.mode(), payload, signature, _ecdsa_verify(self._public_key),
-                              _ml_verify(ml_public_key), classical_len=_der_len(self._public_key))
+
+        def verify_classical(sig, p):
+            try:
+                self._public_key.verify(sig, p, _ALGORITHM)
+            except InvalidSignature:
+                return False
+            return True
+
+        def verify_pqc(sig, p):
+            ml_dsa_65.verify(ml_public_key, p, sig)  # raises on a bad signature
+            return True
+
+        # No ML-DSA-65 key: pass None and rollout.verify decides.
+        return rollout.verify(rollout.mode(), payload, signature, verify_classical,
+                              verify_pqc if ml_public_key else None, classical_len=_der_len(self._public_key))
 '''
