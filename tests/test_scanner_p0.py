@@ -153,16 +153,16 @@ def test_every_finding_has_confidence_and_tests_do_not_rank(tmp_path):
 
 def test_policy_and_scope_hashes_pinned():
     """Policy hashes change only with a deliberate precondition change (P1 item 6 added anchor_evidence and
-    min_confidence; the guard-free Python seeds changed the Python ones); scope hashes are unchanged."""
+    min_confidence; the guard-free Python seeds changed the Python ones; the v2 domain-separated hybrid templates changed all three); scope hashes are unchanged."""
     from aegis import scope
     from aegis.remediate.workitems import POLICIES, policy_sha3
     got = {(p.id, lang): policy_sha3(p, lang, "cutover")[:16] for p in POLICIES for lang in p.languages}
-    assert got == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Go"): "724db1f3dd0e8c23",
-                   ("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "aa9fbdd59198da6c",
-                   ("ED25519 -> HYBRID-ED25519-MLDSA65", "Rust"): "3d16a27522970333",
+    assert got == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Go"): "fac9f9a99052fc96",
+                   ("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "664e822cf44a93de",
+                   ("ED25519 -> HYBRID-ED25519-MLDSA65", "Rust"): "29bedb6503729088",
                    ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "27a7358d528d401c"}
     staged = {(p.id, "Python"): policy_sha3(p, "Python", "staged")[:16] for p in POLICIES if "Python" in p.languages}
-    assert staged == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "be45f4554b5b9a67",
+    assert staged == {("ED25519 -> HYBRID-ED25519-MLDSA65", "Python"): "5a884fb98a9251c2",
                       ("X25519 -> HYBRID-X25519-MLKEM768", "Python"): "447ed93e3adafbfd"}  # staged (pilot-v3 default)
     assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2")).sha3.startswith("704b6be44accb9ae")  # frozen
     assert scope.load(scope.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v3")).sha3.startswith("08812d8e652db613")  # frozen

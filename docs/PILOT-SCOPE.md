@@ -11,8 +11,8 @@ Aegis migrates only the exact code patterns listed here, only when every finding
 
 | Policy (hash) | Language | Pattern | Matches (regex on the finding's code text) | Allowed new dependencies |
 |---|---|---|---|---|
-| ED25519 -> HYBRID-ED25519-MLDSA65 (`be45f4554b5b9a67`) | Python | `PY-ED25519-001`: pyca/cryptography Ed25519: import of the ed25519 module or use of Ed25519PrivateKey / Ed25519PublicKey | `\bcryptography\.hazmat\.primitives\.asymmetric(?:\.ed25519\b\|\s+import\s+.*\bed25519\b)\|\b(?:ed25519\.)?Ed25519(?:PrivateKey\|PublicKey)\b` | `pqcrypto`, `cryptography` |
-| ED25519 -> HYBRID-ED25519-MLDSA65 (`3d16a27522970333`) | Rust | `RS-ED25519-001`: ed25519-dalek crate use | `\bed25519_dalek\b` | `ml-dsa`, `ml-kem`, `sha2`, `sha3`, `aws-lc-rs` |
+| ED25519 -> HYBRID-ED25519-MLDSA65 (`5a884fb98a9251c2`) | Python | `PY-ED25519-001`: pyca/cryptography Ed25519: import of the ed25519 module or use of Ed25519PrivateKey / Ed25519PublicKey | `\bcryptography\.hazmat\.primitives\.asymmetric(?:\.ed25519\b\|\s+import\s+.*\bed25519\b)\|\b(?:ed25519\.)?Ed25519(?:PrivateKey\|PublicKey)\b` | `pqcrypto`, `cryptography` |
+| ED25519 -> HYBRID-ED25519-MLDSA65 (`29bedb6503729088`) | Rust | `RS-ED25519-001`: ed25519-dalek crate use | `\bed25519_dalek\b` | `ml-dsa`, `ml-kem`, `sha2`, `sha3`, `aws-lc-rs` |
 
 ## Eligibility evidence
 

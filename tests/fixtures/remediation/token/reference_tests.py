@@ -22,7 +22,7 @@ def test_signature_kind_per_mode(monkeypatch):
     s = _svc(monkeypatch)
     for mode, hybrid in (("classical", False), ("accept-both", False), ("sign-hybrid", True), ("hybrid-only", True)):
         monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", mode)
-        assert s.sign(b"m").startswith(b"AEGIS-HYBRID-1") is hybrid
+        assert s.sign(b"m").startswith(b"AEGIS-HYBRID-2") is hybrid
         assert (len(s.sign(b"m")) == 64) is (not hybrid)
 @pytest.mark.parametrize("mode", ("accept-both", "sign-hybrid"))
 def test_accepts_both_kinds(monkeypatch, mode):
@@ -46,7 +46,7 @@ def test_tampered_halves_rejected(monkeypatch, mode):
     h = bytearray(_hybrid_sig(monkeypatch, s, b"m"))
     monkeypatch.setenv("AEGIS_PQC_SIGNATURE_MODE", mode)
     pqc = bytearray(h); pqc[-1] ^= 1
-    ed = bytearray(h); ed[len(b"AEGIS-HYBRID-1") + 2] ^= 1
+    ed = bytearray(h); ed[len(b"AEGIS-HYBRID-2") + 2] ^= 1
     assert s.verify(b"m", bytes(pqc)) is False and s.verify(b"m", bytes(ed)) is False
     assert s.verify(b"m", bytes(h)) is True
 def test_hybrid_from_another_key_rejected(monkeypatch):

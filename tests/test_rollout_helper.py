@@ -292,11 +292,11 @@ def test_install_rejects_symlink_escape(tmp_path):
 
 # Pinned on purpose: any change to the helper must update this literal and bump HELPER_VERSION consciously
 # (deployed copies are identified by version and SHA3 in signed rollout records).
-HELPER_SHA3 = "1dd90cf3d073a53d3dcf62e5937ba783c79f3df8a0d27d316d758069d9b2bdd1"
+HELPER_SHA3 = "e15dc9db4b8c0546ffeb37d811c1cb24d31aa88f5a2c6538a781f0643256570d"
 
 
 def test_helper_source_and_version_pinned(r):
     from aegis import rollout_helper
     assert hashlib.sha3_256(HELPER_PATH.read_bytes()).hexdigest() == HELPER_SHA3
     assert rollout_helper.SHA3 == HELPER_SHA3
-    assert r.HELPER_VERSION == "1"
+    assert r.HELPER_VERSION == "2"
