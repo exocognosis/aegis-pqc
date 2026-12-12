@@ -385,3 +385,29 @@ def test_non_pyca_rsa_and_ecdsa_findings_are_flagged(tmp_path):
         "a/pyca.py": RSA_SIGNER})
     assert by["a/rsa_lib.py"] and all("non_pyca" in f["context_flags"] for f in by["a/rsa_lib.py"])
     assert by["a/pyca.py"] and not any("non_pyca" in f["context_flags"] for f in by["a/pyca.py"])
+
+
+# ---------------------------------------------------------------- external formats (review M1)
+
+def test_jwcrypto_flags_external_format(tmp_path):
+    src = EC_HEAD + "from jwcrypto import jwk\n\n\ndef issue():\n    return jwk.JWK.from_pyca(ec.generate_private_key(ec.SECP256R1()))\n"
+    assert _all_flagged(_scan(tmp_path, src), "ECDSA", "external_format")
+
+
+def test_google_auth_jwt_flags_external_format(tmp_path):
+    src = RSA_SIGNER + "from google.auth import jwt\n"
+    assert _all_flagged(_scan(tmp_path, src), "RSA_KEYGEN", "external_format")
+    src = RSA_SIGNER + "import google.auth.jwt\n"
+    assert _all_flagged(_scan(tmp_path, src, name="other.py"), "RSA_KEYGEN", "external_format")
+
+
+def test_standard_format_libraries_flag_external_format(tmp_path):
+    for i, mod in enumerate(("jwcrypto", "joserfc", "signxml", "cose", "pycose", "fido2", "webauthn", "asn1crypto",
+                             "pyhanko", "endesive", "python_jose.jose", "app.jose")):
+        src = RSA_SIGNER + f"import {mod}\n"
+        assert _all_flagged(_scan(tmp_path, src, name=f"m{i}.py"), "RSA_KEYGEN", "external_format"), mod
+
+
+def test_a_module_merely_named_like_jwt_does_not_flag(tmp_path):
+    fs = _scan(tmp_path, RSA_SIGNER + "import jwtools\nimport app.jose_helpers\n")
+    assert fs and not any("external_format" in f["context_flags"] for f in fs)

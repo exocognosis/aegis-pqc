@@ -729,9 +729,13 @@ PY_DERIVE_EC, PY_PREHASHED, PY_SECP256K1 = (_PYCA_ASYM + "ec.derive_private_key"
                                             _PYCA_ASYM + "ec.SECP256K1")
 PY_LOAD_KEY = re.compile(r"^cryptography\.hazmat\.primitives\.serialization\.(?:\w+\.)?load_\w+_(?:private|public)_key$")
 # Imports that make a file's signatures part of a standard format verified outside the repository (JWT/JOSE, X.509,
-# TLS, SSH, OpenPGP, PKCS#7). Matched on imported module names, with their submodules.
+# TLS, SSH, OpenPGP, PKCS#7, XML-DSig, COSE, WebAuthn/FIDO2, PDF signatures). Matched on imported module names, with
+# their submodules; any dotted component equal to one of PY_EXTERNAL_FORMAT_PARTS (`google.auth.jwt`) also counts.
 PY_EXTERNAL_FORMAT = ("jwt", "jose", "josepy", "authlib", "cryptography.x509", "ssl", "paramiko", "asyncssh",
-                      "OpenSSL", "gnupg", "pgpy", "cryptography.hazmat.primitives.serialization.pkcs7")
+                      "OpenSSL", "gnupg", "pgpy", "cryptography.hazmat.primitives.serialization.pkcs7",
+                      "jwcrypto", "joserfc", "signxml", "cose", "pycose", "fido2", "webauthn", "asn1crypto", "pyhanko",
+                      "endesive")
+PY_EXTERNAL_FORMAT_PARTS = frozenset({"jwt", "jose"})
 # PyCryptodome encryption modules: RSA findings in a file importing one are not a signature site.
 PY_CIPHER_MODULES = ("Crypto.Cipher", "Cryptodome.Cipher")
 PY_PYCA = "cryptography.hazmat"
@@ -835,7 +839,8 @@ class _PySig:
                 mods = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
             else:
                 mods = []
-            if any(m == p or m.startswith(p + ".") for m in mods for p in PY_EXTERNAL_FORMAT):
+            if any(m == p or m.startswith(p + ".") for m in mods for p in PY_EXTERNAL_FORMAT) \
+                    or any(PY_EXTERNAL_FORMAT_PARTS.intersection(m.split(".")) for m in mods):
                 self.file.add("external_format")
             if any(m == p or m.startswith(p + ".") for m in mods for p in PY_CIPHER_MODULES):
                 self.file_rsa.add("non_signature")  # PyCryptodome encryption (PKCS1_OAEP, PKCS1_v1_5)

@@ -21,3 +21,5 @@
   a file that names secp256k1 outside a comment (any library, any spelling); and `non_pyca` on both rules in a file
   that does not import `cryptography.hazmat` (PyCryptodome, python-ecdsa, rsa ...). The RSA/ECDSA policies forbid
   `non_pyca` too.
+- `external_format` also covers any import with a dotted component `jwt` or `jose` (`google.auth.jwt`) and
+  `jwcrypto`, `joserfc`, `signxml`, `cose`, `pycose`, `fido2`, `webauthn`, `asn1crypto`, `pyhanko` and `endesive`.
