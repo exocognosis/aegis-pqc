@@ -130,3 +130,64 @@ def hold_reason(found: list[Violation], limit: int = 5) -> str:
     return (f"size budget: {len(found)} declared limit(s) cannot hold the hybrid artifact: {shown}{more}. "
             f"Needs architectural review (schema migration, protocol limit or transport change); a patch to the "
             f"crypto call site cannot fix it")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Size assumptions in code: not a HOLD (the patch can and must fix them), but sites the model is told about. A check
+# that a signature is 64 bytes, a buffer sized for an Ed25519 key, a fixed-width pack format: each still compiles
+# and passes tests with the classical artifact, then breaks on the first hybrid one.
+
+CLASSICAL_BYTES = {
+    "ED25519": {"signature": 64, "public_key": 32},
+    "ECDH_X25519": {"public_key": 32, "ciphertext": 32},
+}
+COOKIE_MAX = 4096  # the per-cookie limit browsers enforce (RFC 6265 section 6.1 minimum)
+_LIB_SIZE = {
+    "ED25519": re.compile(r"\bed25519\.(SignatureSize|PublicKeySize)\b|\b(SIGNATURE_LENGTH|PUBLIC_KEY_LENGTH)\b"),
+    "ECDH_X25519": re.compile(r"\bX25519_?(?:KEY|PUBLIC_KEY)_?(?:SIZE|LEN|LENGTH)\b|\bcurve25519\.(?:PointSize|ScalarSize)\b",
+                              re.I),
+}
+_SIZE_CTX = (r"len\(\s*{n}\w*\s*\)\s*(?:==|!=|<|>|<=|>=)\s*{v}\b",   # len(sig) == 64
+             r"\.len\(\)\s*(?:==|!=|<|>|<=|>=)\s*{v}\b",              # sig.len() != 64
+             r"\[\s*{v}\s*\]\s*byte\b", r"\[\s*u8\s*;\s*{v}\s*\]",     # [64]byte, [u8; 64]
+             r"make\(\s*\[\]byte\s*,\s*{v}\s*\)",                      # make([]byte, 64)
+             r"['\"][<>!=@]?\w*?{v}s\w*['\"]",                         # struct format "64s"
+             r"\[\s*:?\s*{v}\s*:?\s*\]")                               # sig[:64], sig[64:]
+_COOKIE = re.compile(r"set_cookie\s*\(|SetCookie\s*\(|Set-Cookie|\.cookies\.set\s*\(|http\.Cookie\s*\{", re.I)
+
+
+def assumption_sites(root: str, directory: str, rule: str, limit: int = 20) -> list[str]:
+    """`path:line: code  -- why` for each line under `directory` that hard-codes a classical artifact size (or sets a
+    cookie in a file that signs) the hybrid artifact of `rule` will not fit. Heuristic: the line must name the
+    artifact (signature / public key / ciphertext / token) or use the library's own size constant."""
+    sizes, classical = HYBRID_BYTES.get(rule), CLASSICAL_BYTES.get(rule)
+    if not sizes or not classical:
+        return []
+    out: list[str] = []
+    for rel, path in _files(root, directory):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        signs = _CRYPTO_CALL.search(text) is not None
+        for i, line in enumerate(text.splitlines(), 1):
+            why = None
+            if _LIB_SIZE[rule].search(line):
+                why = "uses the classical library's fixed size constant"
+            else:
+                for kind, v in classical.items():
+                    if kind not in sizes or not (_KIND_WORDS[kind].search(line) or
+                                                 (kind == "signature" and _KIND_WORDS["token"].search(line))):
+                        continue
+                    if any(re.search(p.format(n=r"\w*", v=v), line) for p in _SIZE_CTX):
+                        why = f"assumes the classical {kind.replace('_', ' ')} size ({v} bytes); the hybrid one is {sizes[kind]}"
+                        break
+            if why is None and signs and "signature" in sizes and _COOKIE.search(line):
+                why = (f"sets a cookie in a file that signs: a hybrid signature is {b64_len(sizes['signature'])} base64 "
+                       f"characters, over the {COOKIE_MAX}-byte per-cookie limit")
+            if why:
+                out.append(f"{rel}:{i}: {line.strip()[:120]}  -- {why}")
+                if len(out) >= limit:
+                    return out
+    return out
