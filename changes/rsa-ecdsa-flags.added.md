@@ -12,3 +12,6 @@
   `Encoding.OpenSSH`), `prehashed` (`utils.Prehashed(...)`) and `curve_secp256k1` (`ECDSA` only).
 - `RSA_KEYGEN` and `ECDSA` join the already-hybrid rules: in any language, such a finding in a file that uses
   ML-KEM/ML-DSA is flagged `already_hybrid` and is inventoried, never planned.
+- `mixed_signature` on `RSA_KEYGEN`/`ECDSA` findings in a Python file that also holds a code finding (not a
+  comment, string literal or test file) of another signature rule (`ED25519`, `RSA_KEYGEN`, `ECDSA`, `DSA_DH`):
+  the RSA/ECDSA policies forbid it, so a file mixing signature schemes HOLDs before any model call.

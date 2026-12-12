@@ -88,9 +88,9 @@ _PY_RSA_IMPORT = (r"\bcryptography\.hazmat\.primitives\.asymmetric"
                   r"(?:\.(?:rsa|padding)\b|\s+import\s+.*\b(?:rsa|padding)\b)")
 _PY_EC_IMPORT = r"\bcryptography\.hazmat\.primitives\.asymmetric(?:\.ec\b|\s+import\s+.*\bec\b)"
 # RSA/ECDSA (design 2026-12-11 section 2): sites that are not a signature, sit in an externally fixed format, sign a
-# prehashed digest or use secp256k1 HOLD before any model call.
+# prehashed digest, use secp256k1 or share a file with another signature scheme HOLD before any model call.
 _SIG_FLAGS = DEFAULT_FORBIDDEN_FLAGS + (
-    "non_signature", "external_format", "prehashed", "curve_secp256k1")
+    "non_signature", "external_format", "prehashed", "curve_secp256k1", "mixed_signature")
 
 POLICIES = (
     Policy("ED25519 -> HYBRID-ED25519-MLDSA65", "ED25519",

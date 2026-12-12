@@ -85,6 +85,7 @@
     "Signatures in a standard format that software outside the repository checks (JWT RS256/ES256/PS256, X.509, TLS, SSH, PGP, CMS): the item HOLDs as `external_format`.",
     "Prehashed signing (`utils.Prehashed`): the item HOLDs as `prehashed`, because ML-DSA signs the message, not a digest.",
     "ECDSA on the secp256k1 curve: the item HOLDs as `curve_secp256k1`.",
+    "A Python file that signs with RSA or ECDSA and also with another signature scheme (Ed25519, RSA, ECDSA, DSA): the RSA/ECDSA item HOLDs as `mixed_signature`.",
     "Go, Rust and TypeScript RSA and ECDSA are not in this pilot version.",
     "Ed25519 used through any library or wrapper other than pyca/cryptography (PyNaCl, ed25519 package, home-grown wrappers): the item HOLDs on an unrecognised construct.",
     "A work item with no anchor (only string literals or code that matches no pattern), with a string literal that is a protocol or algorithm identifier (`wire_identifier`: SSH key types and KEX names, JOSE crv/alg values), or with a file that cannot be parsed: the item HOLDs before any model call.",

@@ -91,3 +91,51 @@ def test_rsa_ecdsa_item_judges_only_its_own_rule(tmp_path):
     assert [(s.symbol, s.kind) for s in left] == [("a", "sign")]
     left = _uncovered(tmp_path / "e", MIXED, MIXED, "svc/signer.py", ("ECDSA",))
     assert [(s.symbol, s.kind) for s in left] == [("b", "sign")]
+
+
+# ---------------------------------------------------------------- mixed_signature (ruling 15)
+
+def _flags(tmp_path, src, rel="svc/signer.py"):
+    root = _tree(tmp_path, "scan", {rel: src})
+    return [(f["line"], f["rule"], f["context_flags"]) for f in scan_path(root)["findings"] if f["file"] == rel]
+
+
+def test_mixed_signature_flags_rsa_and_ecdsa_in_a_mixed_file(tmp_path):
+    fs = _flags(tmp_path, MIXED)
+    assert {r for _l, r, _f in fs} == {"RSA_KEYGEN", "ECDSA"}
+    assert all("mixed_signature" in fl for _l, _r, fl in fs), fs
+
+
+def test_mixed_signature_with_ed25519_flags_only_rsa_ecdsa(tmp_path):
+    fs = _flags(tmp_path, ED_RSA)
+    assert all(("mixed_signature" in fl) == (r in ("RSA_KEYGEN", "ECDSA")) for _l, r, fl in fs), fs
+    assert {r for _l, r, _f in fs} == {"ED25519", "RSA_KEYGEN"}
+
+
+def test_no_mixed_signature_for_one_scheme_or_a_mention(tmp_path):
+    rsa_only = ("from cryptography.hazmat.primitives import hashes\n"
+                "from cryptography.hazmat.primitives.asymmetric import padding\n\n\n"
+                "def a(k, d):\n    # was ECDSA before; see ed25519 notes\n"
+                "    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())\n")
+    fs = _flags(tmp_path, rsa_only)
+    assert fs and not any("mixed_signature" in fl for _l, _r, fl in fs), fs
+    # Another scheme only in a test file is not a code finding.
+    root = _tree(tmp_path, "t", {"tests/test_mixed.py": MIXED})
+    assert not any("mixed_signature" in f["context_flags"] for f in scan_path(root)["findings"])
+
+
+def test_mixed_rsa_ecdsa_file_holds_before_any_model_call(tmp_path):
+    import test_remediate as tr
+    from aegis.remediate.orchestrator import Budgets, Orchestrator
+    from aegis.sandbox import SandboxRunner
+    src = _tree(tmp_path, "before", {"svc/__init__.py": "", "svc/signer.py": MIXED,
+                                     "tests/test_ok.py": "def test_ok():\n    assert True\n"})
+    port = tr.RecordedPort([])
+    o = Orchestrator(port, SandboxRunner(backend="none"), Budgets(patch_attempts=1, test_attempts=1),
+                     allow_unsandboxed=True)
+    rec = o.run(src, str(tmp_path / "out"))
+    assert port.calls == []
+    assert sorted(it["policy"] for it in rec["items"]) == ["ECDSA -> HYBRID-ECDSA-MLDSA65",
+                                                           "RSA -> HYBRID-RSA-MLDSA65"]
+    for it in rec["items"]:
+        assert it["verdict"].startswith("HOLD - precondition failed") and "mixed_signature" in it["verdict"], it

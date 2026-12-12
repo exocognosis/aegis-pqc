@@ -561,4 +561,20 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
             f["evidence"] = evidence
             f["context_flags"] = sorted(flags)
             f["confidence"] = confidence(evidence, flags)
+        if language == "Python":
+            _mark_mixed_signature(fs)
     return findings
+
+
+# A file that signs with more than one scheme: its RSA/ECDSA findings HOLD the RSA/ECDSA items before any model call
+# (ledger ruling 15). Only code findings count: not comments, string literals or test files.
+MIXED_SIGNATURE_RULES = ("ED25519", "RSA_KEYGEN", "ECDSA", "DSA_DH")
+
+
+def _mark_mixed_signature(fs: list) -> None:
+    from .ts_detect import SIG_FLAG_RULES
+    code = {f["rule"] for f in fs if f["rule"] in MIXED_SIGNATURE_RULES
+            and not set(f["context_flags"]) & {"comment", "string_literal", "test"}}
+    for f in fs:
+        if f["rule"] in SIG_FLAG_RULES and "comment" not in f["context_flags"] and code - {f["rule"]}:
+            f["context_flags"] = sorted(f["context_flags"] + ["mixed_signature"])
