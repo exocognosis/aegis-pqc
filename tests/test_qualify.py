@@ -317,3 +317,15 @@ def test_remediate_cli_answer_book(tmp_path, capsys, aegis_home):
     rec = json.load(open(tmp_path / "r1" / "remediation-run.json"))
     assert rec["model"]["provider"] == "answer-book" and rec["scope"]["sha3"] == scopes.load().sha3
     assert [it["verdict"] for it in rec["items"]] == ["SHIP"] and not pending(str(book))
+
+
+def test_remediate_cli_only_marks_other_items_not_requested(tmp_path, aegis_home):
+    """Roadmap 1.1: `--only` (used by `aegis supervisor`) runs just the named item."""
+    from aegis.cli import main
+    repo = os.path.join(_root("token"), "before")
+    opts = ["--sandbox", "none", "--allow-unsandboxed", "--rollout", "cutover"]
+    empty = tmp_path / "empty"; empty.mkdir()
+    assert main(["remediate", repo, "--out", str(tmp_path / "r"), "--answers", str(empty), "--only", "wi-nope",
+                 *opts]) == 1
+    rec = json.load(open(tmp_path / "r" / "remediation-run.json"))
+    assert rec["items"] and all(it["verdict"].startswith("NOT REQUESTED") for it in rec["items"])

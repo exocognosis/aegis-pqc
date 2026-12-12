@@ -370,6 +370,7 @@ def test_surviving_mutants_are_fed_back_then_killed(tmp_path):
     assert it["verdict"] == "SHIP" and it["test_attempts"] == 2 and it["survivors"] == []
     fb = port.calls[2]["user"]
     assert "survived your tests" in fb and "accept-all" in fb or "strip-pqc-verify" in fb
+    assert "Surviving mutant diffs" in fb and "--- mutant " in fb and "\n+" in fb  # roadmap 1.3: the change itself
 
 
 def test_survivors_after_budget_hold_for_human_review(tmp_path):
