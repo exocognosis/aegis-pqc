@@ -292,7 +292,7 @@ def test_install_rejects_symlink_escape(tmp_path):
 
 # Pinned on purpose: any change to the helper must update this literal and bump HELPER_VERSION consciously
 # (deployed copies are identified by version and SHA3 in signed rollout records).
-HELPER_SHA3 = "01a5492be67626f0450443204c916eaea555d6424729fe19e65799401c3e6c48"
+HELPER_SHA3 = "81c4008276c580e962d077a2b967004639457085fc43666795f7893fda9b75d0"
 
 
 def test_helper_source_and_version_pinned(r):
@@ -345,3 +345,13 @@ def test_peer_key_raw_hex_still_wins(r, tmp_path, monkeypatch):
     f.write_text(json.dumps({hashlib.sha256(b"k").hexdigest(): "bb", b"k".hex(): "aa"}))
     monkeypatch.setenv(r.PEER_KEYS_SETTING, str(f))
     assert r.peer_pqc_key(b"k") == b"\xaa"
+
+
+def test_sign_is_described_in_scheme_neutral_terms(r):
+    """Helper v2 signs Ed25519, RSA and ECDSA: sign() speaks of the classical signature (review M2)."""
+    import ast
+    import inspect
+    doc = inspect.getdoc(r.sign)
+    assert "classical" in doc and "Ed25519" not in doc
+    names = {n.id for n in ast.walk(ast.parse(inspect.getsource(r.sign))) if isinstance(n, ast.Name)}
+    assert "ed_sig" not in names and "classical_sig" in names

@@ -49,12 +49,12 @@ def mode():
 
 
 def sign(mode, payload, sign_classical, sign_pqc):
-    """Sign payload. classical/accept-both: bare Ed25519 signature. Otherwise: hybrid blob."""
+    """Sign payload. classical/accept-both: the bare classical signature. Otherwise: hybrid blob."""
     _check(mode)
-    ed_sig = sign_classical(payload)
+    classical_sig = sign_classical(payload)
     if mode in ("classical", "accept-both"):
-        return ed_sig
-    return PREFIX + struct.pack(">H", len(ed_sig)) + ed_sig + sign_pqc(payload)
+        return classical_sig
+    return PREFIX + struct.pack(">H", len(classical_sig)) + classical_sig + sign_pqc(payload)
 
 
 def _int(n):
