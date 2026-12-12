@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Work in `/Users/rickglenn/Developer/aegis-pqc-sig` (branch `feat/rsa-ecdsa-staged`, based on `feat/pilot-v5`). Never touch `/Users/rickglenn/Developer/aegis-pqc`.
-- Run Python as `python -m` from the worktree root. Test interpreter: `/private/tmp/claude-501/-Users-rickglenn-Developer-aegis-pqc/46c1c309-c7d3-4457-9f64-b38b547c0f65/scratchpad/devvenv/bin/python` (alias `PY` below). Never `python -c` from another checkout.
+- Work in a separate worktree on branch `feat/rsa-ecdsa-staged` (based on `feat/pilot-v5`); never in the main checkout.
+- Run Python as `python -m` from the worktree root. Test interpreter: a dev venv with the project installed (alias `PY` below). Never `python -c` from another checkout.
 - Policy ids verbatim: `RSA -> HYBRID-RSA-MLDSA65` (rule `RSA_KEYGEN`, pattern `PY-RSA-SIG-001`), `ECDSA -> HYBRID-ECDSA-MLDSA65` (rule `ECDSA`, pattern `PY-ECDSA-001`). Python only.
 - Flags verbatim: `non_signature`, `external_format`, `prehashed`, `curve_secp256k1`.
 - Helper: `HELPER_VERSION = "2"`, `PREFIX = b"AEGIS-HYBRID-1"` unchanged, layout `PREFIX + u16 len + classical + ml_sig` unchanged, `verify(..., classical_len=64)` default.
