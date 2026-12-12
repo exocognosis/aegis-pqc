@@ -291,3 +291,16 @@ def test_ecdh_in_an_attribute_flags_every_ecdsa_finding(tmp_path):
     fs = _scan(tmp_path, src)
     assert _all_flagged(fs, "ECDSA", "non_signature")
     assert all("non_signature" not in f["context_flags"] for f in fs if f["rule"] == "RSA_KEYGEN")
+
+
+def test_rsa_keygen_outside_tests_plans_an_item(tmp_path):
+    """AST-only findings carry their language, so planning a repo that generates an RSA key in non-test code yields
+    an RSA work item instead of raising KeyError('language')."""
+    from aegis.remediate.workitems import plan
+    src = "from cryptography.hazmat.primitives.asymmetric import rsa\n\n\ndef make_key():\n    return rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+    (tmp_path / "keys.py").write_text(src)
+    inv = scan_path(str(tmp_path))
+    ast_only = [f for f in inv["findings"] if f.get("source") == "ast"]
+    assert ast_only and all(f["language"] == "Python" for f in ast_only)
+    items, _ = plan(inv)
+    assert [(w.policy.id, w.files) for w in items] == [("RSA -> HYBRID-RSA-MLDSA65", ("keys.py",))]
