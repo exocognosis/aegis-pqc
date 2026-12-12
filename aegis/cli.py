@@ -571,6 +571,9 @@ def remediate_cmd(argv):
     ap.add_argument("--rollout", choices=["staged", "cutover"],
                     help="rollout strategy for Python Ed25519 signature items (default: from scope (staged in pilot-v3)); "
                          "Go, Rust and key-exchange items are always cutover")
+    ap.add_argument("--security-level", choices=["L1", "L3", "L5"], default="L3",
+                    help="NIST security level of the migration output: L1 = ML-DSA-44 / ML-KEM-512, L3 (default) = "
+                         "ML-DSA-65 / ML-KEM-768, L5 = ML-DSA-87 / ML-KEM-1024 (NIST category 5 parameter sets)")
     ap.add_argument("--scope-override", metavar="REASON",
                     help="let out-of-scope items proceed (never failed policy preconditions); the reason is "
                          "logged in the run record and signed into each bundle, and verifiers reject it by default")
@@ -615,7 +618,7 @@ def remediate_cmd(argv):
         pre=Orchestrator(None, runner, Budgets(), allow_unsandboxed=a.allow_unsandboxed, scope=sc,
                          scope_override=a.scope_override,
                          rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
-                         **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
+                         security_level=a.security_level, **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
         ready=[i for i in (pre.get("ready") or []) if not a.only or i in a.only]
         if not ready:
             for r in pre.get("items") or []:
@@ -629,7 +632,7 @@ def remediate_cmd(argv):
                    Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
-                   max_baseline_failures=a.max_baseline_failures, **_deps_opts(a))
+                   max_baseline_failures=a.max_baseline_failures, security_level=a.security_level, **_deps_opts(a))
     if a.escalate_issues:
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues

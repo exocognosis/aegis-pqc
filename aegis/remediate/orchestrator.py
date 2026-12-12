@@ -29,7 +29,7 @@ import sys
 import tempfile
 from dataclasses import asdict, dataclass, field
 
-from .. import attest, escalation, runrecord
+from .. import attest, escalation, levels, runrecord
 from ..holds import hold_action
 from . import test_outcome
 from .. import deps as depres
@@ -223,7 +223,7 @@ class Orchestrator:
                  deps_max_resolve_bytes: int = depres.DEFAULT_RESOLVE_MAX_BYTES,
                  deps_cache_max_bytes: int = depres.DEFAULT_CACHE_MAX_BYTES, egress_hosts=(),
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0,
-                 ci_feedback: str | None = None):
+                 ci_feedback: str | None = None, security_level: str = "L3"):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
         scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
@@ -246,6 +246,7 @@ class Orchestrator:
         if rollout is not None and rollout not in scopes.ROLLOUTS:
             raise ValueError(f"rollout must be one of {list(scopes.ROLLOUTS)}")
         self.rollout = rollout
+        self.security_level = levels.check(security_level)
         self.port, self.sandbox = port, sandbox
         self.equivalent = dict(equivalent_mutants or {})
         self.budgets = budgets or Budgets()
@@ -450,7 +451,7 @@ class Orchestrator:
         self.source_files = tree_files(tree)
         self.repo_ref, self.base_commit = _repo_ref(repo)
         inv = scan_path(tree)
-        planned, unplanned = plan_items(inv)
+        planned, unplanned = plan_items(inv, self.security_level)
         items = [ItemRun(w.id, w.policy.id, w.language, w.directory, list(w.files), findings=list(w.findings))
                  for w in planned]
         works = {w.id: w for w in planned}
@@ -821,7 +822,8 @@ class Orchestrator:
     def _rule_attempt(self, tree: str, w: WorkItem, it: ItemRun, cmd: list[str], guard) -> str | None:
         """Deterministic first (aegis/remediate/rule_first.py): a template candidate through the same guards as a
         model patch. Never HOLDs: any failure falls back to the model with its full budget."""
-        cand = rule_first.candidate(tree, w, it.eligibility, staged=self._strategy(w) == "staged")
+        cand = rule_first.candidate(tree, w, it.eligibility, staged=self._strategy(w) == "staged",
+                                       security_level=self.security_level)
         if cand is None:
             return None
         diff = rule_first.unified_diff(tree, cand.files)

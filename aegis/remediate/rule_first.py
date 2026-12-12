@@ -83,9 +83,12 @@ TEMPLATES = {"PY-ED25519-001": _py_ed25519, "PY-X25519-001": _py_x25519,
              "GO-ED25519-001": _go_ed25519, "RS-ED25519-001": _rs_ed25519}
 
 
-def candidate(root: str, item, eligibility: dict | None, staged: bool = False) -> RuleCandidate | None:
+def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
+              security_level: str = "L3") -> RuleCandidate | None:
     """The template candidate for this item, or None when no template applies (different pattern, mixed
-    patterns, or a directory not shaped like the template's reference service)."""
+    patterns, or a directory not shaped like the template's reference service). security_level renders the
+    template for that NIST level (aegis/levels.py; identity at L3)."""
+    from .. import levels
     findings = (eligibility or {}).get("findings") or []
     patterns = {f.get("pattern") for f in findings if f.get("role", "anchor") == "anchor" and f.get("pattern")}
     if len(patterns) != 1:
@@ -101,7 +104,7 @@ def candidate(root: str, item, eligibility: dict | None, staged: bool = False) -
         return None
     files, deps = res[0], res[1]
     prefix = res[2] if len(res) > 2 else ((d + "/") if d else "")
-    files = {prefix + rel: text for rel, text in files.items()}
+    files = {prefix + rel: levels.render(text, security_level) for rel, text in files.items()}
     h = hashlib.sha3_256()
     for rel in sorted(files):
         h.update(rel.encode() + b"\0" + files[rel].encode() + b"\0")
