@@ -1,0 +1,1 @@
+- Rollout helper v2 (`HELPER_VERSION` "2"): `verify(..., classical_len=)` accepts a variable-length classical signature (an int, or an inclusive `(min, max)` tuple, default 64 so Ed25519 is unchanged), and `peer_pqc_key` also finds a peer by the SHA-256 of its DER SubjectPublicKeyInfo. Groundwork for staged RSA/ECDSA rollouts; the hybrid layout and prefix are unchanged.
