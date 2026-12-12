@@ -195,7 +195,7 @@ class Orchestrator:
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v5.json). rollout: "staged" or "cutover" for Python Ed25519
+        scope: pilot allow-list (default: aegis/scope/pilot-v6.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).
@@ -233,7 +233,7 @@ class Orchestrator:
         self.last_escalation: dict | None = None
 
     def _strategy(self, w: WorkItem) -> str:
-        """"staged" or "cutover" for one work item: only Python Ed25519 signature items can be staged."""
+        """"staged" or "cutover" for one work item: only Python signature items (Ed25519, RSA, ECDSA) can be staged."""
         return self.scope.strategy(w.policy.id, w.language, self.rollout)
 
     @staticmethod

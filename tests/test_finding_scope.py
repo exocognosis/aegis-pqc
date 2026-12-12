@@ -163,10 +163,10 @@ def test_item_without_anchor_fails_preconditions(tmp_path):
 
 
 def test_scopes_shipped_with_the_engine_load():
-    v2_path = scopes.DEFAULT_SCOPE.replace("pilot-v5", "pilot-v2")
+    v2_path = scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2")
     pilot, v1, qual = scopes.load(v2_path), scopes.load(scopes.PILOT_V1), scopes.load(scopes.QUALIFICATION_SCOPE)
     assert (pilot.id, pilot.version) == ("aegis-pilot", "2") and pilot.path == v2_path
-    assert (scopes.load().id, scopes.load().version) == ("aegis-pilot", "5")
+    assert (scopes.load().id, scopes.load().version) == ("aegis-pilot", "6")
     assert pilot.companions and qual.companions and not v1.companions
     assert len({pilot.sha3, v1.sha3, qual.sha3}) == 3
     assert "companions" not in v1.document  # absent key: the v1 scope hash predates companions
@@ -451,7 +451,7 @@ def test_overridden_scope_is_signed_and_rejected_by_default(tmp_path, aegis_home
     narrow = scopes.load(str(p))
     it, record = _ship(tmp_path, scope=narrow, override="partner approved auth/ for week 2")
     sc = record["bundle"]["eligibility"]["scope"]
-    assert sc == {"id": "aegis-pilot", "version": "5", "sha3": narrow.sha3, "override": True,
+    assert sc == {"id": "aegis-pilot", "version": "6", "sha3": narrow.sha3, "override": True,
                   "override_reason": "partner approved auth/ for week 2"}
     ok, c = v.verify_bundle(record, {aegis_home["bundle"]})
     assert not ok and c["scope_override"] is True and c["scope_hash_matches"] is True
