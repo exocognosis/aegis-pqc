@@ -224,14 +224,19 @@ class _Ctx:
         self.consts: dict[str, str] = {}
         self.hits: dict[int, tuple[str, str]] = {}  # line -> (rule, what): the first resolution (the primary)
         self.all: dict[int, list[tuple[str, str, str]]] = {}  # line -> every (rule, what, kind) resolved there
+        self.late: set[int] = set()  # lines whose primary resolution is a "sig" site (new findings: `_id_late`)
 
     def add(self, node, rule, what, kind="call", rules=None):
-        """kind: "call" (call site or algorithm selector), "type" (type use) or "import". `rules`: the full set of
-        rules the node resolves to (for example SHA1withRSA -> RSA_KEYGEN and SHA1_MD5) when it differs from the
-        primary `rule`, whose choice stays as it always was so existing finding IDs do not change."""
+        """kind: "call" (call site or algorithm selector), "type" (type use), "import", or "sig" (a pyca RSA/ECDSA
+        sign/verify site or the key loading next to it: new findings only, never an upgrade of an existing one).
+        `rules`: the full set of rules the node resolves to (for example SHA1withRSA -> RSA_KEYGEN and SHA1_MD5)
+        when it differs from the primary `rule`, whose choice stays as it always was so existing finding IDs do not
+        change."""
         ln = _line(node)
         if rule and ln not in self.hits:
             self.hits[ln] = (rule, what)
+            if kind == "sig":
+                self.late.add(ln)
         for r in (rules if rules is not None else [rule]):
             if r:
                 self.all.setdefault(ln, []).append((r, what, kind))
@@ -660,26 +665,11 @@ def _scan_python(text: str, ctx) -> None:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return
-    names: dict[str, str] = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                names[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            for a in node.names:
-                if a.name != "*":
-                    names[a.asname or a.name] = f"{node.module}.{a.name}"
-        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
                 and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             ctx.consts[node.targets[0].id] = node.value.value
-
-    def full(expr):
-        parts = []
-        while isinstance(expr, ast.Attribute):
-            parts.append(expr.attr); expr = expr.value
-        if isinstance(expr, ast.Name) and expr.id in names:
-            return ".".join([names[expr.id]] + parts[::-1])
-        return None
+    full = _py_resolver(tree)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -697,6 +687,193 @@ def _scan_python(text: str, ctx) -> None:
                 rule = _py_rule(m, _C, ctx) if not m.startswith(("hashlib.new", "hmac.")) else None
                 if rule:
                     ctx.add(node, rule, f"import {m}", "import")
+    # Second pass, so that the primary resolution of every line that had one stays as it was (finding IDs, `resolved`).
+    sig = _PySig(tree, full)
+    for node, rule, what in sig.sites + sig.loads:
+        ctx.add(node, rule, what, "sig")
+
+
+def _py_resolver(tree):
+    """A function mapping an expression to its fully qualified imported name (`ec.ECDSA` -> `cryptography...ec.ECDSA`),
+    or None."""
+    import ast
+    names: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                names[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for a in node.names:
+                if a.name != "*":
+                    names[a.asname or a.name] = f"{node.module}.{a.name}"
+
+    def full(expr):
+        parts = []
+        while isinstance(expr, ast.Attribute):
+            parts.append(expr.attr); expr = expr.value
+        if isinstance(expr, ast.Name) and expr.id in names:
+            return ".".join([names[expr.id]] + parts[::-1])
+        return None
+    return full
+
+
+# pyca/cryptography RSA and ECDSA signature sites, and the item-level flags that keep an item out of the RSA/ECDSA
+# policies (design 2026-12-11-rsa-ecdsa-staged, section 2). Flags are computed by `findings.annotate` through
+# `python_sig_flags`, so they reach whichever finding (regex, this pass or aegis/ast_scan.py) survives on a line.
+_PYCA_ASYM = "cryptography.hazmat.primitives.asymmetric."
+PY_SIG_PADDING = {_PYCA_ASYM + "padding.PSS", _PYCA_ASYM + "padding.PKCS1v15"}
+PY_ENC_PADDING = {_PYCA_ASYM + "padding.OAEP", _PYCA_ASYM + "padding.PKCS1v15"}
+PY_ECDSA_ALG, PY_ECDH_ALG = _PYCA_ASYM + "ec.ECDSA", _PYCA_ASYM + "ec.ECDH"
+PY_DERIVE_EC, PY_PREHASHED, PY_SECP256K1 = (_PYCA_ASYM + "ec.derive_private_key", _PYCA_ASYM + "utils.Prehashed",
+                                            _PYCA_ASYM + "ec.SECP256K1")
+PY_LOAD_KEY = re.compile(r"^cryptography\.hazmat\.primitives\.serialization\.(?:\w+\.)?load_\w+_(?:private|public)_key$")
+# Imports that make a file's signatures part of a standard format verified outside the repository (JWT/JOSE, X.509,
+# TLS, SSH, OpenPGP, PKCS#7). Matched on imported module names, with their submodules.
+PY_EXTERNAL_FORMAT = ("jwt", "jose", "josepy", "authlib", "cryptography.x509", "ssl", "paramiko", "asyncssh",
+                      "OpenSSL", "gnupg", "pgpy", "cryptography.hazmat.primitives.serialization.pkcs7")
+SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
+
+
+class _PySig:
+    """One Python module: its pyca sign/verify sites (`sites`), the key loading in the functions that hold them
+    (`loads`), and the flags per line (`lines`) and per file (`file`)."""
+
+    def __init__(self, tree, full):
+        import ast
+        self.ast, self.tree, self.full = ast, tree, full
+        funcs = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+        self.scope_of, self.assigned, calls, words = {}, {}, [], set()
+        stack = [(tree, tree)]
+        while stack:
+            node, scope = stack.pop()
+            for child in ast.iter_child_nodes(node):
+                self.scope_of[child] = scope
+                if isinstance(child, (ast.Attribute, ast.Name)):
+                    words.add(child.attr if isinstance(child, ast.Attribute) else child.id)
+                elif isinstance(child, ast.alias):  # `from ...utils import Prehashed as PH`
+                    words.add(child.name.split(".")[-1])
+                stack.append((child, child if isinstance(child, funcs) else scope))
+                if isinstance(child, ast.Call):
+                    calls.append(child)
+                elif isinstance(child, (ast.Assign, ast.AnnAssign)) and child.value is not None:
+                    for t in (child.targets if isinstance(child, ast.Assign) else [child.target]):
+                        if isinstance(t, ast.Name):
+                            self.assigned.setdefault((scope, t.id), []).append(child.value)
+        calls.sort(key=lambda c: (c.lineno, c.col_offset))
+        self.sites, self.loads, self.lines, self.file = [], [], {}, set()
+        site_rules: dict = {}
+        for c in calls:
+            attr = c.func.attr if isinstance(c.func, ast.Attribute) else None
+            if attr in ("sign", "verify"):
+                algs = self._arg_calls(c)
+                rule = ("RSA_KEYGEN" if algs & PY_SIG_PADDING else "ECDSA" if PY_ECDSA_ALG in algs else None)
+                if rule:
+                    alg = sorted(algs & (PY_SIG_PADDING | {PY_ECDSA_ALG}))[0]
+                    self.sites.append((c, rule, f"{attr}({alg})"))
+                    site_rules.setdefault(self.scope_of[c], set()).add(rule)
+                    if "Prehashed" in words and self._mentions(c, self._is_prehashed):
+                        self._flag(c, "prehashed")
+            elif attr in ("encrypt", "decrypt") and self._arg_calls(c) & PY_ENC_PADDING:
+                self._flag(c, "non_signature")
+            elif attr == "exchange" and PY_ECDH_ALG in self._arg_calls(c):
+                self._flag(c, "non_signature")
+            fn = full(c.func)
+            if fn == PY_ECDSA_ALG and "Prehashed" in words and self._mentions(c, self._is_prehashed):
+                self._flag(c, "prehashed")
+            if "SECP256K1" in words and self._mentions(c, self._is_secp256k1):
+                self._flag(c, "curve_secp256k1")
+            if fn == PY_DERIVE_EC and self._exchange_only(c):
+                self._flag(c, "non_signature")
+        for c in calls:
+            fn = full(c.func)
+            if fn and PY_LOAD_KEY.match(fn):
+                for rule in SIG_FLAG_RULES:
+                    if rule in site_rules.get(self.scope_of[c], ()):
+                        self.loads.append((c, rule, fn))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Attribute, ast.Name)) and self._is_secp256k1(node):
+                self._flag(node, "curve_secp256k1")
+            if isinstance(node, ast.Import):
+                mods = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                mods = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            else:
+                mods = []
+            if any(m == p or m.startswith(p + ".") for m in mods for p in PY_EXTERNAL_FORMAT):
+                self.file.add("external_format")
+            if isinstance(node, ast.Attribute) and node.attr == "OpenSSH" and (
+                    (isinstance(node.value, ast.Name) and node.value.id == "Encoding")
+                    or (isinstance(node.value, ast.Attribute) and node.value.attr == "Encoding")):
+                self.file.add("external_format")
+
+    def _flag(self, node, flag):
+        for ln in range(node.lineno, (getattr(node, "end_lineno", None) or node.lineno) + 1):
+            self.lines.setdefault(ln, set()).add(flag)
+
+    def _values(self, expr):
+        """The expression, or the values assigned to a bare name in its function or at module level."""
+        if isinstance(expr, self.ast.Name):
+            scope = self.scope_of.get(expr, self.tree)
+            vals = self.assigned.get((scope, expr.id)) or self.assigned.get((self.tree, expr.id))
+            if vals:
+                return vals
+        return [expr]
+
+    def _arg_calls(self, c) -> set:
+        """Qualified names of the calls passed as arguments (directly or through a local name)."""
+        out = set()
+        for a in list(c.args) + [k.value for k in c.keywords]:
+            for v in self._values(a):
+                if isinstance(v, self.ast.Call):
+                    fn = self.full(v.func)
+                    if fn:
+                        out.add(fn)
+        return out
+
+    def _mentions(self, c, pred) -> bool:
+        """Does an argument of `c` contain a node satisfying `pred`, directly or through a local name?"""
+        for a in list(c.args) + [k.value for k in c.keywords]:
+            for n in self.ast.walk(a):
+                if pred(n):
+                    return True
+                if isinstance(n, self.ast.Name):
+                    for v in self._values(n):
+                        if v is not n and any(pred(m) for m in self.ast.walk(v)):
+                            return True
+        return False
+
+    def _is_prehashed(self, n) -> bool:
+        return isinstance(n, self.ast.Call) and self.full(n.func) == PY_PREHASHED
+
+    def _is_secp256k1(self, n) -> bool:
+        return isinstance(n, (self.ast.Attribute, self.ast.Name)) and self.full(n) == PY_SECP256K1
+
+    def _exchange_only(self, c) -> bool:
+        """`k = ec.derive_private_key(...)` whose key, in the same function, is used for `.exchange` and never to
+        sign (a heuristic: a key passed elsewhere is judged by its uses here)."""
+        ast = self.ast
+        scope = self.scope_of.get(c)
+        parent = next((n for n in ast.walk(scope) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is c),
+                      None)
+        if parent is None:
+            return False
+        targets = [t.id for t in (parent.targets if isinstance(parent, ast.Assign) else [parent.target])
+                   if isinstance(t, ast.Name)]
+        uses = {n.func.attr for n in ast.walk(scope) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and isinstance(n.func.value, ast.Name) and n.func.value.id in targets
+                and self.scope_of.get(n) is scope}
+        return "exchange" in uses and "sign" not in uses
+
+
+def python_sig_flags(text: str) -> tuple[set, dict]:
+    """(flags for every RSA/ECDSA finding in the file, line -> flags for the RSA/ECDSA findings on that line)."""
+    import ast
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return set(), {}
+    sig = _PySig(tree, _py_resolver(tree))
+    return sig.file, sig.lines
 
 
 # ------------------------------------------------------------------------------------------------ C / C++ (OpenSSL, libsodium)
@@ -1234,13 +1411,15 @@ def ts_pass(root: str, cache: dict, existing: list, meta: dict, langs_of: dict) 
             resolved = [(r, w, k) for r, w, k in ctx.all.get(ln, [])]
             if here:
                 # upgrade existing findings whose rule is proven by a resolved call/type in code (IDs unchanged)
-                cands = ([(primary[0], primary[1], "import" if primary[1].startswith(("import ", "use ")) else "call")]
+                cands = ([(primary[0], primary[1], "sig" if ln in ctx.late else
+                           "import" if primary[1].startswith(("import ", "use ")) else "call")]
                          if primary else []) + resolved
                 for r, w, k in cands:
-                    if k != "import" and r in here and not here[r].get("ts_resolved"):
+                    # "sig" sites only add findings: upgrading an existing one would change its evidence
+                    if k not in ("import", "sig") and r in here and not here[r].get("ts_resolved"):
                         here[r]["ts_resolved"] = w
             elif primary:
-                f = emit(ln, primary[0], primary[1], late_lang, False)
+                f = emit(ln, primary[0], primary[1], late_lang or ln in ctx.late, False)
                 if f is not None:
                     here[primary[0]] = f
             if not here:
@@ -1250,7 +1429,7 @@ def ts_pass(root: str, cache: dict, existing: list, meta: dict, langs_of: dict) 
                 # `getInstance("EC")` is not a second use). C/C++/C#: also includes and types, because the regex
                 # claims their lines with words the binding pass knows are wrong (`#include <openssl/rsa.h>` -> TLS,
                 # `ECDiffieHellmanPublicKey` -> DSA_DH), and every finding there is new anyway.
-                eligible = k == "call" or late_lang
+                eligible = k in ("call", "sig") or late_lang
                 if eligible and r not in here and SIBLING_RULES.get(r) not in here:
                     f = emit(ln, r, w, True, True)
                     if f is not None:

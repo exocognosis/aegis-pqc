@@ -204,7 +204,7 @@ def import_resolved(rule: str, modules: list[str]) -> bool:
 
 # ------------------------------------------------------------------ context: already-hybrid and wire identifiers
 
-HYBRID_RULES = ("ED25519", "ECDH_X25519")
+HYBRID_RULES = ("ED25519", "ECDH_X25519", "RSA_KEYGEN", "ECDSA")
 # ML-KEM / ML-DSA use (and their pre-standard names), matched on code and string characters only (not comments).
 PQ_USE = re.compile(r"(?i)(?<![a-z])ml[-_]?(?:kem|dsa)|kyber|dilithium")
 # A name for a hybrid (composite) construction: mlkem768x25519, X25519MLKEM768, ML-DSA-65-Ed25519, Ed25519-ML-DSA ...
@@ -498,6 +498,7 @@ def _line_evidence(f, line, row, rx, args=frozenset()):
 def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = None) -> list:
     """Add id, symbol, evidence, context_flags to each finding (in place). Detection is unchanged."""
     from .rules import LANGUAGES
+    from .ts_detect import SIG_FLAG_RULES, python_sig_flags
     by_file: dict[str, list] = {}
     for f in findings:
         if f.get("source") in ("manifest", "config", "pem"):
@@ -519,6 +520,9 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
         argmask = call_arg_mask(lines, cls) if cls is not None else None
         syms = enclosing_symbols(text, language, cls)
         pq = _pq_scopes(lines, cls, syms) if cls is not None else {}
+        sig_file, sig_lines = set(), {}
+        if language == "Python" and any(f["rule"] in SIG_FLAG_RULES for f in fs):
+            sig_file, sig_lines = python_sig_flags(text)
         seen: dict[tuple, int] = {}
         # Findings that are new in this scanner version (`_id_late`: additional rules on a line, newly covered
         # languages) take their ordinals after every older finding, so they can only add IDs, never shift one.
@@ -542,6 +546,9 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
                 flags = flags + ["test"]
             if f["rule"] in HYBRID_RULES and "comment" not in flags and is_already_hybrid(symbol, pq):
                 flags = flags + ["already_hybrid"]
+            if f["rule"] in SIG_FLAG_RULES and "comment" not in flags:  # pyca: what keeps it out of the policies
+                sig = sig_file | sig_lines.get(ln, set())
+                flags = flags + sorted(sig if f["rule"] == "ECDSA" else sig - {"curve_secp256k1"})
             if _wire_match(line, row, rule_regex.get(f["rule"])):
                 flags = flags + ["wire_identifier"]
             if f.get("source") == "ast" or f.get("ts_resolved") or import_resolved(f["rule"], modules):

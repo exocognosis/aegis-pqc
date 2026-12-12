@@ -1,0 +1,11 @@
+- Python pyca/cryptography RSA and ECDSA signature sites: `X.sign(...)`/`X.verify(...)` with `padding.PSS` or
+  `padding.PKCS1v15` (also through a local name) is a `RSA_KEYGEN` finding, with `ec.ECDSA(...)` an `ECDSA` finding,
+  and the `serialization.load_*_key` call in the same function becomes a finding of the same rule. New findings are
+  numbered after existing ones, so no existing finding ID changes.
+- Four context flags on `RSA_KEYGEN`/`ECDSA` findings in Python, which the RSA/ECDSA policies will forbid:
+  `non_signature` (`encrypt`/`decrypt` with OAEP or PKCS1v15, `exchange(ec.ECDH(), ...)`, an
+  `ec.derive_private_key` key used only for exchange), `external_format` (whole file: imports `jwt`, `jose`, `josepy`,
+  `authlib`, `cryptography.x509`, `ssl`, `paramiko`, `asyncssh`, `OpenSSL`, `gnupg`, `pgpy` or PKCS#7, or uses
+  `Encoding.OpenSSH`), `prehashed` (`utils.Prehashed(...)`) and `curve_secp256k1` (`ECDSA` only).
+- `RSA_KEYGEN` and `ECDSA` join the already-hybrid rules: in any language, such a finding in a file that uses
+  ML-KEM/ML-DSA is flagged `already_hybrid` and is inventoried, never planned.

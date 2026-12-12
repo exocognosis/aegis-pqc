@@ -1,0 +1,221 @@
+"""pyca/cryptography RSA and ECDSA signature sites and their item-level flags (design section 2 and 7a)."""
+import os
+
+from aegis.findings import HYBRID_RULES
+from aegis.scanner import scan_path
+
+NEW_FLAGS = {"non_signature", "external_format", "prehashed", "curve_secp256k1"}
+HERE = os.path.dirname(__file__)
+
+PSS = "padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH)"
+HEAD = ("from cryptography.hazmat.primitives import hashes, serialization\n"
+        "from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa, utils\n")
+
+
+def _scan(tmp_path, src, name="signer.py"):
+    (tmp_path / name).write_text(src)
+    return [f for f in scan_path(str(tmp_path))["findings"] if f["file"] == name]
+
+
+def _at(fs, line, rule):
+    return [f for f in fs if f["line"] == line and f["rule"] == rule]
+
+
+def _line_of(src, needle):
+    return next(i for i, ln in enumerate(src.splitlines(), 1) if needle in ln)
+
+
+def test_pem_loaded_rsa_pss_sign_is_found(tmp_path):
+    src = HEAD + ("\n\ndef rsa_sign(pem, data):\n"
+                  "    key = serialization.load_pem_private_key(pem, password=None)\n"
+                  "    return key.sign(\n"
+                  "        data,\n"
+                  f"        {PSS},\n"
+                  "        hashes.SHA256(),\n"
+                  "    )\n")
+    fs = _scan(tmp_path, src)
+    sign = _at(fs, _line_of(src, "key.sign("), "RSA_KEYGEN")
+    assert len(sign) == 1 and sign[0]["source"] == "ast"
+    assert _at(fs, _line_of(src, "load_pem_private_key"), "RSA_KEYGEN")  # key loading in the same function
+    for f in fs:
+        assert not NEW_FLAGS & set(f["context_flags"]), f
+
+
+def test_sign_with_padding_in_a_local_name_is_found(tmp_path):
+    src = HEAD + ("\n\ndef rsa_sign(key, data):\n"
+                  "    pad = padding.PKCS1v15()\n"
+                  "    return key.sign(data, pad, hashes.SHA256())\n")
+    fs = _scan(tmp_path, src)
+    assert _at(fs, _line_of(src, "key.sign("), "RSA_KEYGEN")
+
+
+def test_ecdsa_verify_is_found(tmp_path):
+    src = HEAD + ("\n\ndef check(pub, s, d):\n"
+                  "    pub.verify(\n"
+                  "        s, d,\n"
+                  "        ec.ECDSA(hashes.SHA256()),\n"
+                  "    )\n")
+    fs = _scan(tmp_path, src)
+    assert len(_at(fs, _line_of(src, "pub.verify("), "ECDSA")) == 1
+
+
+def test_ed25519_sign_is_not_an_rsa_or_ecdsa_site(tmp_path):
+    src = ("from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey\n\n"
+           "def s(d):\n    k = Ed25519PrivateKey.generate()\n    return k.sign(\n        d)\n")
+    fs = _scan(tmp_path, src)
+    assert {f["rule"] for f in fs} == {"ED25519"}
+    assert not _at(fs, _line_of(src, "k.sign("), "ED25519")
+
+
+def test_oaep_encrypt_flagged_non_signature(tmp_path):
+    src = HEAD + ("\n\ndef enc(pub, m):\n"
+                  "    return pub.encrypt(m, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), "
+                  "algorithm=hashes.SHA256(), label=None))\n\n\n"
+                  "def dec(key, c):\n"
+                  "    return key.decrypt(\n"
+                  "        c,\n"
+                  "        padding.PKCS1v15(),\n"
+                  "    )\n")
+    fs = _scan(tmp_path, src)
+    on_line = _at(fs, _line_of(src, "pub.encrypt("), "RSA_KEYGEN")
+    assert on_line and all("non_signature" in f["context_flags"] for f in on_line)
+    cont = _at(fs, _line_of(src, "padding.PKCS1v15(),"), "RSA_KEYGEN")  # continuation line of a decrypt call
+    assert cont and all("non_signature" in f["context_flags"] for f in cont)
+
+
+def test_ecdh_exchange_flagged_non_signature(tmp_path):
+    src = HEAD + ("\n\ndef agree(peer, n):\n"
+                  "    k = ec.derive_private_key(n, ec.SECP384R1())\n"
+                  "    return k.exchange(ec.ECDH(), peer)\n\n\n"
+                  "def agree2(k, data):\n"
+                  "    return k.exchange(\n"
+                  "        ec.ECDH(),\n"
+                  "        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), data),\n"
+                  "    )\n")
+    fs = _scan(tmp_path, src)
+    # A one-line `ec.ECDH()` exchange is an ECDH_X25519 finding (sibling rule, unchanged); every RSA/ECDSA finding
+    # inside an exchange call carries the flag, here the continuation line of the second call.
+    first = _line_of(src, "return k.exchange(ec.ECDH()")
+    assert all("non_signature" in f["context_flags"] for f in _at(fs, first, "ECDSA") + _at(fs, first, "RSA_KEYGEN"))
+    cont = _at(fs, _line_of(src, "from_encoded_point"), "ECDSA")
+    assert cont and all("non_signature" in f["context_flags"] for f in cont)
+    der = _at(fs, _line_of(src, "derive_private_key"), "ECDSA")  # derived key used only for exchange
+    assert der and all("non_signature" in f["context_flags"] for f in der)
+    assert all("non_signature" not in f["context_flags"] for f in fs if f["rule"] not in ("RSA_KEYGEN", "ECDSA"))
+
+
+def test_derived_key_that_signs_is_not_non_signature(tmp_path):
+    src = HEAD + ("\n\ndef sign(n, d):\n"
+                  "    k = ec.derive_private_key(n, ec.SECP384R1())\n"
+                  "    return k.sign(d, ec.ECDSA(hashes.SHA256()))\n")
+    fs = _scan(tmp_path, src)
+    assert all("non_signature" not in f["context_flags"] for f in fs)
+
+
+def test_jwt_import_flags_whole_file_external_format(tmp_path):
+    src = "import jwt\n" + HEAD + ("\n\ndef rsa_sign(key, data):\n"
+                                   f"    return key.sign(data, {PSS}, hashes.SHA256())\n\n\n"
+                                   "def gen():\n    return ec.generate_private_key(ec.SECP256R1())\n")
+    fs = _scan(tmp_path, src)
+    sig = [f for f in fs if f["rule"] in ("RSA_KEYGEN", "ECDSA")]
+    assert {f["rule"] for f in sig} == {"RSA_KEYGEN", "ECDSA"}
+    assert all("external_format" in f["context_flags"] for f in sig)
+    # Only the two rules of the RSA/ECDSA policies carry it: other rules' output (JWT here) is unchanged.
+    assert all("external_format" not in f["context_flags"] for f in fs if f not in sig)
+
+
+def test_external_format_from_imports_and_openssh(tmp_path):
+    body = f"\n\ndef rsa_sign(key, data):\n    return key.sign(data, {PSS}, hashes.SHA256())\n"
+    for i, extra in enumerate(["from cryptography import x509\n",
+                               "from cryptography.hazmat.primitives.serialization import pkcs7\n",
+                               "from OpenSSL import crypto\n", "import paramiko\n"]):
+        d = tmp_path / str(i); d.mkdir()
+        fs = _scan(d, extra + HEAD + body)
+        sig = [f for f in fs if f["rule"] == "RSA_KEYGEN"]
+        assert sig and all("external_format" in f["context_flags"] for f in sig), extra
+    d = tmp_path / "ssh"; d.mkdir()
+    fs = _scan(d, HEAD + body + ("\n\ndef pub(key):\n    return key.public_key().public_bytes("
+                                 "serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)\n"))
+    sig = [f for f in fs if f["rule"] == "RSA_KEYGEN"]
+    assert sig and all("external_format" in f["context_flags"] for f in sig)
+    d = tmp_path / "comment"; d.mkdir()  # a mention in a comment is not a use
+    fs = _scan(d, HEAD + "# import jwt; Encoding.OpenSSH\n" + body)
+    assert all("external_format" not in f["context_flags"] for f in fs)
+
+
+def test_prehashed_flagged(tmp_path):
+    src = HEAD + ("\n\ndef sign_digest(key, digest):\n"
+                  f"    return key.sign(digest, {PSS}, utils.Prehashed(hashes.SHA256()))\n\n\n"
+                  "def sign_ec_digest(key, digest):\n"
+                  "    return key.sign(\n        digest,\n        ec.ECDSA(utils.Prehashed(hashes.SHA256())),\n    )\n")
+    fs = _scan(tmp_path, src)
+    rsa_ = _at(fs, _line_of(src, f"key.sign(digest, {PSS}"), "RSA_KEYGEN")
+    assert rsa_ and all("prehashed" in f["context_flags"] for f in rsa_)
+    ec_ = [f for f in fs if f["rule"] == "ECDSA" and f["line"] > _line_of(src, "def sign_ec_digest")]
+    assert len(ec_) == 2 and all("prehashed" in f["context_flags"] for f in ec_)  # the sign line and ec.ECDSA line
+
+
+def test_secp256k1_flagged(tmp_path):
+    src = HEAD + "\n\ndef gen():\n    return ec.generate_private_key(ec.SECP256K1())\n"
+    fs = _scan(tmp_path, src)
+    on = _at(fs, _line_of(src, "SECP256K1"), "ECDSA")
+    assert on and all("curve_secp256k1" in f["context_flags"] for f in on)
+
+
+def test_rsa_in_mldsa_file_is_already_hybrid(tmp_path):
+    src = HEAD + ("from aegis_pqc_rollout import ml_dsa_65\n\n\n"
+                  "def rsa_sign(key, data):\n"
+                  f"    return key.sign(data, {PSS}, hashes.SHA256())\n")
+    fs = _scan(tmp_path, src)
+    rsa_ = _at(fs, _line_of(src, "key.sign("), "RSA_KEYGEN")
+    assert rsa_ and all("already_hybrid" in f["context_flags"] for f in rsa_)
+
+
+def test_hybrid_rules():
+    assert HYBRID_RULES == ("ED25519", "ECDH_X25519", "RSA_KEYGEN", "ECDSA")
+
+
+# Ids recorded on the base commit (b58461b), before signature sites and these flags existed.
+TOKEN_IDS = {
+    ("token_service.py", 1, "ED25519"): "F1-0d4ecaafaa69eed6d8afa6af3f669910",
+    ("token_service.py", 2, "ED25519"): "F1-0a95a2929f0052b87c64e0b18445d361",
+    ("token_service.py", 5, "ED25519"): "F1-46e6be4238244e144ee71ab3bb6fbe17",
+}
+SAMPLE = '''from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+
+
+def rsa_sign(pem, data):
+    key = serialization.load_pem_private_key(pem, password=None)
+    return key.sign(
+        data,
+        padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+        hashes.SHA256(),
+    )
+
+
+def ec_sign(data):
+    key = ec.generate_private_key(ec.SECP256R1())
+    return key.sign(
+        data,
+        ec.ECDSA(hashes.SHA256()),
+    )
+'''
+SAMPLE_IDS = {
+    ("signer.py", 2, "ECDSA"): "F1-1ec37b1b2ea02006943e4f1128ecf7d1",
+    ("signer.py", 9, "RSA_KEYGEN"): "F1-bd5d81afa94e81bf7c7d702119b8cde2",
+    ("signer.py", 15, "ECDSA"): "F1-f5ab88326af3838eadbec8a758f26f93",
+    ("signer.py", 18, "ECDSA"): "F1-04948c67540892982a8f68adb41433dc",
+}
+
+
+def test_existing_ids_stable(tmp_path):
+    inv = scan_path(os.path.join(HERE, "fixtures", "remediation", "token", "before"))
+    got = {(f["file"], f["line"], f["rule"]): f["id"] for f in inv["findings"]}
+    assert got == TOKEN_IDS  # Ed25519 only: nothing added, nothing moved
+    (tmp_path / "signer.py").write_text(SAMPLE)
+    got = {(f["file"], f["line"], f["rule"]): f["id"] for f in scan_path(str(tmp_path))["findings"]}
+    assert {k: got.get(k) for k in SAMPLE_IDS} == SAMPLE_IDS
+    added = set(got) - set(SAMPLE_IDS)
+    assert added >= {("signer.py", 6, "RSA_KEYGEN"), ("signer.py", 7, "RSA_KEYGEN"), ("signer.py", 16, "ECDSA")}
+    assert {r for _f, _l, r in added} <= {"RSA_KEYGEN", "ECDSA"}
