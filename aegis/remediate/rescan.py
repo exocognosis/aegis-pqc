@@ -141,14 +141,14 @@ def file_sites(path: str, rel: str, flagged_lines: set[int]) -> list[tuple[Site,
 def _judged(f: dict, rules) -> bool:
     """Does finding f flag its line for an item accepting `rules` (None: the pre-RSA/ECDSA behaviour)?
 
-    RSA/ECDSA items (rules within SIG_FLAG_RULES) judge their own rules only, never `non_signature` findings (design
-    section 6: encryption and key agreement are not their sites). Every other item judges every signature rule, as
+    RSA/ECDSA items (rules within SIG_FLAG_RULES) judge their own rules only. `non_signature` is file-wide, so it is never a reason to drop a site (design section 6).
+    Every other item judges every signature rule, as
     before the pyca signature-site findings existed, so those findings are left out (ledger ruling 15)."""
     flags = f.get("context_flags", [])
     if f["rule"] not in SIGNATURE_RULES or "comment" in flags:
         return False
     if rules is not None and set(rules) <= set(SIG_FLAG_RULES):
-        return f["rule"] in rules and "non_signature" not in flags
+        return f["rule"] in rules
     return not is_sig_site_finding(f)
 
 

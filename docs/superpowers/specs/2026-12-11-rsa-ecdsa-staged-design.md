@@ -152,8 +152,9 @@ As for Ed25519 staged (wire-compat design, section 3), with these differences:
 - `rollout_shape.py`: unchanged rules; it must recognise the RSA/ECDSA `.sign(`/`.verify(` shapes as classical
   calls, which it does by name today. Add tests for both.
 - `wire_contract.py`: unchanged; classical `.sign(` with extra arguments is already a classical source. Add tests.
-- `rescan.py`: `RSA_KEYGEN` and `ECDSA` are already signature rules. Findings with `non_signature` are excluded from
-  the uncovered-site check (they HOLD earlier anyway).
+- `rescan.py`: `RSA_KEYGEN` and `ECDSA` are already signature rules. Findings with `non_signature` are not excluded: such
+  items HOLD before any model call, and a patch that adds encryption or ECDH code must not hide leftover signature
+  sites.
 
 ### 6a. Model prompts (`aegis/inference/port.py`, `aegis/mcp_server.py`)
 

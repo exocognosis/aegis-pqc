@@ -141,9 +141,9 @@ def test_mixed_rsa_ecdsa_file_holds_before_any_model_call(tmp_path):
         assert it["verdict"].startswith("HOLD - precondition failed") and "mixed_signature" in it["verdict"], it
 
 
-def test_rsa_item_rescan_skips_non_signature_findings(tmp_path):
-    """Design section 6 (review M4): `non_signature` findings are not RSA/ECDSA sign/verify sites. Such an item HOLDs
-    before the model anyway; the re-scan must not judge them either. Ed25519 items keep the base behaviour."""
+def test_rsa_item_rescan_still_reports_classical_site_in_non_signature_file(tmp_path):
+    """`non_signature` is file-wide: the PKCS1v15 signer `s` is still an uncovered classical site although the file
+    also has an OAEP encrypt. Such items HOLD before the model; the re-scan never ignores the flag. Ed25519 items keep the base behaviour."""
     src = ("from cryptography.hazmat.primitives import hashes\n"
            "from cryptography.hazmat.primitives.asymmetric import padding\n\n\n"
            "def s(k, d):\n    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())\n\n\n"
@@ -153,5 +153,16 @@ def test_rsa_item_rescan_skips_non_signature_findings(tmp_path):
     inv = scan_path(root)
     rsa = [f for f in inv["findings"] if f["rule"] == "RSA_KEYGEN"]
     assert rsa and all("non_signature" in f["context_flags"] for f in rsa)
-    assert _uncovered(tmp_path, src, src, "svc/box.py", ("RSA_KEYGEN",)) == []
+    assert [s.symbol for s in _uncovered(tmp_path, src, src, "svc/box.py", ("RSA_KEYGEN",))] == ["s"]
     assert [s.symbol for s in _uncovered(tmp_path / "ed", src, src, "svc/box.py", ("ED25519",))] == ["s"]
+
+
+def test_patch_adding_encrypt_cannot_hide_leftover_rsa_sign_site(tmp_path):
+    """A patch that adds a 2-arg `.encrypt` (file-wide `non_signature`) must not blank the leftover RSA site."""
+    pre = ("from cryptography.hazmat.primitives import hashes\n"
+           "from cryptography.hazmat.primitives.asymmetric import padding\n\n\n"
+           "def a(k, d):\n    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())\n\n\n"
+           "def b(k, d):\n    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())\n")
+    post = pre.replace("def a(k, d):\n    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())",
+                       "def a(k, d):\n    return hybrid_sign(k, d)") + "\n\ndef c(box, k, v):\n    return box.encrypt(k, v)\n"
+    assert [s.symbol for s in _uncovered(tmp_path, pre, post, "svc/box.py", ("RSA_KEYGEN",))] == ["b"]
