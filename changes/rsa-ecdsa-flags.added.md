@@ -15,3 +15,9 @@
 - `mixed_signature` on `RSA_KEYGEN`/`ECDSA` findings in a Python file that also holds a code finding (not a
   comment, string literal or test file) of another signature rule (`ED25519`, `RSA_KEYGEN`, `ECDSA`, `DSA_DH`):
   the RSA/ECDSA policies forbid it, so a file mixing signature schemes HOLDs before any model call.
+- More file-wide flags on Python `RSA_KEYGEN`/`ECDSA` findings: `non_signature` on every `RSA_KEYGEN` finding in a
+  file with an `.encrypt(`/`.decrypt(` call of exactly two positional arguments (RSA encryption's shape, whatever the
+  padding is called) or a `Crypto.Cipher`/`Cryptodome.Cipher` import; `curve_secp256k1` on every `ECDSA` finding in
+  a file that names secp256k1 outside a comment (any library, any spelling); and `non_pyca` on both rules in a file
+  that does not import `cryptography.hazmat` (PyCryptodome, python-ecdsa, rsa ...). The RSA/ECDSA policies forbid
+  `non_pyca` too.

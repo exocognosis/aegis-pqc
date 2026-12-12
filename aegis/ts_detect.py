@@ -732,6 +732,10 @@ PY_LOAD_KEY = re.compile(r"^cryptography\.hazmat\.primitives\.serialization\.(?:
 # TLS, SSH, OpenPGP, PKCS#7). Matched on imported module names, with their submodules.
 PY_EXTERNAL_FORMAT = ("jwt", "jose", "josepy", "authlib", "cryptography.x509", "ssl", "paramiko", "asyncssh",
                       "OpenSSL", "gnupg", "pgpy", "cryptography.hazmat.primitives.serialization.pkcs7")
+# PyCryptodome encryption modules: RSA findings in a file importing one are not a signature site.
+PY_CIPHER_MODULES = ("Crypto.Cipher", "Cryptodome.Cipher")
+PY_PYCA = "cryptography.hazmat"
+_SECP256K1 = re.compile(r"(?i)secp256k1")
 SIG_FLAG_RULES = ("RSA_KEYGEN", "ECDSA")
 # `resolved` of the findings the signature-site pass adds (`_PySig.sites`: "sign(<qualified alg>)" ...; `loads`: the
 # qualified key loader). The first Python pass resolves to qualified names or "import <module>" only.
@@ -776,6 +780,7 @@ class _PySig:
         calls.sort(key=lambda c: (c.lineno, c.col_offset))
         self.sites, self.loads, self.lines, self.file = [], [], {}, set()
         self.file_rsa, self.file_ecdsa = set(), set()
+        self.pyca = False  # imports cryptography.hazmat
         site_rules: dict = {}
         for c in calls:
             attr = c.func.attr if isinstance(c.func, ast.Attribute) else None
@@ -792,6 +797,11 @@ class _PySig:
                 # a finding of its own, so the flag has somewhere to land when the padding is a name
                 self.sites.append((c, "RSA_KEYGEN", f"{attr}({sorted(self._arg_calls(c) & PY_ENC_PADDING)[0]})"))
                 self._flag(c, "non_signature")
+            if attr in ("encrypt", "decrypt") and len(c.args) == 2 \
+                    and not any(isinstance(a, ast.Starred) for a in c.args):
+                # RSA encryption's shape (message, padding), whatever the padding is called or wherever it comes
+                # from; AEAD (nonce, data, aad) and Fernet (data) calls do not have it.
+                self.file_rsa.add("non_signature")
             elif attr == "exchange" and PY_ECDH_ALG in self._arg_calls(c):
                 self.sites.append((c, "ECDSA", f"exchange({PY_ECDH_ALG})"))
                 self._flag(c, "non_signature")
@@ -827,6 +837,10 @@ class _PySig:
                 mods = []
             if any(m == p or m.startswith(p + ".") for m in mods for p in PY_EXTERNAL_FORMAT):
                 self.file.add("external_format")
+            if any(m == p or m.startswith(p + ".") for m in mods for p in PY_CIPHER_MODULES):
+                self.file_rsa.add("non_signature")  # PyCryptodome encryption (PKCS1_OAEP, PKCS1_v1_5)
+            if any(m == PY_PYCA or m.startswith(PY_PYCA + ".") for m in mods):
+                self.pyca = True
             if isinstance(node, ast.Attribute) and node.attr == "OpenSSH" and (
                     (isinstance(node.value, ast.Name) and node.value.id == "Encoding")
                     or (isinstance(node.value, ast.Attribute) and node.value.attr == "Encoding")):
@@ -893,14 +907,30 @@ class _PySig:
 
 def python_sig_flags(text: str) -> tuple[dict, dict]:
     """(rule -> flags for every finding of that rule in the file, line -> flags for the RSA/ECDSA findings on that
-    line; `curve_secp256k1` applies to ECDSA only, which `annotate` enforces)."""
+    line; `curve_secp256k1` applies to ECDSA only, which `annotate` enforces). File-wide: `non_pyca` when the file does
+    not import cryptography.hazmat, `curve_secp256k1` when secp256k1 is named outside a comment (ledger ruling 16)."""
     import ast
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return {}, {}
     sig = _PySig(tree, _py_resolver(tree))
-    return {"RSA_KEYGEN": sig.file | sig.file_rsa, "ECDSA": sig.file | sig.file_ecdsa}, sig.lines
+    file = set(sig.file) if sig.pyca else sig.file | {"non_pyca"}  # the policies cover pyca/cryptography only
+    ecdsa = file | sig.file_ecdsa
+    if _code_mentions(text, _SECP256K1):  # any library, any spelling: a name, an attribute or a string
+        ecdsa = ecdsa | {"curve_secp256k1"}
+    return {"RSA_KEYGEN": file | sig.file_rsa, "ECDSA": ecdsa}, sig.lines
+
+
+def _code_mentions(text: str, rx) -> bool:
+    """Does rx match a token of Python source that is not a comment?"""
+    import io
+    import tokenize
+    try:
+        return any(t.type != tokenize.COMMENT and rx.search(t.string)
+                   for t in tokenize.generate_tokens(io.StringIO(text).readline))
+    except (tokenize.TokenError, SyntaxError):
+        return bool(rx.search(text))
 
 
 # ------------------------------------------------------------------------------------------------ C / C++ (OpenSSL, libsodium)

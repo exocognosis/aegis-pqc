@@ -304,3 +304,84 @@ def test_rsa_keygen_outside_tests_plans_an_item(tmp_path):
     assert ast_only and all(f["language"] == "Python" for f in ast_only)
     items, _ = plan(inv)
     assert [(w.policy.id, w.files) for w in items] == [("RSA -> HYBRID-RSA-MLDSA65", ("keys.py",))]
+
+
+# ---------------------------------------------------------------- non-pyca and indirect encryption (ruling 16)
+
+RSA_HEAD = ("from cryptography.hazmat.primitives import hashes\n"
+            "from cryptography.hazmat.primitives.asymmetric import padding\n")
+EC_HEAD = ("from cryptography.hazmat.primitives import hashes\n"
+           "from cryptography.hazmat.primitives.asymmetric import ec\n")
+RSA_SIGNER = RSA_HEAD + f"\n\ndef rsa_sign(key, data):\n    return key.sign(data, {PSS}, hashes.SHA256())\n"
+EC_SIGNER = EC_HEAD + "\n\ndef ec_sign(key, data):\n    return key.sign(data, ec.ECDSA(hashes.SHA256()))\n"
+
+
+def _repo(tmp_path, files):
+    for rel, src in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(src)
+    inv = scan_path(str(tmp_path))
+    return inv, {rel: [f for f in inv["findings"] if f["file"] == rel and f["rule"] in ("RSA_KEYGEN", "ECDSA")]
+                 for rel in files}
+
+
+def _items(inv):
+    from aegis.remediate import eligibility
+    from aegis.remediate.workitems import plan
+    from aegis.scope import load
+    return {w.policy.id: eligibility.check(w, inv, load()) for w in plan(inv)[0]}
+
+
+def test_pycryptodome_oaep_beside_a_pyca_signer_holds(tmp_path):
+    inv, by = _repo(tmp_path, {
+        "svc/signer.py": RSA_SIGNER,
+        "svc/box.py": ("from Crypto.PublicKey import RSA\nfrom Crypto.Cipher import PKCS1_OAEP\n\n\n"
+                       "def seal(pem, m):\n    k = RSA.import_key(pem)\n    return PKCS1_OAEP.new(k).encrypt(m)\n")})
+    assert by["svc/box.py"] and all({"non_signature", "non_pyca"} <= set(f["context_flags"]) for f in by["svc/box.py"])
+    assert by["svc/signer.py"] and not any({"non_signature", "non_pyca"} & set(f["context_flags"])
+                                           for f in by["svc/signer.py"])
+    r = _items(inv)["RSA -> HYBRID-RSA-MLDSA65"]
+    assert not r["eligible"] and "svc/box.py" in r["verdict"], r["verdict"]
+
+
+def test_python_ecdsa_secp256k1_beside_a_pyca_signer_holds(tmp_path):
+    inv, by = _repo(tmp_path, {
+        "svc/signer.py": EC_SIGNER,
+        "svc/wallet.py": ("from ecdsa import SigningKey, SECP256k1\n\n\n"
+                          "def tx_sign(sk, h):\n    return SigningKey.from_string(sk, curve=SECP256k1).sign_digest(h)\n")})
+    assert by["svc/wallet.py"] and all({"curve_secp256k1", "non_pyca"} <= set(f["context_flags"])
+                                       for f in by["svc/wallet.py"])
+    r = _items(inv)["ECDSA -> HYBRID-ECDSA-MLDSA65"]
+    assert not r["eligible"] and "svc/wallet.py" in r["verdict"], r["verdict"]
+
+
+def test_secp256k1_named_in_code_flags_the_file_and_a_comment_does_not(tmp_path):
+    fs = _scan(tmp_path, EC_SIGNER + "\nCURVE_NAME = 'secp256k1'\n")
+    assert _all_flagged(fs, "ECDSA", "curve_secp256k1")
+    fs = _scan(tmp_path, EC_SIGNER + "\n# not secp256k1: P-256 only\n", name="other.py")
+    assert fs and not any("curve_secp256k1" in f["context_flags"] for f in fs)
+
+
+def test_pkcs1v15_encryption_through_a_name_flags_non_signature(tmp_path):
+    src = RSA_HEAD + "\nPAD = padding.PKCS1v15\n\n\ndef seal(pub, m):\n    return pub.encrypt(m, PAD())\n"
+    assert _all_flagged(_scan(tmp_path, src), "RSA_KEYGEN", "non_signature")
+
+
+def test_encryption_padding_passed_as_a_parameter_flags_non_signature(tmp_path):
+    src = RSA_SIGNER + "\n\ndef seal(pub, m, pad):\n    return pub.encrypt(m, pad)\n"
+    assert _all_flagged(_scan(tmp_path, src), "RSA_KEYGEN", "non_signature")
+
+
+def test_symmetric_encrypt_calls_do_not_flag_non_signature(tmp_path):
+    src = RSA_SIGNER + ("\n\ndef box(aead, f, nonce, m):\n    return aead.encrypt(nonce, m, None), f.encrypt(m), "
+                        "aead.decrypt(nonce, m, b'aad')\n")
+    fs = _scan(tmp_path, src)
+    assert fs and not any("non_signature" in f["context_flags"] for f in fs)
+
+
+def test_non_pyca_rsa_and_ecdsa_findings_are_flagged(tmp_path):
+    inv, by = _repo(tmp_path, {
+        "a/rsa_lib.py": "import rsa\n\n\ndef s(m, priv):\n    return rsa.sign(m, priv, 'SHA-256')\n",
+        "a/pyca.py": RSA_SIGNER})
+    assert by["a/rsa_lib.py"] and all("non_pyca" in f["context_flags"] for f in by["a/rsa_lib.py"])
+    assert by["a/pyca.py"] and not any("non_pyca" in f["context_flags"] for f in by["a/pyca.py"])
