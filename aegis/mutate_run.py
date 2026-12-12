@@ -6,7 +6,7 @@ only at a 100% kill rate. Mutants: downgrade (strip the PQC verify), bit-flip
 import os, shutil, subprocess, sys, tempfile
 MUTANTS = [
  ("downgrade-strip-ml-dsa-verify", "hybrid_signer.py",
-  "ml_dsa_65.verify(self._ml_pk, payload, ml_sig)", "pass  # MUTANT: PQC verify stripped"),
+  "ml_dsa_65.verify(self._ml_pk, _DOM + payload, ml_sig)", "pass  # MUTANT: PQC verify stripped"),
  ("bitflip-signature-slice", "hybrid_signer.py",
   "ml_sig = signature[len(_HDR)+2+n:]", "ml_sig = signature[len(_HDR)+3+n:]  # MUTANT: off-by-one slice"),
  ("accept-all-verify", "hybrid_signer.py",

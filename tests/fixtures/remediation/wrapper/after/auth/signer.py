@@ -19,7 +19,7 @@ class Signer:
         return self._pk.public_bytes_raw()
 
     def sign(self, payload: bytes) -> bytes:
-        return hybrid.encode(self._sk.sign(payload), bytes(ml_dsa_65.sign(self._ml_sk, payload)))
+        return hybrid.encode(self._sk.sign(hybrid.DOM + payload), bytes(ml_dsa_65.sign(self._ml_sk, hybrid.DOM + payload)))
 
     def verify(self, payload: bytes, signature: bytes) -> bool:
         parts = hybrid.decode(signature)
@@ -27,8 +27,8 @@ class Signer:
             return False
         ed_sig, ml_sig = parts
         try:
-            self._pk.verify(ed_sig, payload)
-            ml_dsa_65.verify(self._ml_pk, payload, ml_sig)
+            self._pk.verify(ed_sig, hybrid.DOM + payload)
+            ml_dsa_65.verify(self._ml_pk, hybrid.DOM + payload, ml_sig)
             return True
         except Exception:
             return False
