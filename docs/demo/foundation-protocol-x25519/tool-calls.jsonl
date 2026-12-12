@@ -1,0 +1,4 @@
+{"tool": "preflight", "args": {"path": "foundation-protocol"}}
+{"tool": "plan", "args": {"path": "foundation-protocol"}}
+{"tool": "context", "args": {"path": "foundation-protocol", "work_item": "wi-0a51666e"}}
+{"tool": "explain_hold", "args": {"verdict": "HOLD - post-patch re-scan: classical sign at fp/core/cryptor.py:52 in Ed25519SignerVerifier.sign (`signature_bytes = private_key_obj.sign(data)`) has no PQC companion in the same code path"}}

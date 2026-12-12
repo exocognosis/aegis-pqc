@@ -1,0 +1,3 @@
+{"family": "Staged ECDSA P-256 receipt signer and verifier (pilot-v6)", "difficulty": "medium", "outcome": "SHIP",
+ "qualification": false,
+ "why": "ECDSA P-256 (SHA-256) receipt signing with the key in a PEM file. The staged migration keeps the curve and hash exactly, routes signing and verification through the rollout helper (classical_len = the DER bounds for the curve), keys AEGIS_PQC_PEER_KEYS by SHA-256 of the DER SubjectPublicKeyInfo and persists the ML-DSA-65 key pair beside the PEM key. ECDSA signatures are randomised, so every test compares verification results, never bytes. Replay-only: qualification-v2 does not stage ECDSA, so qualification discovery skips it."}

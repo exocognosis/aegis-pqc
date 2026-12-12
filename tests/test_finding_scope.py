@@ -163,10 +163,10 @@ def test_item_without_anchor_fails_preconditions(tmp_path):
 
 
 def test_scopes_shipped_with_the_engine_load():
-    v2_path = scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2")
+    v2_path = scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2")
     pilot, v1, qual = scopes.load(v2_path), scopes.load(scopes.PILOT_V1), scopes.load(scopes.QUALIFICATION_SCOPE)
     assert (pilot.id, pilot.version) == ("aegis-pilot", "2") and pilot.path == v2_path
-    assert (scopes.load().id, scopes.load().version) == ("aegis-pilot", "4")
+    assert (scopes.load().id, scopes.load().version) == ("aegis-pilot", "6")
     assert pilot.companions and qual.companions and not v1.companions
     assert len({pilot.sha3, v1.sha3, qual.sha3}) == 3
     assert "companions" not in v1.document  # absent key: the v1 scope hash predates companions
@@ -185,10 +185,12 @@ def test_unsupported_language_is_planned_and_held_out_of_scope(tmp_path):
                                          'func Sign(k ed25519.PrivateKey, m []byte) []byte {\n'
                                          '\treturn ed25519.Sign(k, m)\n}\n'})
     assert w.language == "Go"
-    r = elig.check(w, inv, scopes.load())
+    r = elig.check(w, inv, scopes.load(scopes.PILOT_V4))
     assert r["preconditions_passed"], r["failures"]
     assert not r["eligible"] and "out of pilot scope aegis-pilot@4" in r["verdict"] and "Go not in scope" in r["verdict"]
-    assert elig.check(w, inv, scopes.load(), override=True)["scope_overridden"]
+    assert elig.check(w, inv, scopes.load(scopes.PILOT_V4), override=True)["scope_overridden"]
+    v5 = elig.check(w, inv, scopes.load())  # v5 (default) adds Go Ed25519 (GO-ED25519-001)
+    assert v5["eligible"] and not v5.get("scope_overridden"), v5["verdict"]
 
 
 def test_excluded_paths_and_max_files(tmp_path):
@@ -310,14 +312,14 @@ def test_patch_touching_other_findings_is_rejected(tmp_path, aegis_home):
     (good / "auth" / "legacy.py").write_text(LEGACY)
     shutil.copytree(good, bad)
     (bad / "auth" / "legacy.py").write_text(LEGACY.replace("PAD = PKCS1v15()", "PAD = None"))
-    (w,) = plan(scan_path(str(base)))[0]
+    (w,) = [w for w in plan(scan_path(str(base)))[0] if w.policy.id.startswith("ED25519")]
     assert w.files == ("auth/signer.py",)
     bdiff, btouch = make_diff(str(base), str(bad))
     gdiff, gtouch = make_diff(str(base), str(good))
     o, port = _orch([proposal(w.id, bdiff, btouch, ["pqcrypto"]), proposal(w.id, gdiff, gtouch, ["pqcrypto"]),
                      make_test_proposal(w.id, WRAPPER_STRONG)], attempts=2, rollout="cutover")
     rec = o.run(str(base), str(tmp_path / "out"))
-    (it,) = rec["items"]
+    (it,) = [i for i in rec["items"] if i["id"] == w.id]
     notes = [t["note"] for t in it["transitions"] if t["state"] == "RETRY"]
     assert notes and "out-of-item finding" in notes[0]
     assert it["verdict"] == "SHIP", it["transitions"]
@@ -346,7 +348,7 @@ def test_lost_findings_unit(tmp_path):
     (tmp_path / "a" / "legacy.py").write_text(LEGACY)
     (tmp_path / "a" / "svc.py").write_text(PY_SRC)
     inv = scan_path(str(tmp_path))
-    (w,) = plan(inv)[0]
+    (w,) = [w for w in plan(inv)[0] if w.policy.id.startswith("ED25519")]
     prot = elig.protected_ids(inv, w)
     assert prot and not prot & set(w.findings)
     before = {f["id"]: f for f in inv["findings"]}
@@ -449,7 +451,7 @@ def test_overridden_scope_is_signed_and_rejected_by_default(tmp_path, aegis_home
     narrow = scopes.load(str(p))
     it, record = _ship(tmp_path, scope=narrow, override="partner approved auth/ for week 2")
     sc = record["bundle"]["eligibility"]["scope"]
-    assert sc == {"id": "aegis-pilot", "version": "4", "sha3": narrow.sha3, "override": True,
+    assert sc == {"id": "aegis-pilot", "version": "6", "sha3": narrow.sha3, "override": True,
                   "override_reason": "partner approved auth/ for week 2"}
     ok, c = v.verify_bundle(record, {aegis_home["bundle"]})
     assert not ok and c["scope_override"] is True and c["scope_hash_matches"] is True

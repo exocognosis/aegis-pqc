@@ -67,6 +67,9 @@ def is_cargo(repo: str) -> bool:
 
 
 def missing_image_hint(image: str) -> str:
+    if "sandbox-go" in image:
+        return (f"sandbox image {image} is not available locally. Build it with `aegis sandbox build --go` "
+                f"(tag aegis-sandbox-go:local) or point AEGIS_SANDBOX_IMAGE / --image at a mirror.")
     if "rust" in image:
         return (f"sandbox image {image} is not available locally. Build it with `aegis sandbox build --rust` "
                 f"(tag aegis-sandbox-rust:local) or point AEGIS_SANDBOX_IMAGE / --image at a mirror.")
@@ -100,9 +103,9 @@ def dockerfile_text(python: str | None = None) -> str:
     return "".join(lines)
 
 
-def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False) -> int:
+def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False, go: bool = False) -> int:
     """docker build from the packaged Dockerfile (stdin, no context). Returns the docker exit code."""
-    text = rust_dockerfile_text() if rust else dockerfile_text(python)
+    text = go_dockerfile_text() if go else rust_dockerfile_text() if rust else dockerfile_text(python)
     r = subprocess.run(["docker", "build", "--label", f"{VERSION_LABEL}={__version__}", "-t", tag, "-"],
                        input=text, text=True, check=False)
     return r.returncode
@@ -118,13 +121,30 @@ def rust_dockerfile_text() -> str:
     return files("aegis").joinpath("data/sandbox-rust.Dockerfile").read_text(encoding="utf-8")
 
 
+# Go: no published image yet; build it locally with `aegis sandbox build --go`.
+GO_LOCAL_TAG = "aegis-sandbox-go:local"
+GO_DOCKERFILE_REL = "docker/sandbox-go.Dockerfile"
+
+
+def go_dockerfile_text() -> str:
+    from importlib.resources import files
+    return files("aegis").joinpath("data/sandbox-go.Dockerfile").read_text(encoding="utf-8")
+
+
+def is_go(repo: str) -> bool:
+    """Same rule as orchestrator.test_command: a root go.mod means the tests are `go test`."""
+    return os.path.isfile(os.path.join(repo, "go.mod"))
+
+
 def image_for(repo: str | None) -> str | None:
     """The image for a repository when neither --image nor AEGIS_SANDBOX_IMAGE is set, chosen per repository at run
-    time (no global state): the Rust image for a Cargo workspace (cargo is not in the Python image); else the local
+    time (no global state): the Go image for a root go.mod; the Rust image for a Cargo workspace (cargo is not in the Python image); else the local
     build whose Python matches the repository's requires-python (`aegis setup` builds it), when present; else None
     (SandboxRunner's default, the published image)."""
     if os.environ.get("AEGIS_SANDBOX_IMAGE") or not repo:
         return None
+    if is_go(repo):
+        return GO_LOCAL_TAG
     if is_cargo(repo):
         return RUST_LOCAL_TAG
     try:

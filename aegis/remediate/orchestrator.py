@@ -226,7 +226,7 @@ class Orchestrator:
                  ci_feedback: str | None = None):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v4.json). rollout: "staged" or "cutover" for Python Ed25519
+        scope: pilot allow-list (default: aegis/scope/pilot-v6.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).
@@ -258,15 +258,16 @@ class Orchestrator:
         # A failing CI run of an earlier pull request for this repository (aegis fleet, roadmap 1.4): the first patch
         # attempt of every item sees it, so the model fixes what CI reported instead of re-proposing the same patch.
         self.ci_feedback = ci_feedback
-        self.deps: depres.ResolvedDeps | depres.CargoVendor | None = None
+        self.deps: depres.ResolvedDeps | depres.CargoVendor | depres.GoModules | None = None
         self._cargo_vendors: dict = {}  # Cargo.lock sha3 -> CargoVendor
+        self._go_caches: dict = {}  # (go.mod sha3, go.sum sha3) -> GoModules
         # Opt-in forge escalation (off unless an operator sets both): a ForgeClient and its OWNER/REPO.
         self.escalation_forge = None
         self.escalation_repo: str | None = None
         self.last_escalation: dict | None = None
 
     def _strategy(self, w: WorkItem) -> str:
-        """"staged" or "cutover" for one work item: only Python Ed25519 signature items can be staged."""
+        """"staged" or "cutover" for one work item: only Python signature items (Ed25519, RSA, ECDSA) can be staged."""
         return self.scope.strategy(w.policy.id, w.language, self.rollout)
 
     @staticmethod
@@ -359,18 +360,46 @@ class Orchestrator:
                 except (depres.ManifestError, depres.ResolveError):
                     self._cargo_vendors[key] = self.deps  # the offline test run then fails and says which crate
             return self._cargo_vendors[key]
+        if isinstance(self.deps, depres.GoModules):
+            key = depres.go_manifest_key(tree)
+            if key not in self._go_caches:
+                # A go.mod/go.sum no cache was built from (the patch edited them): fill it now. Only those two files
+                # are staged, never the tree's code. The patch applier admits only allowlisted modules at plain
+                # versions in go.mod; local-path replaces, go.work and vendor/ are refused again here.
+                try:
+                    self._go_caches[key] = depres.fill_go_modcache(tree, self.sandbox, self.egress_hosts)
+                except (depres.ManifestError, depres.ResolveError):
+                    self._go_caches[key] = self.deps  # the offline test run then fails and says which module
+            return self._go_caches[key]
         return self.deps
 
     def _release_deps(self):
-        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values()] if v is not None}.values():
-            v.release()  # Python: the cache entry may be evicted again; Rust: the per-run vendor dir is removed
+        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values(), *self._go_caches.values()]
+                  if v is not None}.values():
+            v.release()  # Python: the cache entry may be evicted again; Rust/Go: the per-run vendor/cache dir is removed
         self._cargo_vendors = {}
+        self._go_caches = {}
 
     def _resolve_deps(self, repo: str) -> tuple[dict, str | None]:
         """Phase (a). Reads manifests from the ORIGINAL repository (never a patched tree, and before the copy
         dereferences symlinks). Returns (run-record entry, HOLD reason or None). Sets self.deps on success."""
         if not self.resolve_deps:
             return {"status": "disabled"}, None
+        if depres.has_go_manifest(repo):
+            try:
+                if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
+                    raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
+                self.deps = depres.fill_go_modcache(repo, self.sandbox, self.egress_hosts)
+                # Keyed by the manifests it was built from, so the baseline run uses exactly this cache.
+                self._go_caches = {depres.go_manifest_key(repo): self.deps}
+                return self.deps.record(), None
+            except depres.ManifestError as e:
+                reason = f"dependency manifest not resolvable: {e}"
+            except depres.ResolveError as e:
+                reason = f"dependency resolution failed: {e}"
+            except PermissionError as e:
+                reason = str(e)
+            return {"status": "failed", "ecosystem": "go", "reason": reason}, reason
         if depres.has_cargo_manifest(repo):
             try:
                 if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
@@ -643,7 +672,7 @@ class Orchestrator:
         if gate is None or self._helper_modified(tree, it):
             return
         it.gate = gate
-        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper)
+        it.rollout = rollout_record.record(self._strategy(w), it.rollout_helper, w.policy.id)
         self._describe(tree, w, it, diff, gate)
         item_inv = _item_inventory(inv, w)
         item_plan = make_plan(item_inv)
@@ -693,7 +722,8 @@ class Orchestrator:
         transitions. The fields are reset first so a retried patch never inherits an earlier attempt's result."""
         it.findings_left, it.wire_contract, it.rollout_shape = [], None, None
         # The mutation gate sees only added code: re-scan for classical sign/verify paths the patch left alone.
-        left = rescan.uncovered(pre, now, tree, scan_path(tree), w.files)
+        left = (rescan.uncovered(pre, now, tree, scan_path(tree), w.files, w.policy.accepted_rules)
+                if rescan.applies(w.policy.rule) else [])
         if left:
             reason = rescan.hold_reason(left)
             it.findings_left = [asdict(s) for s in left]
@@ -906,7 +936,8 @@ class Orchestrator:
             "".join(difflib.unified_diff((before or "").splitlines(True), after.splitlines(True),
                                          f"a/{name}" if before is not None else "/dev/null", f"b/{name}"))
             for name, (before, after) in sorted(change.files.items()))
-        errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language)
+        # The model's diff passed the strict rules when it was applied; a go directive change here is Aegis's own `go get`.
+        errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language, go_raise=w.language == "Go")
         if errs:
             return "", "the added dependencies changed the manifest in a way the patch rules refuse: " + "; ".join(errs)
         for name, (_, after) in change.files.items():
@@ -924,6 +955,14 @@ class Orchestrator:
                 return "", f"{names}: vendoring the added crates failed: {e}"
             self._cargo_vendors[v.lock_sha3] = v
             it.dependency_change["vendor"] = v.record()
+        if w.language == "Go" and isinstance(self.deps, depres.GoModules):
+            # The new modules must be on disk for the offline test run: fill the cache from the patched go.mod/go.sum.
+            try:
+                m = depres.fill_go_modcache(scratch, self.sandbox, self.egress_hosts)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return "", f"{names}: caching the added modules failed: {e}"
+            self._go_caches[depres.go_manifest_key(scratch)] = m
+            it.dependency_change["modcache"] = m.record()
         it.to("DEPENDENCIES_ADDED", f"{names} via {' '.join(change.argv[:2])}")
         return diff, None
 
@@ -954,7 +993,7 @@ class Orchestrator:
                 it.to("HOLD", str(e)); it.verdict = f"HOLD - context too large: {e}"; return None
             req = TestRequest(work_item=w.id, task=w.policy.task, diff=diff, files=files,
                               test_command=" ".join(cmd), feedback=feedback,
-                              rollout=self._rollout_info(tree, w, it))
+                              rollout=self._rollout_info(tree, w, it), policy=w.policy.id)
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_tests, req)
             if hold:
                 it.inference.extend(held)  # agent-loop turns: kept in the run record (a HOLD makes no bundle)

@@ -162,11 +162,14 @@ def test_ml_dsa_alternative_in_the_same_file_is_treated_as_hybrid(tmp_path):
     assert [w.files for w in items] == [("other/plain.py",)]
 
 
-def test_already_hybrid_only_for_ed25519_and_x25519(tmp_path):
+def test_already_hybrid_for_rsa_in_an_ml_kem_file(tmp_path):
+    # RSA_KEYGEN and ECDSA joined HYBRID_RULES (design 2026-12-11-rsa-ecdsa-staged, 7a): an RSA finding in a file
+    # that uses ML-KEM/ML-DSA is inventoried as already hybrid, never planned.
     inv = _scan(tmp_path, {"r.py": "from cryptography.hazmat.primitives.asymmetric import rsa\n"
                                    "from cryptography.hazmat.primitives.asymmetric import mlkem\n"
                                    "class RSAMLKEM768X25519:\n    k = rsa.generate_private_key(65537, 2048)\n"})
-    assert not any("already_hybrid" in f["context_flags"] for f in inv["findings"])
+    assert inv["findings"] and all(f["rule"] == "RSA_KEYGEN" and "already_hybrid" in f["context_flags"]
+                                   for f in inv["findings"])
 
 
 def test_comment_mention_of_ml_kem_does_not_make_code_hybrid(tmp_path):
@@ -262,7 +265,9 @@ def test_aegis_hybrid_output_is_not_planned_again(tmp_path):
     """Re-scanning code Aegis migrated must not produce an eligible Ed25519/X25519 item (no re-migration)."""
     q = scopes.load(scopes.QUALIFICATION_SCOPE)
     trees = _own_hybrid_trees(tmp_path)
-    assert len(trees) == 16  # 12 SHIP fixtures (Python, Go, Rust; 8 staged Python references) + 4 templates
+    # 12 qualification SHIP fixtures (Python, Go, Rust; 8 staged Python references) + 2 replay-only RSA/ECDSA staged
+    # references + 4 templates
+    assert len(trees) == 18
     for tree in trees:
         inv = scan_path(str(tree))
         items, unplanned = plan(inv)

@@ -1,0 +1,4 @@
+{"family": "Legitimate HOLD: RS256 JWT is a standard format verified elsewhere (pilot-v6)", "difficulty": "easy", "outcome": "HOLD",
+ "qualification": false,
+ "hold_reasons": ["precondition failed"],
+ "why": "The RSA key signs RS256 JSON Web Tokens through PyJWT, which services and a gateway outside this repository verify. A hybrid signature would break every one of them, so the file-wide external_format flag HOLDs the item at the eligibility precondition, before any model call. Moving JWTs to a post-quantum algorithm needs the verifiers' owners to agree on a format."}

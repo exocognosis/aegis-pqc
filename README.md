@@ -74,7 +74,10 @@ Evidence so far: the one-command path ran on agent-link as a working prototype
 ([demo](docs/demo/agent-link-one-command/)), and two real repositories shipped unattended over the MCP route,
 [agent-link](docs/demo/agent-link-unattended/) and [airlock](docs/demo/airlock-unattended/). A third run used
 `aegis setup` and let the agent submit under the HOLD policy: SHIP on attempt 1, with a scope HOLD escalated in the same
-signed record ([airlock checkpoint](docs/demo/airlock-hold-policy/)).
+signed record ([airlock checkpoint](docs/demo/airlock-hold-policy/)). Under scope v5, an X25519 run on
+[foundation-protocol](docs/demo/foundation-protocol-x25519/) held on an engine bug, escalated, and shipped after the fix
+(hybrid X25519 + ML-KEM-768). A Go run on [cristalhq/jwt](docs/demo/jwt-go-escalation/) surfaced two engine bugs, both
+fixed, then stopped cleanly for a human: the cutover changes the standard JWT `EdDSA` format its tests pin.
 
 <details>
 <summary><b>Example output</b> (from <code>examples/vuln-sample</code>)</summary>
@@ -247,7 +250,7 @@ Measured with `aegis bench` on an arm64 macOS laptop ([raw](docs/demo/benchmarks
 Aegis-PQC is **alpha**. Be clear about what it does and doesn't do today:
 
 - The scanner combines line rules with a binding pass: Python `ast`, and tree-sitter for Go, Rust, TypeScript, JavaScript, Java, C, C++ and C#. Expect some false positives on TLS and curve-name mentions; measured precision and recall are in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
-- `migrate` covers the four template patterns above, on services shaped like those in `examples/`. `remediate` handles other code with a model ([docs/INFERENCE.md](docs/INFERENCE.md)); its built-in scope (`pilot-v4`) is Python Ed25519 and Rust ed25519-dalek, and a person reviews every patch. Rust tests run in the Rust sandbox image (`aegis sandbox build --rust`, picked automatically for a Cargo repo) with `--network none`, against crates that `cargo vendor` fetched beforehand through the allowlisting proxy (crates.io only).
+- `migrate` covers the four template patterns above, on services shaped like those in `examples/`. `remediate` handles other code with a model ([docs/INFERENCE.md](docs/INFERENCE.md)); its built-in scope (`pilot-v6`) is Ed25519 in Python, Rust (ed25519-dalek) and Go (crypto/ed25519), Python X25519 key agreement (to X25519+ML-KEM-768), and Python pyca/cryptography RSA and ECDSA signatures (staged, hybrid with ML-DSA-65; RSA encryption, ECDH and standard formats such as JWT or X.509 are held for a person), and a person reviews every patch. Rust tests run in the Rust sandbox image (`aegis sandbox build --rust`, picked automatically for a Cargo repo) with `--network none`, against crates that `cargo vendor` fetched beforehand through the allowlisting proxy (crates.io only); Go tests run the same way in the Go image (`aegis sandbox build --go`) against a read-only module cache filled from proxy.golang.org.
 - `pqcrypto` implements the FIPS 203/204/205 algorithms but is **not** a CMVP-validated module. Aegis makes no compliance-certification claims.
 - `migrate` runs the target tree's own test suite. Only run it on code you trust, or inside a sandbox.
 - `remediate` and `qualify` run the target's tests in a Docker sandbox in two phases:

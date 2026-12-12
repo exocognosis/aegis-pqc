@@ -625,3 +625,39 @@ def test_tree_hashes_ignore_files_the_test_suite_writes(tmp_path, aegis_home):
     assert subj["base"]["tree_sha3"] == tree_sha3(str(src))
     shutil.rmtree(tree / ".runlog")
     assert subj["head"]["tree_sha3"] == tree_sha3(str(tree))
+
+
+def test_rescan_judges_signature_items_only(tmp_path, monkeypatch):
+    """A key-agreement item is never held on signature sites: in a real run (foundation-protocol fp/core/cryptor.py)
+    the X25519 item was held on the file's Ed25519 signer, which belongs to another work item."""
+    from aegis.remediate import rescan
+    assert rescan.applies("ED25519") and rescan.applies("ECDSA") and not rescan.applies("ECDH_X25519")
+    leftover = rescan.Site("x.py", "Other.sign", "sign", 1, "self.sk.sign(m)")
+    monkeypatch.setattr(rescan, "uncovered", lambda *a, **k: [leftover])
+    w, p = good_script("kex_channel")
+    assert w.policy.rule == "ECDH_X25519"
+    rec, _ = run(tmp_path, "kex_channel", [p], attempts=1, out="kex")
+    (it,) = rec["items"]
+    assert "TESTS_PASS" in [t["state"] for t in it["transitions"]], it["transitions"]
+    assert "post-patch re-scan" not in it["verdict"] and it["findings_left"] == [], it["verdict"]
+    w, p = good_script("wrapper")
+    rec, _ = run(tmp_path, "wrapper", [p], attempts=1, out="sig", rollout="cutover")
+    (it,) = rec["items"]
+    assert it["verdict"].startswith("HOLD - post-patch re-scan: classical sign at x.py:1 in Other.sign"), it["verdict"]
+
+
+def test_go_directive_raise_only_from_aegis_own_dependency_step():
+    """circl with ML-DSA needs go >= 1.22: `go get` raises the directive (live run on cristalhq/jwt, go 1.19)."""
+    def gomod(minus, plus, extra=""):
+        return (f"--- a/go.mod\n+++ b/go.mod\n@@ -1,3 +1,4 @@\n module example.com/m\n \n-{minus}\n+{plus}\n"
+                f"+require github.com/cloudflare/circl v1.6.5{extra}\n")
+    raise_ = gomod("go 1.19", "go 1.25.0")
+    assert patcher._check_manifest(raise_, "go.mod", "Go", go_raise=True) == []
+    strict = patcher._check_manifest(raise_, "go.mod", "Go")  # a model's diff never gets this
+    assert any("removing lines" in e for e in strict) and any("go 1.25.0" in e for e in strict)
+    lower = patcher._check_manifest(gomod("go 1.25.0", "go 1.19"), "go.mod", "Go", go_raise=True)
+    assert any("removing lines" in e for e in lower)
+    other = patcher._check_manifest(gomod("go 1.19", "go 1.25.0", "\n+replace a => ../a"), "go.mod", "Go", go_raise=True)
+    assert any("replace a" in e for e in other)
+    two = raise_ + "+++ b/go.mod\n+go 1.26\n"
+    assert patcher._check_manifest(two, "go.mod", "Go", go_raise=True) != []

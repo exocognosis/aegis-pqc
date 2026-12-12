@@ -31,11 +31,12 @@ DEFAULT_FIXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 
 def discover(fixtures_dir: str) -> list[tuple[str, str]]:
-    """[(name, path-to-before-tree)] for every fixture directory containing before/."""
+    """[(name, path-to-before-tree)] for every fixture directory containing before/, except replay-only fixtures
+    (expected.json "qualification": false): they exercise policies the qualification scope does not stage."""
     out = []
     for name in sorted(os.listdir(fixtures_dir)):
         before = os.path.join(fixtures_dir, name, "before")
-        if os.path.isdir(before):
+        if os.path.isdir(before) and (load_expectation(before) or {}).get("qualification", True) is not False:
             out.append((name, before))
     return out
 
@@ -173,6 +174,13 @@ def _acceptance(tree: str, acc_dir: str, sandbox, allow_unsandboxed: bool) -> di
                 deps = depres.vendor_cargo(tree, sandbox)
             except (depres.ManifestError, depres.ResolveError) as e:
                 return {"passed": False, "output": f"vendoring the shipped tree's crates failed: {e}"}
+        if cmd[0] == "go" and sandbox.backend == "docker":
+            # Offline sandbox: the acceptance run needs the shipped tree's modules on disk (go.mod/go.sum only).
+            from . import deps as depres
+            try:
+                deps = depres.fill_go_modcache(tree, sandbox)
+            except (depres.ManifestError, depres.ResolveError) as e:
+                return {"passed": False, "output": f"caching the shipped tree's Go modules failed: {e}"}
         try:
             r = sandbox.run(t, cmd, deps=deps)
         finally:

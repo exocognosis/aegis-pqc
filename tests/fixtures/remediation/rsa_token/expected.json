@@ -1,0 +1,3 @@
+{"family": "Staged RSA-PSS token signer and verifier (pilot-v6)", "difficulty": "medium", "outcome": "SHIP",
+ "qualification": false,
+ "why": "RSA-PSS (MGF1-SHA-256, maximum salt) token signing with the key in a PEM file. The staged migration keeps the padding and hash exactly, routes signing and verification through the rollout helper (classical_len = modulus size), keys AEGIS_PQC_PEER_KEYS by SHA-256 of the DER SubjectPublicKeyInfo and persists the ML-DSA-65 key pair beside the PEM key. Tokens already issued (a stored known-key vector) keep verifying at the default mode. Replay-only: qualification-v2 does not stage RSA, so qualification discovery skips it."}

@@ -1,0 +1,1 @@
+1 | HOLD - dependency add failed (egress denied to storage.googleapis.com) | stop | Did not resubmit. Wrote escalation-note.md naming 3 human decisions: Go module egress, go 1.19 -> >=1.22 directive bump that the manifest rules refuse, and approval to rewrite TestEdDSA/TestBuild for the hybrid wire change. The policy forbids a resubmit after stop.

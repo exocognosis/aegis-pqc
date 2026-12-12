@@ -1,0 +1,8 @@
+bundle key (ML-DSA-65) fingerprint: b67b4dc2d266672b0f073964ea9357be6423727a850a03b23ab96cae5334f15e  (created; verifiers pin it with --trust)
+sandbox image aegis-sandbox-go:local: present (built by Aegis 0.10.0)
+runs on this repository pick aegis-sandbox-go:local automatically (chosen per repository; nothing global is saved)
+
+Ready. Either path gives a signed SHIP or a structured HOLD (sandbox, 100% mutation gate, signing on):
+  your model, Aegis drives:   aegis remediate ws/jwt --out out/run --agent-loop --provider anthropic
+  your coding agent drives:   claude mcp add aegis-pqc -- aegis mcp --workspace <run>/ws/jwt
+  check a SHIP:               aegis verify-bundle out/run/tree/.aegis/attestations/<work_item>.json --trust b67b4dc2d266672b0f073964ea9357be6423727a850a03b23ab96cae5334f15e

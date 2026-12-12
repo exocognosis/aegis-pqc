@@ -1,0 +1,25 @@
+{
+ "work_item": "wi-488cff4d",
+ "verdict": "HOLD - dependency add failed: the added dependencies changed the manifest in a way the patch rules refuse: removing lines from go.mod is not allowed; go.mod: only `require <module> <version>` lines may be added: go 1.25.0",
+ "shipped": false,
+ "attempt": 2,
+ "attempt_used": true,
+ "attempts_max": 4,
+ "run_record": ".aegis/mcp/runs/wi-488cff4d-02/remediation-run.json",
+ "states": [
+  "CONTEXT_BUILT",
+  "PATCH_PROPOSED",
+  "PATCH_APPLIED",
+  "HOLD"
+ ],
+ "run_record_signature": "SIGNED",
+ "escalation": {
+  "hold_kind": "dependencies",
+  "explanation": "A dependency could not be resolved or is not allowlisted.",
+  "action": "stop",
+  "next_step": "Stop work on this item; the escalation record names the HOLD for a human.",
+  "run_record_sha3": "ccd812907d5129c68f0bc84bc6ac5d8d44e3c24f975465b513f768b39f63c417",
+  "file": ".aegis/mcp/runs/wi-488cff4d-02/escalations.jsonl"
+ },
+ "wall_seconds": 19
+}

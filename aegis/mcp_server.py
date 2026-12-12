@@ -289,7 +289,7 @@ class AegisTools:
         (PatchRequest.rollout and the staged system prompts). Cutover items get nothing extra."""
         from types import SimpleNamespace
         from . import rollout_helper
-        from .inference.port import SYSTEM_PROMPTS_STAGED, system_prompt
+        from .inference.port import staged_prompts, system_prompt
         from .remediate.orchestrator import _helper_dir, _import_line
         from .scanner import scan_path
         from .scope import load as load_scope
@@ -298,9 +298,9 @@ class AegisTools:
         helper = os.path.join(_helper_dir(scan_path(repo), w), rollout_helper.FILENAME).replace("\\", "/")
         helper = helper.lstrip("/")
         info = {"strategy": "staged", "helper_path": helper, "import_line": _import_line(repo, helper)}
-        req = SimpleNamespace(rollout=info)
+        req = SimpleNamespace(rollout=info, policy=w.policy.id)  # the staged prompts for the item's policy
         return {"rollout": info,
-                "instructions": {op: system_prompt(op, req) for op in SYSTEM_PROMPTS_STAGED}}
+                "instructions": {op: system_prompt(op, req) for op in staged_prompts(w.policy.id)}}
 
     # -- qualification and signing
     def qualify_patch(self, path: str, work_item: str, diff: str, test_files: list, rationale: str,

@@ -26,6 +26,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 
@@ -78,10 +79,16 @@ def _user() -> list[str]:
     return ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
 
 
+GO_EXEC_TMP = "/goexec"
+
+
 def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, name: str,
-                deps_site: str | None = None, cargo_vendor: str | None = None) -> list[str]:
+                deps_site: str | None = None, cargo_vendor: str | None = None,
+                go_modcache: str | None = None) -> list[str]:
     """Phase (b): no network. deps_site (host path) is mounted read-only and put on PYTHONPATH; cargo_vendor (host
-    path) is mounted read-only at /deps/vendor with a fresh CARGO_HOME in /tmp (the caller adds --offline)."""
+    path) is mounted read-only at /deps/vendor with a fresh CARGO_HOME in /tmp (the caller adds --offline);
+    go_modcache (host path) is mounted read-only at /deps/gomod with GOPROXY=off and -mod=readonly (Go's caches
+    live in the /tmp tmpfs, so `go test` never needs to write into the module cache)."""
     tree = os.path.abspath(tree)
     argv = ["docker", "run", "--rm", "--name", name,
             "--network", "none",
@@ -94,6 +101,15 @@ def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, na
     if cargo_vendor:
         argv += ["-v", f"{os.path.abspath(cargo_vendor)}:/deps/vendor:ro",
                  "-e", "CARGO_HOME=/tmp/cargo-home", "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never"]
+    if go_modcache:
+        from .deps import GoModules, go_offline_env
+        env = go_offline_env(GoModules.CACHE_MOUNT, "/tmp")
+        # `go test` executes the test binary it builds, and Docker mounts every --tmpfs noexec: the binaries get their
+        # own exec-enabled tmpfs (GOTMPDIR). Same size cap, still nosuid, caps dropped, no network, read-only root;
+        # /work is already an exec-able mount, so this grants nothing new.
+        argv += ["-v", f"{os.path.abspath(go_modcache)}:{GoModules.CACHE_MOUNT}:ro",
+                 "--tmpfs", f"{GO_EXEC_TMP}:rw,nosuid,exec,size={limits.tmp_size}", "-e", f"GOTMPDIR={GO_EXEC_TMP}",
+                 *[a for k, v in sorted(env.items()) if k != "HOME" for a in ("-e", f"{k}={v}")]]
     argv += ["-w", "/work"]
     return argv + _user() + [image, *cmd]
 
@@ -262,12 +278,18 @@ class SandboxRunner:
         vendor = getattr(deps, "vendor_dir", None)
         if vendor and os.path.basename(cmd[0]) == "cargo":
             cmd = [cmd[0], *deps.cargo_args(self.backend == "docker"), *cmd[1:]]
+        gomod = getattr(deps, "cache_dir", None) if os.path.basename(cmd[0]) == "go" else None
         env = None
         if self.backend == "docker":
             argv, cwd = docker_argv(tree, self.image, cmd, self.limits, name, deps_site=site,
-                                    cargo_vendor=vendor), None
+                                    cargo_vendor=vendor, go_modcache=gomod), None
         else:
             argv, cwd = cmd, tree
+            if gomod:
+                from .deps import go_offline_env
+                goenv = go_offline_env(os.path.abspath(gomod), os.path.join(tempfile.gettempdir(), "aegis-go"))
+                goenv.pop("HOME")  # the host's own HOME stays; only Go's caches move
+                env = {**{k: v for k, v in os.environ.items() if not k.startswith("GO")}, **goenv}
             if site:
                 env = {**os.environ, "PYTHONPATH": os.pathsep.join(x for x in (site, os.environ.get("PYTHONPATH")) if x),
                        "PYTHONDONTWRITEBYTECODE": "1"}

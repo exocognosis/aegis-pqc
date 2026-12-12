@@ -13,7 +13,7 @@ POL = "ED25519 -> HYBRID-ED25519-MLDSA65"
 
 
 def _doc(**entry_extra):
-    doc = copy.deepcopy(scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2")).document)
+    doc = copy.deepcopy(scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2")).document)
     doc["policies"][0].update(entry_extra)
     return doc
 
@@ -30,15 +30,17 @@ def _item(language):
     return SimpleNamespace(language=language, policy=policy_by_id(POL))
 
 
-def test_v4_is_default_and_staged_and_v3_still_loads_staged():
-    sc = scopes.load()
-    assert sc.version == "4" and sc.rollout(POL) == "staged"
-    v3 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v3"))
+def test_v5_stays_loadable_and_v3_still_loads_staged():
+    sc = scopes.load(scopes.PILOT_V5)
+    assert sc.version == "5" and sc.rollout(POL) == "staged"
+    assert sc.strategy(POL, "Go") == "cutover" and sc.rollout("X25519 -> HYBRID-X25519-MLKEM768") == "cutover"
+    assert sc.strategy(POL, "Go") == "cutover" and sc.rollout("X25519 -> HYBRID-X25519-MLKEM768") == "cutover"
+    v3 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v3"))
     assert v3.version == "3" and v3.rollout(POL) == "staged"
 
 
 def test_v2_entry_without_rollout_is_cutover():
-    sc = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2"))
+    sc = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2"))
     assert "rollout" not in sc.entry(POL) and sc.rollout(POL) == "cutover"
 
 
@@ -110,7 +112,7 @@ KEX = "X25519 -> HYBRID-X25519-MLKEM768"
 def test_scope_strategy_direct():
     """Scope.strategy is the single home of the rule: only the Python Ed25519 signature policy can be staged."""
     pilot, qual = scopes.load(), scopes.load(scopes.QUALIFICATION_SCOPE)
-    v2 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v4", "pilot-v2"))
+    v2 = scopes.load(scopes.DEFAULT_SCOPE.replace("pilot-v6", "pilot-v2"))
     assert pilot.strategy(POL, "Python") == "staged"                     # from the scope
     assert pilot.strategy(POL, "Python", "cutover") == "cutover"         # override wins
     assert v2.strategy(POL, "Python") == "cutover" and v2.strategy(POL, "Python", "staged") == "staged"
@@ -133,3 +135,31 @@ def test_rollout_key_rejected_on_other_policies(tmp_path):
         kex["rollout"] = value
         with pytest.raises(scopes.ScopeError, match=r"X25519 .*rollout"):
             scopes.load(_write(tmp_path, doc))
+
+
+RSA = "RSA -> HYBRID-RSA-MLDSA65"
+ECDSA = "ECDSA -> HYBRID-ECDSA-MLDSA65"
+
+
+def test_v6_is_default_with_rsa_ecdsa_staged():
+    sc = scopes.load()
+    assert sc.version == "6" and scopes.DEFAULT_SCOPE.endswith("pilot-v6.json")
+    assert sc.rollout(RSA) == "staged" and sc.rollout(ECDSA) == "staged" and sc.rollout(POL) == "staged"
+    assert sc.strategy(RSA, "Python") == "staged" and sc.strategy(RSA, "Python", "cutover") == "cutover"
+    assert sc.strategy(POL, "Go") == "cutover" and sc.rollout("X25519 -> HYBRID-X25519-MLKEM768") == "cutover"
+    assert sc.strategy(ECDSA, "Python") == "staged" and sc.strategy(RSA, "Go") == "cutover"
+    assert scopes.STAGED_POLICY == POL and RSA in scopes.STAGED_POLICIES and len(scopes.STAGED_POLICIES) == 3
+
+
+def test_v5_hash_frozen():
+    assert scopes.load(scopes.PILOT_V5).sha3 == "196b516d8c2414db1437502ec33136cc8252bf7f82d3006aa410b2a76e69678e"
+
+
+def test_v6_out_of_scope_text():
+    d = scopes.load().document
+    lines = d["out_of_scope"]
+    assert not any(("RSA" in x or "ECDSA" in x) and "inventoried and ranked only" in x for x in lines)
+    for needle in ("RSA encryption", "ECDH", "prehashed", "secp256k1"):
+        assert any(needle in x for x in lines), needle
+    assert any("standard format" in x.lower() or "external_format" in x for x in lines)
+    assert any("aegis-pilot@6" in x and "1.3 or later" in x for x in d["verification"])

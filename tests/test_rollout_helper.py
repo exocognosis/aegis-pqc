@@ -292,7 +292,7 @@ def test_install_rejects_symlink_escape(tmp_path):
 
 # Pinned on purpose: any change to the helper must update this literal and bump HELPER_VERSION consciously
 # (deployed copies are identified by version and SHA3 in signed rollout records).
-HELPER_SHA3 = "e15dc9db4b8c0546ffeb37d811c1cb24d31aa88f5a2c6538a781f0643256570d"
+HELPER_SHA3 = "c4915e22cffe663f63c2ab911676785be82adc06aecfb5eef2db37cafba2802b"
 
 
 def test_helper_source_and_version_pinned(r):
@@ -300,3 +300,58 @@ def test_helper_source_and_version_pinned(r):
     assert hashlib.sha3_256(HELPER_PATH.read_bytes()).hexdigest() == HELPER_SHA3
     assert rollout_helper.SHA3 == HELPER_SHA3
     assert r.HELPER_VERSION == "2"
+
+
+def _blob(r, classical_part, ml=b"m" * 10):
+    return r.PREFIX + struct.pack(">H", len(classical_part)) + classical_part + ml
+
+
+def _yes(part, payload):
+    return True
+
+
+def test_helper_version_is_2(r):
+    assert r.HELPER_VERSION == "2"
+
+
+def test_classical_len_exact_int(r):
+    blob = _blob(r, b"c" * 256)
+    assert r.verify("hybrid-only", PAYLOAD, blob, _yes, _yes, classical_len=256) is True
+    assert r.verify("hybrid-only", PAYLOAD, blob, _yes, _yes) is False
+
+
+def test_classical_len_range_p521_bounds(r):
+    for n in (8, 139):
+        assert r.verify("hybrid-only", PAYLOAD, _blob(r, b"c" * n), _yes, _yes, classical_len=(8, 139)) is True
+    for n in (7, 140):
+        assert r.verify("hybrid-only", PAYLOAD, _blob(r, b"c" * n), _yes, _yes, classical_len=(8, 139)) is False
+
+
+@pytest.mark.parametrize("bad", [True, -1, 0, 1.5, "64", (9, 8), (1,), (True, 5), (-1, 5), None])
+def test_classical_len_malformed_raises(r, bad):
+    with pytest.raises(ValueError):
+        r.verify("hybrid-only", PAYLOAD, _blob(r, b"c" * 64), _yes, _yes, classical_len=bad)
+
+
+def test_peer_key_by_spki_sha256(r, tmp_path, monkeypatch):
+    f = tmp_path / "peers.json"
+    f.write_text(json.dumps({hashlib.sha256(b"spki-der").hexdigest(): "aa"}))
+    monkeypatch.setenv(r.PEER_KEYS_SETTING, str(f))
+    assert r.peer_pqc_key(b"spki-der") == b"\xaa"
+
+
+def test_peer_key_raw_hex_still_wins(r, tmp_path, monkeypatch):
+    f = tmp_path / "peers.json"
+    f.write_text(json.dumps({hashlib.sha256(b"k").hexdigest(): "bb", b"k".hex(): "aa"}))
+    monkeypatch.setenv(r.PEER_KEYS_SETTING, str(f))
+    assert r.peer_pqc_key(b"k") == b"\xaa"
+
+
+def test_sign_is_described_in_scheme_neutral_terms(r):
+    """Helper v2 signs Ed25519, RSA and ECDSA: sign() speaks of the classical signature (review M2)."""
+    import ast
+    import inspect
+    doc = inspect.getdoc(r.sign)
+    assert "classical" in doc and "Ed25519" not in doc
+    names = {n.id for n in ast.walk(ast.parse(inspect.getsource(r.sign))) if isinstance(n, ast.Name)}
+    assert "ed_sig" not in names and "classical_sig" in names
