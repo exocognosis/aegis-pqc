@@ -139,3 +139,19 @@ def test_mixed_rsa_ecdsa_file_holds_before_any_model_call(tmp_path):
                                                            "RSA -> HYBRID-RSA-MLDSA65"]
     for it in rec["items"]:
         assert it["verdict"].startswith("HOLD - precondition failed") and "mixed_signature" in it["verdict"], it
+
+
+def test_rsa_item_rescan_skips_non_signature_findings(tmp_path):
+    """Design section 6 (review M4): `non_signature` findings are not RSA/ECDSA sign/verify sites. Such an item HOLDs
+    before the model anyway; the re-scan must not judge them either. Ed25519 items keep the base behaviour."""
+    src = ("from cryptography.hazmat.primitives import hashes\n"
+           "from cryptography.hazmat.primitives.asymmetric import padding\n\n\n"
+           "def s(k, d):\n    return k.sign(d, padding.PKCS1v15(), hashes.SHA256())\n\n\n"
+           "def o(pub, m):\n    return pub.encrypt(m, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), "
+           "algorithm=hashes.SHA256(), label=None))\n")
+    root = _tree(tmp_path, "scan", {"svc/box.py": src})
+    inv = scan_path(root)
+    rsa = [f for f in inv["findings"] if f["rule"] == "RSA_KEYGEN"]
+    assert rsa and all("non_signature" in f["context_flags"] for f in rsa)
+    assert _uncovered(tmp_path, src, src, "svc/box.py", ("RSA_KEYGEN",)) == []
+    assert [s.symbol for s in _uncovered(tmp_path / "ed", src, src, "svc/box.py", ("ED25519",))] == ["s"]
