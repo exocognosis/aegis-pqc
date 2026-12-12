@@ -83,12 +83,18 @@ TEMPLATES = {"PY-ED25519-001": _py_ed25519, "PY-X25519-001": _py_x25519,
              "GO-ED25519-001": _go_ed25519, "RS-ED25519-001": _rs_ed25519}
 
 
+def _render(rel, text, level, provider):
+    from .. import levels, providers
+    text = levels.render(text, level)
+    return providers.render(text, provider) if rel.endswith(".py") else text
+
+
 def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
-              security_level: str = "L3") -> RuleCandidate | None:
+              security_level: str = "L3", crypto_provider: str = "pqcrypto") -> RuleCandidate | None:
     """The template candidate for this item, or None when no template applies (different pattern, mixed
     patterns, or a directory not shaped like the template's reference service). security_level renders the
     template for that NIST level (aegis/levels.py; identity at L3)."""
-    from .. import levels
+    from .. import levels, providers
     findings = (eligibility or {}).get("findings") or []
     patterns = {f.get("pattern") for f in findings if f.get("role", "anchor") == "anchor" and f.get("pattern")}
     if len(patterns) != 1:
@@ -104,7 +110,12 @@ def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
         return None
     files, deps = res[0], res[1]
     prefix = res[2] if len(res) > 2 else ((d + "/") if d else "")
-    files = {prefix + rel: levels.render(text, security_level) for rel, text in files.items()}
+    try:
+        files = {prefix + rel: _render(rel, text, security_level, crypto_provider) for rel, text in files.items()}
+    except ValueError:  # e.g. the openssl provider has no ML-KEM-512: no template; the model gets the item
+        return None
+    if crypto_provider != providers.DEFAULT:
+        deps = tuple(("pypi", "cryptography", providers.CRYPTOGRAPHY_MIN) if d == PY_PQC else d for d in deps)
     h = hashlib.sha3_256()
     for rel in sorted(files):
         h.update(rel.encode() + b"\0" + files[rel].encode() + b"\0")
