@@ -1,0 +1,3 @@
+{"tool": "preflight", "args": {"path": "jwt"}}
+{"tool": "plan", "args": {"path": "jwt"}}
+{"tool": "context", "args": {"path": "jwt", "work_item": "wi-488cff4d"}}

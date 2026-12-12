@@ -1,0 +1,1339 @@
+{
+  "tool": "aegis-pqc",
+  "kind": "remediation-run",
+  "started_utc": "2026-12-11T13:47:04.447413+00:00",
+  "model": {
+    "provider": "mcp-agent",
+    "model_requested": "claude-opus-5-5",
+    "adapter_version": "mcp-agent-1"
+  },
+  "sandbox": "docker",
+  "items": [
+    {
+      "id": "wi-488cff4d",
+      "policy": "ED25519 -> HYBRID-ED25519-MLDSA65",
+      "language": "Go",
+      "directory": "",
+      "files": [
+        "algo_eddsa.go"
+      ],
+      "state": "HOLD",
+      "attempts": 1,
+      "verdict": "HOLD - dependency add failed: github.com/cloudflare/circl: egress denied: the resolve tried to reach storage.googleapis.com:443; only proxy.golang.org, sum.golang.org is allowed",
+      "baseline_tolerated": 0,
+      "transitions": [
+        {
+          "state": "CONTEXT_BUILT",
+          "attempt": 1,
+          "note": "2 files"
+        },
+        {
+          "state": "PATCH_PROPOSED",
+          "attempt": 1,
+          "note": ""
+        },
+        {
+          "state": "PATCH_APPLIED",
+          "attempt": 1,
+          "note": "algo_eddsa.go"
+        },
+        {
+          "state": "HOLD",
+          "attempt": 1,
+          "note": "github.com/cloudflare/circl: egress denied: the resolve tried to reach storage.googleapis.com:443; only proxy.golang.org, sum.golang.org is allowed"
+        }
+      ],
+      "inference": [
+        {
+          "work_item": "wi-488cff4d",
+          "op": "propose_patch",
+          "provider": "mcp-agent",
+          "model_requested": "claude-opus-5-5",
+          "model_answered": "claude-opus-5-5",
+          "schema_id": "aegis.patch_proposal.v1",
+          "prompt_sha3": "894f6081374c89f65f439ad5bf915c210a687f9e6bc6738575325175c4e7c9d2",
+          "response_sha3": "e71cc00f94f1d2e9bbf4939d958ad32e8c58f4f6e89228de3d203b41ad6eb9c9",
+          "redactions": 0
+        }
+      ],
+      "applied_diff": "",
+      "test_attempts": 0,
+      "patch_source": "model",
+      "mutants": [],
+      "survivors": [],
+      "gate": null,
+      "bundle": null,
+      "pr": null,
+      "rollout": null,
+      "findings": [
+        "F1-14ec37f4e7fb7e58da190929f48b79ea",
+        "F1-2fd5dca43ce92767e0f6bddd9f416b2e",
+        "F1-49a55e94fca4253570ae99ae66a2ea58",
+        "F1-52828c40c46e2a2e20c503f1085280a4",
+        "F1-5ce6fea71ddb6743a5854a60c2fa1368",
+        "F1-5edc688d5b3119afb268ad024033132a",
+        "F1-62c4967a51191f56a5edb8b881563613",
+        "F1-a7f86854a67da9c69c232976329d29d9",
+        "F1-ab1aff79db6e5a1baafcc9bb015f2fee",
+        "F1-ee81852d4635577137a784b0f6a4c08d"
+      ],
+      "eligibility": {
+        "eligible": true,
+        "preconditions_passed": true,
+        "in_scope": true,
+        "scope_overridden": false,
+        "failures": [],
+        "scope_failures": [],
+        "findings": [
+          {
+            "id": "F1-14ec37f4e7fb7e58da190929f48b79ea",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-2fd5dca43ce92767e0f6bddd9f416b2e",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-49a55e94fca4253570ae99ae66a2ea58",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-52828c40c46e2a2e20c503f1085280a4",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-5ce6fea71ddb6743a5854a60c2fa1368",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-5edc688d5b3119afb268ad024033132a",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-62c4967a51191f56a5edb8b881563613",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-a7f86854a67da9c69c232976329d29d9",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-ab1aff79db6e5a1baafcc9bb015f2fee",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          },
+          {
+            "id": "F1-ee81852d4635577137a784b0f6a4c08d",
+            "rule": "ED25519",
+            "pattern": "GO-ED25519-001",
+            "role": "anchor"
+          }
+        ],
+        "policy": {
+          "id": "ED25519 -> HYBRID-ED25519-MLDSA65",
+          "language": "Go",
+          "sha3": "724db1f3dd0e8c235f493d7d43475ca7ea2a3f07c296f458ec3416bb332e8551"
+        },
+        "verdict": ""
+      },
+      "dependency_change": null,
+      "findings_left": [],
+      "rollout_helper": null,
+      "wire_contract": null,
+      "rollout_shape": null,
+      "usage": {
+        "calls": 1,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_ms": 0
+      }
+    }
+  ],
+  "scope": {
+    "id": "aegis-pilot",
+    "version": "5",
+    "sha3": "196b516d8c2414db1437502ec33136cc8252bf7f82d3006aa410b2a76e69678e",
+    "override": false,
+    "override_reason": ""
+  },
+  "finding_ids": [
+    "F1-0420f2aef05191d67ea71d1febfb0572",
+    "F1-04983b011bbcac7fd5e0be4be3fcffb4",
+    "F1-0bd0754f0160b347cd11e436c4091d1a",
+    "F1-0ca77b0a69b1b0d91baf5349e05be30b",
+    "F1-0d1e3a1688cee7c2012b4a4bd190efa8",
+    "F1-0d815058283fbd98a9cb97d0a7ccc1a3",
+    "F1-0f2b90aa8caa62eab3546084761ffc87",
+    "F1-11e3a9d6b4b8536b8f727ce9f66a7e42",
+    "F1-13d76a16f2aaa8c4efc93269aee535f8",
+    "F1-14ec37f4e7fb7e58da190929f48b79ea",
+    "F1-170a3096c05f29cd0c0ed915b59ac3ff",
+    "F1-18d2e9d0cb733dbc0c0d18768955f308",
+    "F1-19afe2a4e3029ff2e6f49987b0a3df0a",
+    "F1-1a06a7e123644c182a8f71b031ace0d2",
+    "F1-1a0db9a1af799d29eb741a644b7870e4",
+    "F1-1acb2ee24d017e0898006cc260d17996",
+    "F1-1dc2647f48b432374019666605898727",
+    "F1-1deb285808b61bf1bad88ec86abc5207",
+    "F1-20a75ef4e9cb4cbeb1d855b6bed848fc",
+    "F1-217ceb0a2a816158799c5aa38e7c0e7b",
+    "F1-2432eed0f16de8e2bdd1b3b7cd70f799",
+    "F1-26af9b956f281aef7465d250571e97ad",
+    "F1-270b95d61783bb853feb4f51796ca7d1",
+    "F1-2731e31a325bd37a6e3863d6aa27ea81",
+    "F1-27e2c0309b66efc25ab4b6ecd9650299",
+    "F1-2af9f87ea280ecd442a3db91df258c91",
+    "F1-2b72b2d2d18aff636838773c2766a62b",
+    "F1-2bd6a84a8cadb30b15fe611544d79316",
+    "F1-2fd5dca43ce92767e0f6bddd9f416b2e",
+    "F1-30908207e383265d7cf0d1d72665a8d5",
+    "F1-33c78a333e7292a88d34a5fd2c31648f",
+    "F1-3494cdf9ace03afe886f0a0d8d388872",
+    "F1-3779d11f960f71308abfb09e8ead0d5d",
+    "F1-3bf1a59fbea28274c9fe10638718bae2",
+    "F1-3c9e3e4e51834d0930ff3d5866978429",
+    "F1-3cad9067800e36747e2c723ea5f832dd",
+    "F1-3db93a9a1cc9d476b9f38b66fc86cbb9",
+    "F1-3faf2d33ebfc8382194263b3cc7f541a",
+    "F1-418de6defbe46aad8c6ef64cbeab7fb4",
+    "F1-43c49609ab89a80290d8eda323d1fecd",
+    "F1-469edb868e1066af82550d4c18efefb8",
+    "F1-46d9145b43e2436f97e55ecc086ee918",
+    "F1-47301f1efb4a5e3b1c99a2c529967f87",
+    "F1-49a55e94fca4253570ae99ae66a2ea58",
+    "F1-4aaf20bca5b0f7e238dccb2d921af8fc",
+    "F1-4d3b45ed23fe3d5c5605aa5c13bdd13c",
+    "F1-4dee406b884fbcc8076e41b7289bf9ea",
+    "F1-4f0a58c82af199d2ebf81ff1f1bf1344",
+    "F1-5024afb14aad5e2a2384aad28be4fd9e",
+    "F1-52828c40c46e2a2e20c503f1085280a4",
+    "F1-5418c2b4b2b94f2c653eb6e8add60d25",
+    "F1-54ea371ddf21656a1355f76c25ba40b1",
+    "F1-582c25b837edeacda80bfabf83bf89cf",
+    "F1-5956eb8c8c44e1a49ab3c0ee2c671ec5",
+    "F1-5b712a0ea64c511dba27c7a7850d0d67",
+    "F1-5ce6fea71ddb6743a5854a60c2fa1368",
+    "F1-5edc688d5b3119afb268ad024033132a",
+    "F1-5ef68e1ecb73077b53259f7c23b8b03a",
+    "F1-6190b10eb8f8db3a34a009a8d9b23453",
+    "F1-62c4967a51191f56a5edb8b881563613",
+    "F1-68f5ff28c1fbf2878923aa3124df25d0",
+    "F1-6a863871f5968cec16ccf552a2f9bbec",
+    "F1-6c1676e89e8c5be22bc96e81ab2484da",
+    "F1-6d2e198ba3e033ad03827f95cce7177e",
+    "F1-6fbadc2706ca2f478092aaf2688d33fa",
+    "F1-6fbc03e726c48683355f9a801e7d683b",
+    "F1-74d231acf92c6223be4f9e8a01ab9cde",
+    "F1-77aa19752ff95feed6f83e1dad72c058",
+    "F1-77e51d2ca60ab4e6066c0acbc6f00352",
+    "F1-7a52865c3cce4ea50373c47a87ca2a71",
+    "F1-7da31f5ae5166a9b520af39da75b60ea",
+    "F1-80fa5b8d7e45fff1be6e0de768cbc8bc",
+    "F1-8297e2b9fa9132d220eec95d39d8dbd2",
+    "F1-832645de0d1fa2c36a57f35aff2dcff8",
+    "F1-840bd07d1a027fe75a727574b2806dd9",
+    "F1-86b8d8dcf8cb2032d2145941907e97a2",
+    "F1-87f1ae4f815fb7786ee31317d9d20732",
+    "F1-88d7aa4bf34a54294539f681a749613f",
+    "F1-89f1a1a7560c046e830db1a9ebba2c9b",
+    "F1-8bf6c0d75f996c48f0f56ecd0380e995",
+    "F1-8c19227e52404ef875a93616ef2f4508",
+    "F1-91b98f5f017e44d19b684d304567130e",
+    "F1-936ff91001f02663822e225a8f0c3a76",
+    "F1-95ec61d6f969a161630e774d2dc9cf67",
+    "F1-974311b83dfcbd24453087f4303d3c90",
+    "F1-97cc80d0d0d6e38fa772a827b111d3c0",
+    "F1-98ca3b1532d7ed12b4b8da4ced2976f6",
+    "F1-9b26c794312740d1e7e725c7b4b6593e",
+    "F1-9d6ceb5effcb9a6b27a4d4f3005fedd3",
+    "F1-9ffa92b55873fc02eff4d430e14fb2f6",
+    "F1-a39327fdd76a9d8c61f77a6c1d496a91",
+    "F1-a396b2cb3f02c48569d87bcb9944e4bd",
+    "F1-a41e27847b6890b29207c9f4ea3d9bb2",
+    "F1-a43fef3bcefa2029af063b22f537943e",
+    "F1-a5920e7228c48b72dd96e20763db4731",
+    "F1-a7325eb40e17fa00a6d1edaa933816a8",
+    "F1-a7f86854a67da9c69c232976329d29d9",
+    "F1-a891fb3c4ba47da938c775b92ac5fc40",
+    "F1-a8ee46fd1e17102d95d817290716e057",
+    "F1-aa2cde1faff304ad0372bf805ad50ede",
+    "F1-ab1aff79db6e5a1baafcc9bb015f2fee",
+    "F1-ad4d6c391e3d3319fdd87c40e1c6f677",
+    "F1-ae10f0fcfd97591dcc083f7c7e0bcba0",
+    "F1-b0a7d88637e0ae1df2df357bd1d3d334",
+    "F1-b3c53b76417c47d085080a2812947465",
+    "F1-b4fdb18aef717b3e4c9e185b3272220e",
+    "F1-b70dda557b949b5126d2eb220ec2961c",
+    "F1-b8c440161e52ac3e6f836eb80402f2b4",
+    "F1-b92d41de9947d3c9ee30f60753a54ff0",
+    "F1-badcc1b48652ff9e1100767685a3d859",
+    "F1-bc1513009e79d29e77d8e08ea118109f",
+    "F1-bc5d1659613c805ff23fadf5b294274a",
+    "F1-bd3df519dc1fa1e25593d113b8b623e7",
+    "F1-bd6b04ae71581c925a8b65c962638a9b",
+    "F1-be7e0656141d44b90bf5633bc38541d8",
+    "F1-bfec480f10c779fc1a89a7a89f0bc5a7",
+    "F1-c1c821953351856889dc8e7cb1b11a90",
+    "F1-c22a9c86ce9ced3080b4cc0712309bed",
+    "F1-c2b54aba717886453c397b95c7918aa4",
+    "F1-c3a7ad4fc3fb4abcc2fcb0775e9bbc32",
+    "F1-c6253e64400e60498f9d4e5e9a3bdef6",
+    "F1-c66a0ea8a346b568df816d367108214d",
+    "F1-c6a9962037c35e4c6d461d239dec0d6b",
+    "F1-ca2c46fd0bc5c0e26234a3472f384145",
+    "F1-ca50fded17b528732d2dd657985c6245",
+    "F1-ca59dbbe2a0431bd1dffd6cc17cef91e",
+    "F1-cc907a5e9af45d2f7cc0b712b4145a17",
+    "F1-cdcb2e01f8b6a0a938b449598dc0edcf",
+    "F1-cf69e3735a5abb8cb85c94d15da0df61",
+    "F1-d04f30aa5eb13e0128319fea3c370141",
+    "F1-d0fb95d56060c4b635aad1bd03ab873e",
+    "F1-d1d1c2dff2472ca09913f9782c97e083",
+    "F1-d3ff198cbb08c83f9cdd7813e45ce61a",
+    "F1-d72f625effb9a119eeb996d66f8af89a",
+    "F1-d8d1d4e0bc7c08c70b3c1a1636c193ca",
+    "F1-da07b3d2267d1a5fa00477193f24bf5a",
+    "F1-e0a599b518af30c619196d6831c577b4",
+    "F1-e2d0eb8888783ddd1b2038d1f2b6e5f1",
+    "F1-e3702677734588a8694067138a882505",
+    "F1-e49923064da5a538df4bd8034c605a56",
+    "F1-eb1c1e1c1007652f5f742469c11818ab",
+    "F1-ee71e80cdbaaf37643c54f8ec3c23146",
+    "F1-ee81852d4635577137a784b0f6a4c08d",
+    "F1-f17e7620463490a4bd8d2d98a905f8f9",
+    "F1-f346e2317cde2f30d7112106326388aa",
+    "F1-f53edeb398a3c5a75520a7a09721edda",
+    "F1-fd1e4536ddefd999297e5d62b0a5770f",
+    "F1-fd4ff34878996ad9abc2575430781cd6"
+  ],
+  "unplanned": [
+    {
+      "id": "F1-30908207e383265d7cf0d1d72665a8d5",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 5,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-2432eed0f16de8e2bdd1b3b7cd70f799",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 10,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-e49923064da5a538df4bd8034c605a56",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 11,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-26af9b956f281aef7465d250571e97ad",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 28,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-d8d1d4e0bc7c08c70b3c1a1636c193ca",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 29,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-20a75ef4e9cb4cbeb1d855b6bed848fc",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 70,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-ad4d6c391e3d3319fdd87c40e1c6f677",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 71,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-bc1513009e79d29e77d8e08ea118109f",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 89,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-bd3df519dc1fa1e25593d113b8b623e7",
+      "rule": "ECDSA",
+      "file": "algo_es.go",
+      "line": 128,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-6fbadc2706ca2f478092aaf2688d33fa",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 4,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-270b95d61783bb853feb4f51796ca7d1",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 11,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-cdcb2e01f8b6a0a938b449598dc0edcf",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 12,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-c6253e64400e60498f9d4e5e9a3bdef6",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 112,
+      "reason": "not code: dependency manifest, TLS configuration or PEM object (inventoried, migrated through code and deployment changes)"
+    },
+    {
+      "id": "F1-87f1ae4f815fb7786ee31317d9d20732",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 119,
+      "reason": "not code: dependency manifest, TLS configuration or PEM object (inventoried, migrated through code and deployment changes)"
+    },
+    {
+      "id": "F1-0d815058283fbd98a9cb97d0a7ccc1a3",
+      "rule": "ECDSA",
+      "file": "algo_es_test.go",
+      "line": 133,
+      "reason": "not code: dependency manifest, TLS configuration or PEM object (inventoried, migrated through code and deployment changes)"
+    },
+    {
+      "id": "F1-d0fb95d56060c4b635aad1bd03ab873e",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 6,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-1deb285808b61bf1bad88ec86abc5207",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 9,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-18d2e9d0cb733dbc0c0d18768955f308",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 26,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-3db93a9a1cc9d476b9f38b66fc86cbb9",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 58,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-f17e7620463490a4bd8d2d98a905f8f9",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 63,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-a39327fdd76a9d8c61f77a6c1d496a91",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 68,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-5024afb14aad5e2a2384aad28be4fd9e",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 95,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-3cad9067800e36747e2c723ea5f832dd",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps.go",
+      "line": 119,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-ae10f0fcfd97591dcc083f7c7e0bcba0",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_ps_test.go",
+      "line": 4,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-cf69e3735a5abb8cb85c94d15da0df61",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs.go",
+      "line": 6,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-88d7aa4bf34a54294539f681a749613f",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs.go",
+      "line": 9,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-c1c821953351856889dc8e7cb1b11a90",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs.go",
+      "line": 26,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-469edb868e1066af82550d4c18efefb8",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs.go",
+      "line": 79,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-3c9e3e4e51834d0930ff3d5866978429",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs.go",
+      "line": 103,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-cc907a5e9af45d2f7cc0b712b4145a17",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 4,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-e2d0eb8888783ddd1b2038d1f2b6e5f1",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 94,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-a891fb3c4ba47da938c775b92ac5fc40",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 108,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-f53edeb398a3c5a75520a7a09721edda",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 110,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-3779d11f960f71308abfb09e8ead0d5d",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 136,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-832645de0d1fa2c36a57f35aff2dcff8",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 138,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-74d231acf92c6223be4f9e8a01ab9cde",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 188,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-0bd0754f0160b347cd11e436c4091d1a",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 191,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-be7e0656141d44b90bf5633bc38541d8",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 241,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-b70dda557b949b5126d2eb220ec2961c",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 244,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-43c49609ab89a80290d8eda323d1fecd",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 258,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-11e3a9d6b4b8536b8f727ce9f66a7e42",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 260,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-e3702677734588a8694067138a882505",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 286,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-b92d41de9947d3c9ee30f60753a54ff0",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 288,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-80fa5b8d7e45fff1be6e0de768cbc8bc",
+      "rule": "RSA_KEYGEN",
+      "file": "algo_rs_test.go",
+      "line": 338,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-13d76a16f2aaa8c4efc93269aee535f8",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 4,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-a41e27847b6890b29207c9f4ea3d9bb2",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 6,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-b3c53b76417c47d085080a2812947465",
+      "rule": "RSA_KEYGEN",
+      "file": "jwt_bench_test.go",
+      "line": 8,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-2af9f87ea280ecd442a3db91df258c91",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 42,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-1acb2ee24d017e0898006cc260d17996",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 43,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-d04f30aa5eb13e0128319fea3c370141",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 44,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-5ef68e1ecb73077b53259f7c23b8b03a",
+      "rule": "ECDSA",
+      "file": "jwt_bench_test.go",
+      "line": 47,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-3bf1a59fbea28274c9fe10638718bae2",
+      "rule": "RSA_KEYGEN",
+      "file": "jwt_bench_test.go",
+      "line": 73,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-0f2b90aa8caa62eab3546084761ffc87",
+      "rule": "RSA_KEYGEN",
+      "file": "jwt_bench_test.go",
+      "line": 99,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-b4fdb18aef717b3e4c9e185b3272220e",
+      "rule": "ECDSA",
+      "file": "jwt_test.go",
+      "line": 4,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-2bd6a84a8cadb30b15fe611544d79316",
+      "rule": "RSA_KEYGEN",
+      "file": "jwt_test.go",
+      "line": 5,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-98ca3b1532d7ed12b4b8da4ced2976f6",
+      "rule": "RSA_KEYGEN",
+      "file": "jwt_test.go",
+      "line": 100,
+      "reason": "no remediation policy for rule RSA_KEYGEN"
+    },
+    {
+      "id": "F1-6c1676e89e8c5be22bc96e81ab2484da",
+      "rule": "ECDSA",
+      "file": "jwt_test.go",
+      "line": 107,
+      "reason": "no remediation policy for rule ECDSA"
+    },
+    {
+      "id": "F1-6fbc03e726c48683355f9a801e7d683b",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo.go",
+      "line": 35,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-b0a7d88637e0ae1df2df357bd1d3d334",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo.go",
+      "line": 39,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-3faf2d33ebfc8382194263b3cc7f541a",
+      "rule": "ED25519",
+      "file": "algo_eddsa.go",
+      "line": 7,
+      "reason": "mention in a comment or docstring, not a usage"
+    },
+    {
+      "id": "F1-fd1e4536ddefd999297e5d62b0a5770f",
+      "rule": "ED25519",
+      "file": "algo_eddsa.go",
+      "line": 22,
+      "reason": "mention in a comment or docstring, not a usage"
+    },
+    {
+      "id": "F1-86b8d8dcf8cb2032d2145941907e97a2",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 4,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-aa2cde1faff304ad0372bf805ad50ede",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 10,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-47301f1efb4a5e3b1c99a2c529967f87",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 11,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-46d9145b43e2436f97e55ecc086ee918",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 14,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-418de6defbe46aad8c6ef64cbeab7fb4",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 15,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-a43fef3bcefa2029af063b22f537943e",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 16,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-ee71e80cdbaaf37643c54f8ec3c23146",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 47,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-a396b2cb3f02c48569d87bcb9944e4bd",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 54,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-8297e2b9fa9132d220eec95d39d8dbd2",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 68,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-170a3096c05f29cd0c0ed915b59ac3ff",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 78,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-5956eb8c8c44e1a49ab3c0ee2c671ec5",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 80,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-b8c440161e52ac3e6f836eb80402f2b4",
+      "rule": "ED25519",
+      "file": "algo_eddsa_test.go",
+      "line": 81,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-19afe2a4e3029ff2e6f49987b0a3df0a",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es.go",
+      "line": 51,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-f346e2317cde2f30d7112106326388aa",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 15,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-97cc80d0d0d6e38fa772a827b111d3c0",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 19,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-c66a0ea8a346b568df816d367108214d",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 23,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-4dee406b884fbcc8076e41b7289bf9ea",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 48,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-974311b83dfcbd24453087f4303d3c90",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 54,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-1a06a7e123644c182a8f71b031ace0d2",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 55,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-c22a9c86ce9ced3080b4cc0712309bed",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 61,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-3494cdf9ace03afe886f0a0d8d388872",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 67,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-5418c2b4b2b94f2c653eb6e8add60d25",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 68,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-840bd07d1a027fe75a727574b2806dd9",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 81,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-fd4ff34878996ad9abc2575430781cd6",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 89,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-9b26c794312740d1e7e725c7b4b6593e",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 99,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-c2b54aba717886453c397b95c7918aa4",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 106,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-c6a9962037c35e4c6d461d239dec0d6b",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 127,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-c3a7ad4fc3fb4abcc2fcb0775e9bbc32",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs.go",
+      "line": 46,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-936ff91001f02663822e225a8f0c3a76",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 15,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-a5920e7228c48b72dd96e20763db4731",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 20,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-27e2c0309b66efc25ab4b6ecd9650299",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 24,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-89f1a1a7560c046e830db1a9ebba2c9b",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 50,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-77aa19752ff95feed6f83e1dad72c058",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 55,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-badcc1b48652ff9e1100767685a3d859",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 87,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-ca59dbbe2a0431bd1dffd6cc17cef91e",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 18,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-da07b3d2267d1a5fa00477193f24bf5a",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 26,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-ca2c46fd0bc5c0e26234a3472f384145",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 45,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-eb1c1e1c1007652f5f742469c11818ab",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 53,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-8bf6c0d75f996c48f0f56ecd0380e995",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 73,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-54ea371ddf21656a1355f76c25ba40b1",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 75,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-1dc2647f48b432374019666605898727",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 98,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-a7325eb40e17fa00a6d1edaa933816a8",
+      "rule": "JWT_CLASSICAL",
+      "file": "algo_test.go",
+      "line": 100,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-68f5ff28c1fbf2878923aa3124df25d0",
+      "rule": "JWT_CLASSICAL",
+      "file": "build.go",
+      "line": 133,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-bfec480f10c779fc1a89a7a89f0bc5a7",
+      "rule": "JWT_CLASSICAL",
+      "file": "build.go",
+      "line": 137,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-0420f2aef05191d67ea71d1febfb0572",
+      "rule": "ED25519",
+      "file": "build_test.go",
+      "line": 16,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-6a863871f5968cec16ccf552a2f9bbec",
+      "rule": "ED25519",
+      "file": "build_test.go",
+      "line": 17,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-7da31f5ae5166a9b520af39da75b60ea",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 38,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-582c25b837edeacda80bfabf83bf89cf",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 39,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-bc5d1659613c805ff23fadf5b294274a",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 54,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-6190b10eb8f8db3a34a009a8d9b23453",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 55,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-d3ff198cbb08c83f9cdd7813e45ce61a",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 120,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-4aaf20bca5b0f7e238dccb2d921af8fc",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 122,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-5b712a0ea64c511dba27c7a7850d0d67",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 147,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-95ec61d6f969a161630e774d2dc9cf67",
+      "rule": "JWT_CLASSICAL",
+      "file": "build_test.go",
+      "line": 149,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-0ca77b0a69b1b0d91baf5349e05be30b",
+      "rule": "ED25519",
+      "file": "jwt_bench_test.go",
+      "line": 5,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-d1d1c2dff2472ca09913f9782c97e083",
+      "rule": "ED25519",
+      "file": "jwt_bench_test.go",
+      "line": 18,
+      "reason": "test file: tests are updated by the item that migrates the code they test"
+    },
+    {
+      "id": "F1-e0a599b518af30c619196d6831c577b4",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_bench_test.go",
+      "line": 97,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-77e51d2ca60ab4e6066c0acbc6f00352",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 36,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-4f0a58c82af199d2ebf81ff1f1bf1344",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 37,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-2b72b2d2d18aff636838773c2766a62b",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 40,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-2731e31a325bd37a6e3863d6aa27ea81",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 41,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-a8ee46fd1e17102d95d817290716e057",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 44,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-7a52865c3cce4ea50373c47a87ca2a71",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 45,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-9d6ceb5effcb9a6b27a4d4f3005fedd3",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 48,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-33c78a333e7292a88d34a5fd2c31648f",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 49,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-9ffa92b55873fc02eff4d430e14fb2f6",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 52,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-ca50fded17b528732d2dd657985c6245",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 53,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-bd6b04ae71581c925a8b65c962638a9b",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 56,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-8c19227e52404ef875a93616ef2f4508",
+      "rule": "JWT_CLASSICAL",
+      "file": "jwt_test.go",
+      "line": 57,
+      "reason": "no remediation policy for rule JWT_CLASSICAL"
+    },
+    {
+      "id": "F1-4d3b45ed23fe3d5c5605aa5c13bdd13c",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 100,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-217ceb0a2a816158799c5aa38e7c0e7b",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 102,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-0d1e3a1688cee7c2012b4a4bd190efa8",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_es_test.go",
+      "line": 104,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-91b98f5f017e44d19b684d304567130e",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 88,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-04983b011bbcac7fd5e0be4be3fcffb4",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 90,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-d72f625effb9a119eeb996d66f8af89a",
+      "rule": "TLS_CLASSICAL",
+      "file": "algo_rs_test.go",
+      "line": 92,
+      "reason": "no remediation policy for rule TLS_CLASSICAL"
+    },
+    {
+      "id": "F1-1a0db9a1af799d29eb741a644b7870e4",
+      "rule": "X509",
+      "file": "jwt_test.go",
+      "line": 6,
+      "reason": "no remediation policy for rule X509"
+    },
+    {
+      "id": "F1-6d2e198ba3e033ad03827f95cce7177e",
+      "rule": "X509",
+      "file": "jwt_test.go",
+      "line": 113,
+      "reason": "no remediation policy for rule X509"
+    }
+  ],
+  "dependencies": {
+    "status": "resolved",
+    "ecosystem": "go",
+    "cached": false,
+    "mode": "resolved",
+    "gomod_sha3": "f3f6b92b74cdb5a7c9f6dbb8d7442ed0720158a6db4449e01ac1eeb248e8566d",
+    "gosum_sha3": null,
+    "download_sha3": "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+    "image_id": "sha256:4171424a36a11ba019d443b7b105cd329b4db2cee4be39f73450e7489dca2504",
+    "egress_hosts": [
+      "proxy.golang.org",
+      "sum.golang.org"
+    ],
+    "modules": []
+  },
+  "test_command": [
+    "go",
+    "test",
+    "./..."
+  ],
+  "baseline_tests_pass": true,
+  "baseline": {
+    "returncode": 0,
+    "timed_out": false,
+    "passed": null,
+    "failing": [],
+    "failing_total": 0,
+    "collection_errors": [],
+    "output_tail": "ok  \tgithub.com/cristalhq/jwt/v5\t0.101s\n",
+    "known_failures_tolerated": false
+  },
+  "finished_utc": "2026-12-11T13:47:14.336294+00:00",
+  "agent_transcript": {
+    "status": "none",
+    "note": "no agent loop ran in this process (single-shot or external agent)"
+  },
+  "signature": {
+    "algorithm": "ML-DSA-65 (FIPS 204)",
+    "status": "SIGNED",
+    "backend": "local-key-file",
+    "key_id": "b67b4dc2d266672b0f073964ea9357be6423727a850a03b23ab96cae5334f15e",
+    "public_key_b64": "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",
+    "signature_b64": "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",
+    "signed_message": "AEGIS-RUN-v1 || hex(SHA3-256(canonical_json(run record - signature)))"
+  }
+}

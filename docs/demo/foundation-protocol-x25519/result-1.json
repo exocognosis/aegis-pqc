@@ -1,0 +1,27 @@
+{
+ "work_item": "wi-0a51666e",
+ "verdict": "HOLD - post-patch re-scan: classical sign at fp/core/cryptor.py:55 in Ed25519SignerVerifier.sign (`signature_bytes = private_key_obj.sign(data)`) has no PQC companion in the same code path",
+ "shipped": false,
+ "attempt": 1,
+ "attempt_used": true,
+ "attempts_max": 4,
+ "run_record": ".aegis/mcp/runs/wi-0a51666e-01/remediation-run.json",
+ "states": [
+  "CONTEXT_BUILT",
+  "PATCH_PROPOSED",
+  "PATCH_APPLIED",
+  "TESTS_PASS",
+  "PATCHED",
+  "HOLD"
+ ],
+ "run_record_signature": "SIGNED",
+ "escalation": {
+  "hold_kind": "patch",
+  "explanation": "Classical sign or verify paths in the item's files have no PQC companion after the patch. The reason names each site: cover them, or keep them out with a suppression (a human decision).",
+  "action": "retry",
+  "next_step": "Give every classical sign or verify path the reason names a PQC companion.",
+  "run_record_sha3": "a71b5107c2169c0d4504a8313d47e596b52574a29d1c2cef146047c18c0efe59",
+  "file": ".aegis/mcp/runs/wi-0a51666e-01/escalations.jsonl"
+ },
+ "wall_seconds": 11
+}

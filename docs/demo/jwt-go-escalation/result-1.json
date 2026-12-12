@@ -1,0 +1,25 @@
+{
+ "work_item": "wi-488cff4d",
+ "verdict": "HOLD - dependency add failed: github.com/cloudflare/circl: egress denied: the resolve tried to reach storage.googleapis.com:443; only proxy.golang.org, sum.golang.org is allowed",
+ "shipped": false,
+ "attempt": 1,
+ "attempt_used": true,
+ "attempts_max": 4,
+ "run_record": ".aegis/mcp/runs/wi-488cff4d-01/remediation-run.json",
+ "states": [
+  "CONTEXT_BUILT",
+  "PATCH_PROPOSED",
+  "PATCH_APPLIED",
+  "HOLD"
+ ],
+ "run_record_signature": "SIGNED",
+ "escalation": {
+  "hold_kind": "dependencies",
+  "explanation": "A dependency could not be resolved or is not allowlisted.",
+  "action": "stop",
+  "next_step": "Stop work on this item; the escalation record names the HOLD for a human.",
+  "run_record_sha3": "5ae009fd08d05395ec3bb6b152e24befd9c2d289511b092006465dda3ad2a877",
+  "file": ".aegis/mcp/runs/wi-488cff4d-01/escalations.jsonl"
+ },
+ "wall_seconds": 12
+}
