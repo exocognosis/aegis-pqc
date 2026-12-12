@@ -10,7 +10,10 @@ Limitation: anchored_at_utc is the signer's own clock. It proves when the
 signer claims to have signed, not when the evidence existed. Pass tsa_url
 (CLI: --tsa URL) to add an RFC 3161 token over the exact payload bytes as the
 unsigned `rfc3161` field (see aegis/rfc3161.py); the verifier then reports the
-TSA genTime, checked against a pinned TSA certificate."""
+TSA genTime, checked against a pinned TSA certificate. Pass rekor_url (CLI:
+--rekor URL) to log the payload in a Sigstore Rekor transparency log as the
+unsigned `rekor` field (see aegis/rekor.py); the verifier then checks the
+inclusion proof and the log's signed entry timestamp under a pinned log key."""
 import hashlib
 from . import keystore
 
@@ -44,7 +47,7 @@ def _payload(digest, ts, label):
     return f"{PREFIX}|{digest}|{ts}|{label}".encode()
 
 
-def reanchor(evidence: bytes, label: str = "", tsa_url=None, tsa_transport=None):
+def reanchor(evidence: bytes, label: str = "", tsa_url=None, tsa_transport=None, rekor_url=None, rekor_transport=None):
     ml, slh = _algs()
     ml_pk, ml_sk, slh_pk, slh_sk = _keys()
     digest = hashlib.sha3_256(evidence).hexdigest()
@@ -64,14 +67,21 @@ def reanchor(evidence: bytes, label: str = "", tsa_url=None, tsa_transport=None)
     if tsa_url:
         from . import rfc3161
         rec["rfc3161"] = rfc3161.timestamp(payload, tsa_url, tsa_transport)
+    if rekor_url:
+        from . import rekor
+        rec["rekor"] = rekor.log(payload, rekor_url, rekor_transport)
     return rec
 
 
-def verify_anchor(anchor, evidence: bytes, trusted=None, tsa_trusted=None, not_after=None, require_tsa=False):
+def verify_anchor(anchor, evidence: bytes, trusted=None, tsa_trusted=None, not_after=None, require_tsa=False,
+                  rekor_keys=None, require_rekor=False):
     """trusted: fingerprints that must include BOTH the ML-DSA and SLH-DSA keys.
     tsa_trusted: SHA-256 fingerprints of TSA signing certificates; needed only when the record carries `rfc3161`.
     not_after: ISO 8601 cutoff, checked against the TSA genTime when a valid pinned token is present.
-    require_tsa: a valid token under a pinned TSA is mandatory (rfc3161_required); implied by not_after + TSA pins."""
+    require_tsa: a valid token under a pinned TSA is mandatory (rfc3161_required); implied by not_after + TSA pins.
+    rekor_keys: PEM bytes of trusted Rekor log keys; needed only when the record carries `rekor`.
+    require_rekor: a `rekor` field valid under a pinned log key is mandatory (rekor_required)."""
+    from . import rekor
     from . import rfc3161
     from .signing import trusted_from_env
     ml, slh = _algs()
@@ -100,7 +110,16 @@ def verify_anchor(anchor, evidence: bytes, trusted=None, tsa_trusted=None, not_a
         checks.update(rfc3161.rfc3161_check_record(anchor["rfc3161"], expected or b"", pins))
     rfc3161.rfc3161_apply_cutoff(checks, anchor.get("anchored_at_utc"), not_after)
     rfc3161.rfc3161_apply_required(checks, require_tsa, pins, not_after)
+    rpins = rekor_keys if rekor_keys is not None else rekor.pins_from_env()
+    if "rekor" in anchor:
+        checks.update(rekor.check_record(anchor["rekor"], expected or b"", rpins))
+    if require_rekor:
+        checks["rekor_required"] = rekor.ok(checks)
+    info = {k: checks.pop(k) for k in list(checks) if k in rekor.INFO_KEYS}
     tsa = ", RFC 3161 token valid under a pinned TSA" if "rfc3161" in anchor else ""
+    tsa += ", included in a pinned Rekor transparency log" if "rekor" in anchor else ""
+    verdict = rfc3161.rfc3161_verdict(checks)
+    checks.update(info)
     checks["verdict"] = ("ANCHORED - both FIPS 204 and FIPS 205 signatures valid, bound to the evidence hash, signers pinned"
-                         + tsa if rfc3161.rfc3161_verdict(checks) else "FAILED")
+                         + tsa if verdict else "FAILED")
     return checks
