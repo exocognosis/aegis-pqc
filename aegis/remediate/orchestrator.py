@@ -769,7 +769,9 @@ class Orchestrator:
         except (ValueError, OSError) as e:
             it.mode_equivalence = {"checked": False, "reason": f"decisions file: {e}"[:300]}
             return "signing mode: invalid decisions file", f"HOLD - signing mode: invalid decisions file ({e})"[:600]
-        files = [f for f in w.files if f.endswith(".py") and os.path.exists(os.path.join(tree, f))]
+        # The planned files and every file the patch wrote (a new module can hold the keyed signature); no tests.
+        files = sorted(f for f in set(w.files) | _item_changed(it) if f.endswith(".py")
+                       and not mode_equivalence.is_test_file(f) and os.path.exists(os.path.join(tree, f)))
         # Every signature/ciphertext mode-sink left in the item's files counts: the item exists to move their signing
         # to hedged ML-DSA, and wrapped signers (HybridSigner, rollout.sign) read as classical to Layer 2.
         found = mode_equivalence.signing_check(tree, files, decisions)

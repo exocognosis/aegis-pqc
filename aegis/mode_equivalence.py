@@ -478,7 +478,7 @@ def _files(root: str, directory: str = "", only: list[str] | None = None):
 
 def _read(path: str) -> str | None:
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:  # a UTF-8 BOM is valid Python source
             return fh.read()
     except (OSError, UnicodeDecodeError):
         return None

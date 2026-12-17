@@ -457,3 +457,21 @@ def test_decisions_file_is_read_from_the_pristine_copy(tmp_path, monkeypatch):
     assert Orchestrator._signing_mode_reason(None, str(pre), str(tree), w, ItemRun("i", "p", "Python", "", []))
     _tree(pre, {".aegis/mode-equivalence.json": json.dumps(_decision())})
     assert Orchestrator._signing_mode_reason(None, str(pre), str(tree), w, ItemRun("i", "p", "Python", "", [])) is None
+
+
+def test_post_patch_gate_scans_files_the_patch_wrote(tmp_path):
+    from aegis.remediate.orchestrator import ItemRun, Orchestrator
+    from types import SimpleNamespace
+    pre, tree = tmp_path / "pre", tmp_path / "tree"
+    _tree(pre, {"svc.py": "x = 1\n"})
+    _tree(tree, {"svc.py": "x = 1\n", "cache.py": HEDGED.replace("{SINK}", "SEEN[s] = msg")})
+    it = ItemRun("i", "p", "Python", "", ["svc.py"])
+    it.applied_diff = "--- /dev/null\n+++ b/cache.py\n@@ -0,0 +1 @@\n+x\n"
+    late = Orchestrator._signing_mode_reason(None, str(pre), str(tree), SimpleNamespace(language="Python",
+                                                                                       files=("svc.py",)), it)
+    assert late and "cache.py:" in late[1]
+
+
+def test_utf8_bom_source_is_read(tmp_path):
+    (tmp_path / "kex.py").write_bytes(b"\xef\xbb\xbf" + _src(STATIC).encode())
+    assert [h.pattern for h in me.key_exchange_check(str(tmp_path))[0]] == ["static_static"]
