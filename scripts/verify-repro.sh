@@ -10,8 +10,7 @@ A="$(mktemp -d)"; B="$(mktemp -d)"
 trap 'rm -rf "$A" "$B"' EXIT
 "$REPO_ROOT/scripts/core-airgap-build.sh" "$A" >/dev/null || exit 2
 "$REPO_ROOT/scripts/core-airgap-build.sh" "$B" >/dev/null || exit 2
-ha="$(cut -d' ' -f1 "$A/SHA256SUMS")"; hb="$(cut -d' ' -f1 "$B/SHA256SUMS")"
-echo "build A: $ha"
-echo "build B: $hb"
-if [ "$ha" = "$hb" ]; then echo "REPRODUCIBLE ($CORE_TARGET, $CORE_IMAGE)"; exit 0; fi
+sed 's/^/build A: /' "$A/SHA256SUMS"
+sed 's/^/build B: /' "$B/SHA256SUMS"
+if cmp -s "$A/SHA256SUMS" "$B/SHA256SUMS"; then echo "REPRODUCIBLE ($CORE_TARGET, $CORE_IMAGE)"; exit 0; fi
 echo "NOT REPRODUCIBLE" >&2; exit 1

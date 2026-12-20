@@ -1,6 +1,6 @@
 # ADR 0001: Split Aegis-PQC into a Deterministic Core and an Advisory Plane
 
-- Status: **Accepted** 2026-12-19 (Phase 1 implemented; see §8). D1 taken as Apache-2.0, D4 as incremental port.
+- Status: **Accepted** 2026-12-19. Phase 1 (§8) and Phase 2 (§9) are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. The owner confirmed all four on 2026-12-19.
 - Audit base: `origin/main` at `47daa85` (PR #113). An earlier draft audited a stale local `main`; §1 and §3 are corrected for #100–#114.
 - Date: 2026-12-19
 - Scope: Phases 1–4 of the "deterministically verifiable PQC transition toolchain" mission
@@ -138,3 +138,20 @@ Deferred from the Phase 1 plan above:
 - **`tests/test_advisory_writes.py`.** Candidate-only output is enforced in Phase 3, together with the rollback and dual-verify requirement.
 - **Policy gate on the repository itself.** This is a crypto tool, so its own sources match the rules by design. CI instead gates fixture trees with known verdicts.
 - **Lexer tiers, tree-sitter binding pass, confidence, non-code files.** The Python engine stays the oracle (D4).
+
+## 9. Phase 2 as delivered (2026-12-19)
+
+- **Mode matrix** (`core/policy/mode-matrix.json`, embedded and hashed). It covers 16 classical primitives and 19 targets, each tagged `kex` or `auth` with a NIST category, CNSA 2.0 flag, hybrid flag, firmware-only flag, and TLS/SSH codepoints. It uses JSON instead of the TOML the plan named, so the Core needs no extra parser crate. There are two profiles, `fips` (category 3 or higher, hybrids allowed) and `cnsa2` (category 5, CNSA only, no hybrids). Hybrids are flagged non-CNSA, so operators must confirm hybrid acceptance per protocol.
+- **`aegis-core equiv <claims>`**. A claim is invalid when a key-exchange target is claimed for authentication (`E_KEX_NOT_AUTH`) or the reverse (`E_AUTH_NOT_KEX`), when it falls below the required category, when its standard is non-NIST, non-CNSA or hybrid under `cnsa2`, or when a firmware-only scheme is used outside firmware. A test also requires every classical primitive to have a valid target in its own mode under both profiles.
+- **`aegis-core assess <dir>`**. It fails `KEX_NOT_AUTH` when key establishment shows PQC use but authentication is classical only. This is static presence only, and the report says so.
+- **`aegis-probe`**. A separate binary, and the only Core component with sockets. The plane boundary enforces both points: `aegis-core` does not link it, and no other crate uses `std::net`.
+  - TLS 1.3: a ClientHello with an empty key_share forces a HelloRetryRequest that names the server's actual group. There are three suites: `pqc_only`, `mixed_pqc_first` and `classical_only`. Authentication is reported as `not_observed` (TLS 1.3 encrypts the certificate) and is never inferred.
+  - SSH: the probe parses KEXINIT and runs RFC 4253 negotiation. The host-key algorithm gives the authentication mode, so `KEX_NOT_AUTH` is observable.
+  - `scripts/probe-fixtures.sh` covers 12 cases against OpenSSL 3.5.10 `s_server` and OpenSSH 10.0p2 `sshd`, all matching. They include classical fallback, server-preferred classical, PQC-only, sntrup-only (not FIPS 203), KEX_NOT_AUTH, and an unreachable target (exit 2).
+- **Transition model** (`aegis-core model-check`, `aegis_policy::transition`). An exhaustive check over 5 phases × 5 phases, 2 authentication kinds and 2 attacker kinds, with every offer-stripping, plus a breadth-first search over a 2-client, 2-server rollout.
+  - P1, agreement: holds.
+  - P2: a downgrade is reachable **only** when the attacker is quantum, authentication is classical, and both sides still accept classical. The only such pair is (H1, H1).
+  - P3: under "accept before require", none of 127 reachable states deadlocks and all-PQC-required is reachable. Without that rule, 156 of 283 states deadlock, and the shortest counterexample is 3 states long.
+- **ProVerif 2.05** (`formal/downgrade.pv`, pinned image, `--network=none`). With PQC authentication, transcript agreement holds and no downgrade occurs. With classical authentication against a quantum attacker (key leaked), agreement fails and the H1 downgrade is reachable, while the hybrid-required (H2) client is still never downgraded. Results are checked against `formal/expected.txt`. The models match the abstract negotiation, not any vendor's implementation. Tamarin was not used: one machine-checked prover plus the exhaustive model check cover the Phase 2 properties.
+
+Not covered in Phase 2: IKEv2 probing (Phase 2b, D3); TLS authentication mode (it needs a completed handshake through a target-supplied, CMVP-validated TLS stack); SSH KEXINIT negotiation is computed per RFC 4253 rather than completed; static `assess` does not apply Python's `kex_usage` reclassification.

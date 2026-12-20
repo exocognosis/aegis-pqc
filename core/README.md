@@ -5,8 +5,14 @@ Zero-LLM, zero-egress, reproducible PQC discovery and policy enforcement ([ADR 0
 ```
 aegis-core scan  <dir>                    # inventory JSON (rules/tree/findings SHA-256, no absolute paths, no clock)
 aegis-core check <dir> --policy <file>    # exit 0 compliant | 1 violation | 2 error (fail closed)
-aegis-core rules | version
+aegis-core equiv <claims.json>             # migration claims vs the mode matrix (E_KEX_NOT_AUTH, E_NOT_CNSA2, ...)
+aegis-core assess <dir>                    # KEX_NOT_AUTH: PQC key exchange but classical-only authentication
+aegis-core model-check                     # exhaustive transition model: agreement, downgrade, rollout deadlock
+aegis-core rules | matrix | version
+aegis-probe tls|ssh --target host:port [--mode pqc-required|transitional]   # separate binary; the only one with sockets
 ```
+
+Formal models: `formal/run.sh` (ProVerif 2.05, pinned image). Probe validation against real peers: `scripts/probe-fixtures.sh`.
 
 | Step | Command | Network |
 |---|---|---|

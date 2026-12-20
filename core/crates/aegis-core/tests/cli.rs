@@ -42,3 +42,31 @@ fn output_is_byte_identical_across_runs() {
     assert_eq!(a, b);
     assert!(!a.contains(core().to_str().unwrap()));
 }
+
+#[test]
+fn equiv_rejects_hybrid_kex_claimed_as_authentication() {
+    assert_eq!(run(&["equiv", "tests/fixtures/claims/valid-fips.json"]).0, 0);
+    let (c, out) = run(&["equiv", "tests/fixtures/claims/kex-as-auth.json"]);
+    assert_eq!(c, 1);
+    assert!(out.contains("E_KEX_NOT_AUTH"));
+    let (c, out) = run(&["equiv", "tests/fixtures/claims/cnsa2-mismatch.json"]);
+    assert_eq!(c, 1);
+    assert!(out.contains("E_NOT_CNSA2") && !out.contains("E_CATEGORY"));
+    assert_eq!(run(&["equiv", "tests/fixtures/policy-malformed.json"]).0, 2);
+}
+
+#[test]
+fn assess_fails_transport_only_migration() {
+    let (c, out) = run(&["assess", "tests/fixtures/kex-only"]);
+    assert_eq!(c, 1, "{out}");
+    assert!(out.contains("KEX_NOT_AUTH"));
+    assert_eq!(run(&["assess", "tests/fixtures/compliant"]).0, 0);
+}
+
+#[test]
+fn model_check_holds_and_is_deterministic() {
+    let (c, a) = run(&["model-check"]);
+    assert_eq!(c, 0, "{a}");
+    assert!(a.contains("\"all_properties_hold\": true"));
+    assert_eq!(a, run(&["model-check"]).1);
+}

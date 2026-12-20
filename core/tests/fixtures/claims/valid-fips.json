@@ -1,0 +1,5 @@
+{"schema": "aegis-claims/v1", "profile": "fips", "claims": [
+  {"from": "X25519", "to": "X25519MLKEM768", "purpose": "kex"},
+  {"from": "ECDSA-P256", "to": "ML-DSA-65", "purpose": "auth"},
+  {"from": "RSA-PKCS1", "to": "SLH-DSA-SHA2-192s", "purpose": "auth", "context": "general"}
+]}

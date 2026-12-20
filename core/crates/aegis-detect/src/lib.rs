@@ -301,6 +301,32 @@ pub fn scan(root: &Path, rs: &RuleSet) -> Result<Inventory, String> {
     })
 }
 
+/// Lines under `root` (same walk, decoding and line splitting as `scan`) matching each pattern, per pattern.
+/// Used for PQC-presence markers, which are not findings. Unreadable paths are returned, never skipped silently.
+pub fn grep(root: &Path, rs: &RuleSet, patterns: &[Regex]) -> (Vec<Vec<LineRef>>, Vec<String>) {
+    let mut hits = vec![Vec::new(); patterns.len()];
+    let mut unreadable = Vec::new();
+    for (rel, p) in walk(root, rs, &mut unreadable) {
+        let Ok(bytes) = fs::read(&p) else {
+            unreadable.push(rel);
+            continue;
+        };
+        let text = decode_ignore(&bytes);
+        for (i, line) in splitlines(&text).iter().enumerate() {
+            if line.chars().count() > rs.max_line_chars {
+                continue;
+            }
+            for (k, rx) in patterns.iter().enumerate() {
+                if rx.is_match(line) {
+                    hits[k].push(LineRef { file: rel.clone(), line: i + 1 });
+                }
+            }
+        }
+    }
+    unreadable.sort();
+    (hits, unreadable)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

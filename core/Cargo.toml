@@ -1,7 +1,7 @@
 # Aegis-PQC Deterministic Core (ADR 0001). No LLM calls, no networking crates, reproducible release builds.
 [workspace]
 resolver = "2"
-members = ["crates/aegis-detect", "crates/aegis-policy", "crates/aegis-core"]
+members = ["crates/aegis-detect", "crates/aegis-policy", "crates/aegis-core", "crates/aegis-probe"]
 
 [workspace.package]
 version = "0.1.0"

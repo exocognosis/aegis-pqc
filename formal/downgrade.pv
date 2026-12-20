@@ -1,0 +1,63 @@
+(* ADR 0001 Phase 2: downgrade resistance of hybrid key-establishment negotiation.
+   One negotiation round (TLS 1.3 / SSH shape): the client sends its offer in the clear, the server picks a kind and
+   signs (offer, choice) -- the transcript signature -- and the client accepts only a correctly signed choice that
+   its own policy allows. The network is the Dolev-Yao attacker.
+
+   AUTH_PQ (this file, as committed): the server's signing key stays secret (ML-DSA authentication, or a
+   classical key against a non-quantum attacker).
+   formal/run.sh also generates the QUANTUM variant by leaking the key (classical authentication against a
+   quantum attacker, who can forge the signature).
+
+   Expected results (formal/expected.txt):
+     AUTH_PQ:  transcript agreement holds; a hybrid-preferred client is never downgraded to classical.
+     QUANTUM:  agreement fails and the downgrade IS reachable for the hybrid-preferred client (H1);
+               the hybrid-required client (H2) is still never downgraded -- its policy floor protects it. *)
+
+free c: channel.
+type skey.
+type pkey.
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; getmess(sign(m, k)) = m.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+
+const KH: bitstring.   (* hybrid ML-KEM key establishment *)
+const KC: bitstring.   (* classical key establishment *)
+const H1: bitstring.   (* client policy: offer (KH, KC), accept both *)
+const H2: bitstring.   (* client policy: offer KH only, accept KH only *)
+
+event ServerChose(bitstring, bitstring).
+event ClientAccepted(bitstring, bitstring, bitstring).   (* policy, offer, choice *)
+
+query o: bitstring, ch: bitstring; event(ClientAccepted(H1, o, ch)) ==> event(ServerChose(o, ch)).
+query event(ClientAccepted(H1, (KH, KC), KC)).
+query o: bitstring; event(ClientAccepted(H2, o, KC)).
+
+letfun pick(o: bitstring) = if o = (KH, KC) then KH else if o = KH then KH else KC.
+
+let Server(skS: skey) =
+  in(c, o: bitstring);
+  let ch = pick(o) in
+  event ServerChose(o, ch);
+  out(c, (ch, sign((o, ch), skS))).
+
+let ClientH1(pkS: pkey) =
+  let o = (KH, KC) in
+  out(c, o);
+  in(c, (ch: bitstring, s: bitstring));
+  if checksign(s, pkS) = (o, ch) then
+  if ch = KH || ch = KC then event ClientAccepted(H1, o, ch).
+
+let ClientH2(pkS: pkey) =
+  let o = KH in
+  out(c, o);
+  in(c, (ch: bitstring, s: bitstring));
+  if checksign(s, pkS) = (o, ch) then
+  if ch = KH then event ClientAccepted(H2, o, ch).
+
+process
+  new skS: skey;
+  let pkS = pk(skS) in
+  out(c, pkS);
+  (* LEAK *)
+  ( !Server(skS) | !ClientH1(pkS) | !ClientH2(pkS) )

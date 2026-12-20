@@ -2,7 +2,9 @@
 //!
 //!   aegis-core scan  <dir>                     inventory JSON on stdout                        exit 0 / 2
 //!   aegis-core check <dir> --policy <file>     policy report JSON on stdout, summary on stderr exit 0 / 1 / 2
-//!   aegis-core rules                           embedded rule table and its SHA-256              exit 0
+//!   aegis-core equiv <claims.json>             migration claims vs the mode matrix              exit 0 / 1 / 2
+//!   aegis-core assess <dir>                    KEX_NOT_AUTH: PQC key exchange, classical auth   exit 0 / 1 / 2
+//!   aegis-core rules | matrix                  embedded rule table / mode matrix and SHA-256    exit 0
 //!   aegis-core version
 //!
 //! Exit codes: 0 compliant, 1 policy violation, 2 usage, input or internal error (fail closed: an error is never 0).
@@ -12,7 +14,8 @@ use aegis_detect::{scan, RuleSet};
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: aegis-core scan <dir> | check <dir> --policy <file> | rules | version";
+const USAGE: &str =
+    "usage: aegis-core scan <dir> | check <dir> --policy <file> | equiv <claims> | assess <dir> | model-check | rules | matrix | version";
 
 fn emit<T: serde::Serialize>(v: &T) -> Result<(), String> {
     let s = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
@@ -31,6 +34,42 @@ fn run(args: &[String]) -> Result<i32, String> {
             print!("{}", aegis_detect::RULES_JSON);
             eprintln!("rules_sha256={}", rs.sha256);
             Ok(0)
+        }
+        Some("matrix") => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            print!("{}", aegis_policy::matrix::MATRIX_JSON);
+            eprintln!("matrix_sha256={}", m.sha256);
+            Ok(0)
+        }
+        Some("equiv") if args.len() == 2 => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            let text = std::fs::read_to_string(&args[1]).map_err(|e| format!("claims {}: {e}", args[1]))?;
+            let claims = aegis_policy::matrix::load_claims(&text, &m)?;
+            let rep = aegis_policy::matrix::check_claims(&claims, &m, &aegis_detect::sha256_hex(text.as_bytes()));
+            emit(&rep)?;
+            let bad = rep.results.iter().filter(|r| !r.ok).count();
+            eprintln!("aegis-core equiv: {} ({} of {} claims invalid, profile {})",
+                if rep.compliant { "VALID" } else { "INVALID" }, bad, rep.results.len(), rep.profile);
+            Ok(rep.exit_code)
+        }
+        Some("assess") if args.len() == 2 => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            let root = Path::new(&args[1]);
+            let inv = scan(root, &rs)?;
+            aegis_policy::preflight(&inv)?;
+            let a = aegis_policy::matrix::assess(root, &inv, &m, &rs)?;
+            emit(&a)?;
+            eprintln!("aegis-core assess: {} (kex={} auth={})",
+                if a.compliant { "OK" } else { "KEX_NOT_AUTH" }, a.kex.state, a.auth.state);
+            Ok(a.exit_code)
+        }
+        Some("model-check") if args.len() == 1 => {
+            let r = aegis_policy::transition::check();
+            emit(&r)?;
+            eprintln!("aegis-core model-check: {} ({} configurations, {} distinct outcomes; P1={} P2={} P3={})",
+                if r.all_properties_hold { "HOLDS" } else { "VIOLATED" }, r.configurations, r.distinct_outcomes,
+                r.p1_agreement, r.p2_downgrade_iff_quantum_and_classical_auth, r.p3_holds);
+            Ok(r.exit_code)
         }
         Some("scan") if args.len() == 2 => {
             emit(&scan(Path::new(&args[1]), &rs)?)?;

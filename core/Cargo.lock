@@ -27,6 +27,18 @@ name = "aegis-policy"
 version = "0.1.0"
 dependencies = [
  "aegis-detect",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "aegis-probe"
+version = "0.1.0"
+dependencies = [
+ "aegis-detect",
+ "aegis-policy",
  "serde",
  "serde_json",
  "sha2",
