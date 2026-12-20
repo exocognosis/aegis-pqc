@@ -15,6 +15,7 @@ COMMANDS = {
     "bench-scanner": "aegis.scanner_bench:main",
     "dashboard": "_dashboard_cmd",
     "export-dsse": "_export_dsse_cmd",
+    "sign-pae": "_sign_pae_cmd",
     "fleet": "aegis.fleet.cli:main",
     "fuzz": "fuzz_cmd",
     "keygen": "keygen_cmd",
@@ -156,6 +157,20 @@ def _sandbox_cmd(args):
     if args[0:1]==["show"]:
         print(si.default_image()); return 0
     print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust | --go] | aegis sandbox show"); return 2
+
+
+def _sign_pae_cmd(args):
+    """Software fallback for the Core's DSSE hook: sign `aegis-core dsse-pae` output with the local key file."""
+    from .dsse import sign_pae_software
+    if len(args) != 3 or args[1] != "--out":
+        print("usage: aegis sign-pae <pae-file> --out <sig-file>   (prints the keyid for aegis-core dsse-envelope)")
+        return 2
+    with open(args[0], "rb") as f:
+        kid, sig = sign_pae_software(f.read())
+    with open(args[2], "wb") as f:
+        f.write(sig)
+    print(kid)
+    return 0
 
 
 def _export_dsse_cmd(args):

@@ -20,6 +20,12 @@ TITLE_MAX = 256
 TIMEOUT = 120
 
 
+# ADR 0001 Phase 4: every commit the advisory plane makes carries this trailer; CI (scripts/advisory-trailer-check.sh)
+# rejects trailer-bearing commits that touch core/**. Self-asserted, so a tripwire, not a control: the control is
+# required code-owner review on core/** (a repository setting).
+ADVISORY_TRAILER = "Advisory-Generated: true"
+
+
 class ForgeError(RuntimeError):
     pass
 
@@ -95,7 +101,7 @@ def _git_push_branch(checkout: str, branch: str, message: str, paths: list[str],
                                 capture_output=True, timeout=TIMEOUT)
         if staged.returncode == 1:
             # `-- paths` commits only these paths, even if other entries were staged beforehand
-            _run(git + ["commit", "--no-verify", "-m", message, "--"] + paths)
+            _run(git + ["commit", "--no-verify", "-m", message, "-m", ADVISORY_TRAILER, "--"] + paths)
         elif staged.returncode != 0:
             raise ForgeError("git diff failed")
     sha = _run(git + ["rev-parse", "HEAD"]).strip()

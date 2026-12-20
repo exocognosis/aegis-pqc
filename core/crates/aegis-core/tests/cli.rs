@@ -130,3 +130,20 @@ fn registry_is_embedded_and_stable() {
     assert!(out.contains("\"schema\": \"aegis-registry/v1\""));
     assert_eq!(out, run(&["registry"]).1);
 }
+
+#[test]
+fn cbom_and_sarif_match_golden_files_byte_for_byte() {
+    // Regenerate after an intended change: aegis-core cbom|sarif tests/fixtures/violating > tests/fixtures/export/…
+    for (cmd, golden) in [("cbom", "violating.cdx.json"), ("sarif", "violating.sarif.json")] {
+        let (code, out) = run(&[cmd, "tests/fixtures/violating"]);
+        assert_eq!(code, 0, "{cmd}");
+        let want = std::fs::read_to_string(core().join("tests/fixtures/export").join(golden)).unwrap();
+        assert_eq!(out, want, "{cmd} output drifted from tests/fixtures/export/{golden}");
+        assert!(!out.contains("/Users/") && !out.contains("/home/") && !out.contains("serialNumber")
+                && !out.contains("timestamp"), "{cmd}: no absolute paths, serial number or clock");
+    }
+    for cmd in ["cbom", "sarif"] {
+        assert_eq!(run(&[cmd, "tests/fixtures/does-not-exist"]).0, 2, "{cmd}: an export error is 2, never 1");
+        assert_eq!(run(&[cmd, "tests/fixtures/compliant"]).0, 0, "{cmd}: exports are not verdicts");
+    }
+}

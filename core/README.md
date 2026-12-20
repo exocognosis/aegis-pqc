@@ -10,6 +10,9 @@ aegis-core assess <dir>                    # KEX_NOT_AUTH: PQC key exchange but 
 aegis-core model-check                     # exhaustive transition model: agreement, downgrade, rollout deadlock
 aegis-core providers <manifest> [--deployment production|development]  # provider config vs registry; CMVP operator-asserted
 aegis-core candidate <dir> --base <tree>   # rollback.patch is the exact inverse; dual-verify tests declared (not run)
+aegis-core cbom <dir> | sarif <dir>         # CycloneDX 1.6 CBOM / SARIF 2.1.0 (byte-stable; schemas in schemas/)
+aegis-core dsse-pae <type> <payload>       # exact DSSE bytes to sign (HSM or `aegis sign-pae`); Core never signs
+aegis-core dsse-envelope <type> <payload> --keyid <id> --sig <file>   # assemble envelope (signature not verified)
 aegis-core rules | matrix | registry | version
 aegis-probe tls|ssh|ike --target host:port [--mode pqc-required|transitional] [--profile fips|cnsa2]   # separate binary; the only one with sockets (ike: UDP, IKEv2 + IKEv1)
 ```

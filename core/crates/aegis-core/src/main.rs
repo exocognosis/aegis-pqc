@@ -7,6 +7,10 @@
 //!   aegis-core providers <manifest> [--deployment production|development]
 //!                                              provider bindings vs the registry (config only) exit 0 / 1 / 2
 //!   aegis-core candidate <dir> --base <tree>   rollback inverse + dual-verify declaration       exit 0 / 1 / 2
+//!   aegis-core cbom <dir> | sarif <dir>         CycloneDX 1.6 CBOM / SARIF 2.1.0 of the scan     exit 0 / 2
+//!   aegis-core dsse-pae <payload-type> <payload>  exact DSSE v1 bytes to sign (stdout), sha256 on stderr  exit 0 / 2
+//!   aegis-core dsse-envelope <payload-type> <payload> --keyid <id> --sig <file>
+//!                                              DSSE envelope from a detached signature (not verified) exit 0 / 2
 //!   aegis-core rules | matrix | registry       embedded rule table / mode matrix / registry      exit 0
 //!   aegis-core version
 //!
@@ -18,7 +22,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: aegis-core scan <dir> | check <dir> --policy <file> | equiv <claims> | assess <dir> | model-check | providers <manifest> [--deployment production|development] | candidate <dir> --base <tree> | rules | matrix | registry | version";
+    "usage: aegis-core scan <dir> | check <dir> --policy <file> | equiv <claims> | assess <dir> | model-check | providers <manifest> [--deployment production|development] | candidate <dir> --base <tree> | cbom <dir> | sarif <dir> | dsse-pae <type> <payload> | dsse-envelope <type> <payload> --keyid <id> --sig <file> | rules | matrix | registry | version";
 
 fn emit<T: serde::Serialize>(v: &T) -> Result<(), String> {
     let s = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
@@ -42,6 +46,28 @@ fn run(args: &[String]) -> Result<i32, String> {
             let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
             print!("{}", aegis_policy::matrix::MATRIX_JSON);
             eprintln!("matrix_sha256={}", m.sha256);
+            Ok(0)
+        }
+        // Exports, not verdicts: 0 when written, 2 on error, never 1.
+        Some(kind @ ("cbom" | "sarif")) if args.len() == 2 => {
+            let inv = scan(Path::new(&args[1]), &rs)?;
+            emit(&if kind == "cbom" { aegis_export::cbom(&inv, &rs) } else { aegis_export::sarif(&inv, &rs) })?;
+            Ok(0)
+        }
+        // Signing hook: the Core emits bytes and assembles; it never signs or verifies (ADR 0001 P4-a).
+        Some("dsse-pae") if args.len() == 3 => {
+            use std::io::Write;
+            let payload = std::fs::read(&args[2]).map_err(|e| format!("{}: {e}", args[2]))?;
+            let pae = aegis_export::dsse::pae(&args[1], &payload)?;
+            std::io::stdout().write_all(&pae).map_err(|e| e.to_string())?;
+            eprintln!("pae_sha256={}", aegis_detect::sha256_hex(&pae));
+            Ok(0)
+        }
+        Some("dsse-envelope") if args.len() == 7 && args[3] == "--keyid" && args[5] == "--sig" => {
+            let payload = std::fs::read(&args[2]).map_err(|e| format!("{}: {e}", args[2]))?;
+            let sig = std::fs::read(&args[6]).map_err(|e| format!("{}: {e}", args[6]))?;
+            emit(&aegis_export::dsse::envelope(&args[1], &payload, &args[4], &sig)?)?;
+            eprintln!("signature not verified by aegis-core (no signature implementation in the Core)");
             Ok(0)
         }
         Some("registry") if args.len() == 1 => {

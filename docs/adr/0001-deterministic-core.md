@@ -1,6 +1,6 @@
 # ADR 0001: Split Aegis-PQC into a Deterministic Core and an Advisory Plane
 
-- Status: **Accepted** 2026-12-19. Phase 1 (§8), Phase 2 (§9), Phase 2b, IKEv2/IKEv1 (§10), and Phase 3 (§11) are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
+- Status: **Accepted** 2026-12-19. Phase 1 (§8), Phase 2 (§9), Phase 2b, IKEv2/IKEv1 (§10), Phase 3 (§11) and Phase 4 (§12) are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
 - Audit base: `origin/main` at `47daa85` (PR #113). An earlier draft audited a stale local `main`; §1 and §3 are corrected for #100–#114.
 - Date: 2026-12-19
 - Scope: Phases 1–4 of the "deterministically verifiable PQC transition toolchain" mission
@@ -108,10 +108,11 @@ CI mapping:
 - Every candidate migration must carry a byte-exact inverse patch and a dual-verify test suite. The Core rejects candidates that lack either.
 
 ### Phase 4: Compliance and governance
+(As planned before implementation; §12 records what was built. Four corrections, decided by the owner on 2026-12-19 (P4-a to P4-d): signing is a hook in which the Core emits bytes and never loads a PKCS#11 module or opens a TPM; the trailer applies to the advisory plane only; CODEOWNERS ships as a template; the licence is Apache-2.0 per D1, not "Apache-2.0 OR MIT".)
 - `aegis-export`: CycloneDX 1.6 CBOM and SARIF 2.1.0, validated against schemas vendored in `core/schemas/` (no network fetch). Golden-file tests assert byte-identical output.
-- Signing hooks: `aegis-core sign --pkcs11-uri …` / `--tpm2-handle …` (feature `hw-sign`), wrapping existing DSSE attestations. Without hardware, it falls back to the existing ML-DSA file key with an explicit `software-key` label.
-- `docs/audit/` contains `THREAT-MODEL.md` (STRIDE per plane), `DEPENDENCY-MANIFEST.md` (generated from `Cargo.lock` plus `uv.lock`), `AUDIT-CHECKLIST.md`, and `CODEOWNERS` entries that require human review for `core/**`. AI-authored commits carry a `Advisory-Generated: true` trailer, and the `core-boundary` CI job rejects such commits touching `core/**`.
-- Licensing: `core/` carries its own `LICENSE` (Apache-2.0 OR MIT, per D1) and can be extracted by subtree split with no imports back into `aegis/`.
+- Signing hooks wrap DSSE attestations around Core output. Hardware keys stay outside the Core. The software fallback is labelled `software-key`.
+- `docs/audit/` contains `THREAT-MODEL.md` (STRIDE per plane), `DEPENDENCY-MANIFEST.md` (generated), `AUDIT-CHECKLIST.md`, and a `CODEOWNERS` template. Advisory-plane commits carry an `Advisory-Generated: true` trailer; CI rejects such commits that touch `core/**`.
+- Licensing: `core/` carries its own `LICENSE` (Apache-2.0, per D1) and can be extracted with no imports back into `aegis/`.
 
 ## 6. Consequences
 - There are two engines during transition. Differential CI is the cost of keeping the Python oracle honest.
@@ -252,3 +253,53 @@ Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a
 **Build.** Two `--network=none` builds are identical (x86_64-unknown-linux-musl, emulated on arm64): `aegis-core` c1a3776a4e7b43754db3837af5b049900757123644cd43edde77478dae0cb689, `aegis-probe` 140cf75bc2d46b4bcd01d1c7ec1ae2bab058894811f10d0de2d46057fda27ad3. No new runtime dependency (`regex` is a dev-dependency of `aegis-core` for a test). Boundary unchanged: 30 crates. No Core binary spawns a process (`std::process` appears only as `ExitCode`, and `Command` only in tests), and sockets are only in `aegis-probe`.
 
 **Not covered.** No CMVP certificate is checked against NIST's listing. No PKCS#11 or TPM device is exercised. Dual-verify tests are not executed by the Core (orchestrator candidates rely on the sandbox gate's signed evidence; hand-made candidates have none). Templates do not yet resolve primitives through the registry. Key-exchange-only candidates are rejected. The fleet executor's pushes are outside the advisory-writes test.
+
+## 12. Phase 4 as delivered (2026-12-19)
+
+**Owner decisions** (asked before implementation, answered 2026-12-19):
+- **P4-a, signing.** The Core emits bytes and assembles an envelope. It holds no key, loads no PKCS#11 module, opens no TPM, and does not verify signatures (it has no signature implementation). TPM signing is dropped: registry v1 has no TPM 2.0 PQC signature binding.
+- **P4-b, the trailer.** Only commits made by Aegis's advisory plane carry `Advisory-Generated: true`. A developer's AI-assisted commit (for example one with a `Co-Authored-By` line) is not affected.
+- **P4-c, CODEOWNERS.** Shipped as a template with no handle. The owner adds one later.
+- **P4-d, schemas.** The official schemas are downloaded once, vendored, and pinned by SHA-256.
+
+**Delivered.**
+- **Exports** (`core/crates/aegis-export`; `aegis-core cbom <dir>` and `aegis-core sarif <dir>`). Exit 0 when written, 2 on error, never 1: an export is not a verdict.
+  - The CBOM has one `cryptographic-asset` per detection rule that fired, with every occurrence (file, line).
+  - `cryptoProperties` are mapped per rule in code. Rules that cover several primitives (RSA; ECDSA/ECDH; DSA/DH) are `other`, not guessed. TLS is a `protocol` asset and X.509 a `certificate` asset.
+  - No serial number, no timestamp and no absolute path. The rules, tree and findings SHA-256 go into metadata.
+  - SARIF has one rule per Core rule and one result per finding. Each result carries the partial fingerprint `aegisCoreFindingId/v1` (rule, file, trimmed line and ordinal). It is deliberately distinct from the Python plane's `aegisFindingId/v1`, because the Core does not extract the enclosing symbol.
+  - Golden files are `core/tests/fixtures/export/violating.{cdx,sarif}.json`. The Rust test byte-compares them with the binary's output.
+- **Schema validation** (`tests/test_export_schemas.py`, offline).
+  - Schemas in `core/schemas/` (`README.md` pins each file's SHA-256 and the source commit): CycloneDX `bom-1.6.schema.json`, `spdx.schema.json` and `jsf-0.82.schema.json` from tag 1.6.2, and the OASIS SARIF 2.1.0 schema.
+  - `$ref`s resolve from a local registry, and any fetch raises. A negative case proves the validator is not vacuous.
+  - Results: the Core's CBOM and SARIF are valid, and so is the Python plane's SARIF.
+  - **Pre-existing defect found:** the Python plane's `aegis/cbom.py` is *not* valid CycloneDX 1.6. It has a top-level `summary`, uses the rule category as `primitive`, sets `executionEnvironment: "software"` and has `evidence.locations`. It is recorded as a strict xfail; fixing it is a follow-up.
+  - Each plane's own tests cover its detection; there is no Core-vs-Python location comparison here. The Python plane flags different lines because of its confidence and context model.
+- **Signing hook** (`aegis_export::dsse`; `aegis-core dsse-pae` and `aegis-core dsse-envelope`).
+  - The PAE is DSSE v1, with a spec known-answer test. The base64 is RFC 4648, with the §10 test vectors.
+  - The software fallback is `aegis sign-pae <pae> --out <sig>`, which signs with the local ML-DSA-65 key file. Its keyid is `software-key/ml-dsa-65/<fingerprint>`, because a key file is not a CMVP-validated module.
+  - Verification is `aegis.dsse.verify_detached`. It needs a pinned fingerprint and covers the payload type. The end-to-end test checks that Core PAE bytes equal Python's and runs Core PAE → sign → Core envelope → verify; tampering with either the payload or the type fails.
+  - **For HSMs:** an HSM signs the `dsse-pae` output with the operator's own tooling, and `dsse-envelope --keyid <id> --sig <file>` wraps the result. Whether the HSM's ML-DSA mechanism is CMVP-validated depends on the HSM firmware and its certificate; the target environment supplies both. No HSM path is exercised here.
+- **Licensing isolation** (`scripts/core-isolation.sh`, CI).
+  - It copies only the tracked files under `core/` plus `core/vendor` (the air-gap carry) to an empty directory, then builds and tests there with `--offline --locked`.
+  - Every `include_str!`/`include_bytes!` path must stay inside `core/`.
+  - Each vendored crate's licence must be on an allowlist (25 crates OK).
+  - `core/LICENSE` is Apache-2.0 (D1).
+- **Governance.**
+  - `aegis/fleet/forge.py` adds `Advisory-Generated: true` to every commit it makes; a test reads the trailer back from a real `git` commit.
+  - `scripts/advisory-trailer-check.sh <range>` rejects trailer-bearing commits that touch `core/**` (CI, on the pushed or PR range). Tests cover a human commit, an advisory commit outside `core/`, an advisory commit inside it, and a co-authored commit.
+  - The trailer is self-asserted, so this is a tripwire. The control is required code-owner review on `core/**`, a branch-protection setting the owner must enable (`docs/audit/CODEOWNERS.template`).
+- **Audit package** (`docs/audit/`).
+  - `THREAT-MODEL.md`: STRIDE per plane, each mitigation linked to its test, plus "Not covered" rows.
+  - `AUDIT-CHECKLIST.md`: 13 claims, each with a command and its expected result, plus what the operator must supply.
+  - `DEPENDENCY-MANIFEST.md`: generated by `scripts/gen-dependency-manifest.py` from `core/Cargo.lock` and `requirements.txt`; CI fails if it is stale. `uv.lock` is not committed and not used.
+  - `CODEOWNERS.template`.
+
+**Build.** Two `--network=none` builds are identical (x86_64-unknown-linux-musl): `aegis-core` cfcd0e8ace8a9004e9af3d419253f5fe37545eae94eace65fb978d0d66f0c1cc, `aegis-probe` 140cf75bc2d46b4bcd01d1c7ec1ae2bab058894811f10d0de2d46057fda27ad3 (unchanged). No new third-party crate: `aegis-export` uses `serde_json` and `sha2`, which the Core already had. Boundary: 31 crates in the graph, which is 30 plus `aegis-export`.
+
+**Not covered.**
+- No hardware signing.
+- No signature verification in the Core (Phase 1b).
+- No CMVP lookup.
+- The Python CBOM is not schema-valid (pre-existing).
+- CODEOWNERS and branch protection are not enabled.

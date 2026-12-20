@@ -7,6 +7,7 @@ name = "aegis-core"
 version = "0.1.0"
 dependencies = [
  "aegis-detect",
+ "aegis-export",
  "aegis-policy",
  "regex",
  "serde",
@@ -19,6 +20,15 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "aegis-export"
+version = "0.1.0"
+dependencies = [
+ "aegis-detect",
  "serde_json",
  "sha2",
 ]

@@ -42,11 +42,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
+          fetch-depth: 0  # the advisory-trailer check reads the pushed / PR commit range
+      - name: Advisory-generated commits must not touch core/** (tripwire; required code-owner review is the control)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$BASE..HEAD"; else range=HEAD; fi
+          scripts/advisory-trailer-check.sh "$range"
       - name: Vendor crates (the only networked step; checksums pinned by core/Cargo.lock)
         run: scripts/core-vendor.sh > /dev/null
       - name: Plane boundary (no network, TLS, async-runtime or LLM crates in the Core graph)
         run: scripts/core-boundary.sh
+      - name: Licensing isolation (core/ builds and tests standalone; vendored licences on the allowlist)
+        run: scripts/core-isolation.sh
       - name: Build twice with --network=none in the pinned image, run tests, compare SHA-256
         run: scripts/verify-repro.sh
       - name: Exit-code contract on fixtures (0 compliant, 1 violation, 2 error)
@@ -89,7 +97,7 @@ jobs:
       - name: Rule-table sync, parity, plane boundary, candidate export, registry sync, advisory writes
         env:
           AEGIS_CORE_BIN: core/target/release/aegis-core
-        run: python -m pytest -q -rs tests/test_core_parity.py tests/test_plane_boundary.py tests/test_candidate.py tests/test_registry_sync.py tests/test_advisory_writes.py
+        run: python -m pytest -q -rs tests/test_core_parity.py tests/test_plane_boundary.py tests/test_candidate.py tests/test_registry_sync.py tests/test_advisory_writes.py tests/test_export_schemas.py tests/test_core_dsse_hook.py tests/test_governance.py
   formal:
     # ProVerif 2.05 (pinned image) on formal/downgrade.pv: results must equal formal/expected.txt.
     runs-on: ubuntu-latest

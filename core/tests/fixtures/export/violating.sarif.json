@@ -1,0 +1,304 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "runs": [
+    {
+      "columnKind": "utf16CodeUnits",
+      "originalUriBaseIds": {
+        "%SRCROOT%": {
+          "description": {
+            "text": "The scanned directory (paths are relative)."
+          }
+        }
+      },
+      "properties": {
+        "findings_sha256": "1b58dbcf14770fbf386dc8970583ed234643551ab1c405e248f9edd6bb259e03",
+        "rules_sha256": "be9e7ca2b103f543ff7e07b2e216b65a6abf92ac494b3122b54e9e184c676b6b",
+        "tree_sha256": "2e3b610e84c3ce442fb50d9c92d49640cea57cbfb4113321c7c5a03d007dc243"
+      },
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "svc/kex.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "X25519/ECDH: migrate to Hybrid X25519 + ML-KEM-768 (FIPS 203)."
+          },
+          "partialFingerprints": {
+            "aegisCoreFindingId/v1": "794c5122956392f211762433dbc0747b"
+          },
+          "properties": {
+            "harvest_now_decrypt_later": true,
+            "replacement": "Hybrid X25519 + ML-KEM-768",
+            "standard": "FIPS 203",
+            "tnfl_horizon": "n/a",
+            "trust_now_forge_later": false
+          },
+          "ruleId": "ECDH_X25519",
+          "ruleIndex": 3
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "svc/kex.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "RSA: migrate to ML-DSA-65 (sign) / ML-KEM-768 (enc) (FIPS 204/203)."
+          },
+          "partialFingerprints": {
+            "aegisCoreFindingId/v1": "9af65a0ffb324e6fb2e0166c239d8eea"
+          },
+          "properties": {
+            "harvest_now_decrypt_later": true,
+            "replacement": "ML-DSA-65 (sign) / ML-KEM-768 (enc)",
+            "standard": "FIPS 204/203",
+            "tnfl_horizon": "long-lived",
+            "trust_now_forge_later": true
+          },
+          "ruleId": "RSA_KEYGEN",
+          "ruleIndex": 0
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/exocognosis/aegis-pqc",
+          "name": "aegis-core",
+          "rules": [
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: ML-DSA-65 (sign) / ML-KEM-768 (enc) (FIPS 204/203)."
+              },
+              "id": "RSA_KEYGEN",
+              "properties": {
+                "security-severity": "9",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "signature/encryption"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: RSA (signature/encryption)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: ML-DSA-65 / ML-KEM-768 hybrid (FIPS 204/203)."
+              },
+              "id": "ECDSA",
+              "properties": {
+                "security-severity": "9",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "signature/key-agreement"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: ECDSA/ECDH (signature/key-agreement)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: ML-DSA-65 (hybrid Ed25519+ML-DSA during transition) (FIPS 204)."
+              },
+              "id": "ED25519",
+              "properties": {
+                "security-severity": "8",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "signature"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: Ed25519 (signature)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: Hybrid X25519 + ML-KEM-768 (FIPS 203)."
+              },
+              "id": "ECDH_X25519",
+              "properties": {
+                "security-severity": "10",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "key-agreement"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: X25519/ECDH (key-agreement)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: ML-DSA-65 / ML-KEM-1024 (FIPS 204/203)."
+              },
+              "id": "DSA_DH",
+              "properties": {
+                "security-severity": "8",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "signature/key-agreement"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: DSA/DH (signature/key-agreement)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "Replacement: SHA-256/SHA3-256 (hashes are Grover-weakened, not Shor-broken) (-)."
+              },
+              "id": "SHA1_MD5",
+              "properties": {
+                "security-severity": "6",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "hash"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: SHA-1/MD5 (hash)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "Replacement: AES-256-GCM (-)."
+              },
+              "id": "AES_WEAK_ECB",
+              "properties": {
+                "security-severity": "5",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "symmetric"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: AES-ECB / weak mode (symmetric)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "Replacement: Hybrid ML-DSA JWT (alg migration plan required) (FIPS 204)."
+              },
+              "id": "JWT_CLASSICAL",
+              "properties": {
+                "security-severity": "8",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "token signing"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: JWT RS256/ES256 (token signing)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "Replacement: TLS 1.3 with hybrid ML-KEM key exchange (FIPS 203)."
+              },
+              "id": "TLS_CLASSICAL",
+              "properties": {
+                "security-severity": "7",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "transport"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: TLS stack reference (transport)"
+              }
+            },
+            {
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "Replacement: Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205) (FIPS 204)."
+              },
+              "id": "X509",
+              "properties": {
+                "security-severity": "7",
+                "tags": [
+                  "security",
+                  "cryptography",
+                  "post-quantum",
+                  "certificate"
+                ]
+              },
+              "shortDescription": {
+                "text": "Quantum-vulnerable or weak cryptography: X.509 / ASN.1 (certificate)"
+              }
+            }
+          ],
+          "version": "0.1.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}
