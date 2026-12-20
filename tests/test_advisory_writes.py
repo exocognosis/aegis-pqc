@@ -119,8 +119,11 @@ def test_orchestrator_writes_only_under_out_dir(tmp_path, aegis_home):
 
     assert tree_hash(load_tree(str(repo))) == before, "the advisory plane modified its input repository"
     allowed = [os.path.realpath(out), os.path.realpath(tempfile.gettempdir())]
+    # Interpreter bytecode caching (stdlib imported during the run) writes into a __pycache__ directory, including
+    # CPython's atomic temp form `<name>.pyc.<id>`, so match the directory, not the suffix. A write into the input
+    # repo's own __pycache__ is still caught by the repo_real assertion below.
     stray = [e for e in log if e[0] != "exec" and not _under(e[1], allowed)
-             and not (e[1].endswith(".pyc") and "__pycache__" in e[1])]
+             and "__pycache__" not in e[1].split(os.sep)]
     assert not stray, f"writes outside out_dir: {stray[:10]}"
     repo_real = os.path.realpath(repo)
     assert not [e for e in log if e[0] != "exec" and _under(e[1], [repo_real])]

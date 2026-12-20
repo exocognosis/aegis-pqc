@@ -8,6 +8,9 @@ docker image inspect "$IMG" >/dev/null 2>&1 || { echo "build first: docker build
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 cp downgrade.pv "$work/auth_pq.pv"
 sed 's|(\* LEAK \*)|out(c, skS);|' downgrade.pv > "$work/quantum.pv"
+# mktemp -d is 0700; the proverif image runs as a non-root user with a different uid, which then cannot traverse the
+# read-only mount. Make the dir and the models world-readable so /w/<model>.pv is readable inside the container.
+chmod 0755 "$work"; chmod 0644 "$work"/*.pv
 : > "$work/got.txt"
 for m in auth_pq quantum; do
   docker run --rm --network=none -v "$work":/w:ro "$IMG" "/w/$m.pv" > "$work/$m.log" 2>&1 || { cat "$work/$m.log" >&2; exit 2; }
