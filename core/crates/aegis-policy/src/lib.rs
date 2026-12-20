@@ -9,7 +9,11 @@ use aegis_detect::{sha256_hex, Finding, Inventory, LineRef, RuleSet};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+pub mod candidate;
 pub mod matrix;
+pub mod patch;
+pub mod providers;
+pub mod registry;
 pub mod transition;
 
 pub const SCHEMA: &str = "aegis-policy/v1";

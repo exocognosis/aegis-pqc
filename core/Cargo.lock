@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "aegis-detect",
  "aegis-policy",
+ "regex",
  "serde",
  "serde_json",
 ]

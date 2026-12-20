@@ -1,0 +1,27 @@
+{
+  "schema": "aegis-providers/v1",
+  "modules": [
+    {
+      "name": "hsm",
+      "class": "pkcs11",
+      "evidence": [
+        {
+          "kind": "pkcs11-module",
+          "path": "libfixture-pkcs11.so",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "cmvp_certificate": "TEST-ONLY-NOT-A-CERTIFICATE",
+      "asserted_algorithms": [
+        "ML-DSA-87"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "algorithm": "ML-DSA-87",
+      "module": "hsm",
+      "mechanism": "X"
+    }
+  ]
+}

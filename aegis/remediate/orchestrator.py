@@ -472,6 +472,9 @@ class Orchestrator:
             json.dump(record, f, indent=2)
         self.last_escalation = escalation.escalate(out_dir, record, self.repo_ref, self.escalation_forge,
                                                    self.escalation_repo)
+        # ADR 0001 Phase 3: the SHIPped change as a Core-verifiable candidate (<out_dir>/candidate). Not part of the
+        # signed record; `aegis-core candidate <out_dir>/candidate --base <repo>` is the acceptance check.
+        self.last_candidate = _export_candidate(repo, tree, items, out_dir, self.base_commit)
         return record
 
     def _prepare(self, repo: str, out_dir: str, only):
@@ -1275,6 +1278,49 @@ def _sites(guard, w) -> dict:
     """PatchRequest.in_item / .kept from the pre-patch findings held in the guard (eligibility.item_sites)."""
     in_item, kept = elig.item_sites({"findings": list(guard[1].values())}, w)
     return {"in_item": in_item, "kept": kept}
+
+
+def _export_candidate(repo: str, tree: str, items, out_dir: str, base_commit) -> dict | None:
+    """Base = the input repo under the run copy's filter; post = base plus exactly the files the SHIPped items
+    changed (their diff, accepted tests, rollout helper), read from the run tree, so sandbox leftovers never enter the
+    patch. Any problem (symlink, binary file, mode change) is recorded, never raised: the run's verdicts stand."""
+    from .. import candidate
+    ships = [i for i in items if i.verdict == "SHIP"]
+    if not ships:
+        return None
+
+    try:
+        # aegis-ignore/v1 (declared in the manifest; aegis-core applies the same fixed filter to --base): the run
+        # copy's caches are left out, so `aegis-core candidate <out>/candidate --base <repo>` holds on a working repo.
+        base = candidate.load_tree(repo, skip=candidate.ignored_v1)
+        post = dict(base)
+        for it in ships:
+            pairs, _ = patcher.diff_paths(it.applied_diff or "")
+            for old, new in pairs:
+                if new == "/dev/null":
+                    post.pop(patcher._strip(old), None)
+            for rel in sorted(r for r in _item_changed(it) if not candidate.ignored_v1(r)):
+                p = os.path.join(tree, rel)
+                if os.path.islink(p):
+                    raise ValueError(f"{rel}: symlink in the change")
+                if os.path.isfile(p):
+                    with open(p, "rb") as f:
+                        post[rel] = (bool(os.stat(p).st_mode & 0o111), f.read())
+        tests = sorted({t for it in ships for t in (it.gate or {}).get("new_tests", [])})
+        dv = candidate.dual_verify_for(post, tests)
+        d = os.path.join(out_dir, "candidate")
+        # The dual-verify tests are the items' accepted tests, which the test gate ran (pass on the migrated code,
+        # fail on the classical code, kill every mutant; see the module docstring). The pointer is bound by hash to
+        # the signed run record and to the test files as exported; aegis-core does not verify it.
+        with open(os.path.join(out_dir, "remediation-run.json"), "rb") as f:
+            run_sha = hashlib.sha256(f.read()).hexdigest()
+        evidence = {"run_record": "remediation-run.json", "run_record_sha256": run_sha,
+                    "tests_sha256": {t: hashlib.sha256(post[t][1]).hexdigest() for t in tests if t in post}}
+        man = candidate.export_trees(base, post, d, dv, tree_filter=candidate.IGNORE_V1, source={
+            "base_commit": base_commit, "items": [i.id for i in ships], "test_evidence": evidence})
+        return {"dir": d, "base_tree": man["base_tree"], "post_tree": man["post_tree"], "dual_verify": dv}
+    except (OSError, ValueError) as e:
+        return {"error": str(e)}
 
 
 def _item_changed(it) -> set[str]:

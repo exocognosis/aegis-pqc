@@ -1,0 +1,78 @@
+diff --git a/svc/legacy.txt b/svc/legacy.txt
+new file mode 100644
+index 0000000..b023018
+--- /dev/null
++++ b/svc/legacy.txt
+@@ -0,0 +1 @@
++bye
+diff --git a/svc/run.sh b/svc/run.sh
+deleted file mode 100755
+index 8bf3a99..0000000
+--- a/svc/run.sh
++++ /dev/null
+@@ -1,2 +0,0 @@
+-#!/bin/sh
+-echo migrate
+diff --git a/svc/sign.py b/svc/sign.py
+index 8a4231f..5af16af 100644
+--- a/svc/sign.py
++++ b/svc/sign.py
+@@ -1,5 +1,4 @@
+ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+-from pqcrypto.sign import ml_dsa_65
+ 
+-def sign(k, pq, m):
+-    return k.sign(m) + ml_dsa_65.sign(pq, m)
++def sign(k, m):
++    return k.sign(m)
+diff --git a/svc/tail.txt b/svc/tail.txt
+index cf91bb9..a315fe6 100644
+--- a/svc/tail.txt
++++ b/svc/tail.txt
+@@ -1 +1 @@
+-last line changed
+\ No newline at end of file
++last line
+\ No newline at end of file
+diff --git a/svc/test_dual.py b/svc/test_dual.py
+deleted file mode 100644
+index eaf80fd..0000000
+--- a/svc/test_dual.py
++++ /dev/null
+@@ -1,28 +0,0 @@
+-from cryptography.exceptions import InvalidSignature
+-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+-from pqcrypto.sign.ml_dsa_65 import keygen, sign, verify
+-
+-
+-def test_classical_and_pqc_both_verify_the_same_message():
+-    m = b"transition-window message"
+-    ed = Ed25519PrivateKey.generate()
+-    pk, sk = keygen()
+-    ed.public_key().verify(ed.sign(m), m)
+-    verify(pk, m, sign(sk, m))  # pqcrypto: returns None, raises on a bad signature
+-
+-
+-def test_each_half_rejects_a_different_message():
+-    ed = Ed25519PrivateKey.generate()
+-    pk, sk = keygen()
+-    try:
+-        ed.public_key().verify(ed.sign(b"a"), b"b")
+-        raise AssertionError("Ed25519 accepted a different message")
+-    except InvalidSignature:
+-        pass
+-    try:
+-        verify(pk, b"b", sign(sk, b"a"))
+-        raise AssertionError("ML-DSA-65 accepted a different message")
+-    except AssertionError:
+-        raise
+-    except Exception:
+-        pass
+diff --git a/svc/win.txt b/svc/win.txt
+index 06c9c76..c30dea8 100644
+--- a/svc/win.txt
++++ b/svc/win.txt
+@@ -1,2 +1,2 @@
+ a
+-c
++b

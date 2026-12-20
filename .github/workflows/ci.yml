@@ -69,14 +69,27 @@ jobs:
           target/release/aegis-core model-check > /dev/null; d=$?
           echo "equiv valid=$a kex-as-auth=$b assess kex-only=$c model-check=$d"
           test "$a$b$c$d" = "0110"
-      - name: Negotiated-mode probes against real OpenSSL 3.5 / OpenSSH 10 peers (loopback containers)
+      - name: Phase 3 exit codes (candidate rollback/dual-verify, provider attestation)
+        working-directory: core
+        run: |
+          set +e
+          target/release/aegis-core candidate tests/fixtures/candidate/good --base tests/fixtures/candidate/base > /dev/null; a=$?
+          target/release/aegis-core candidate tests/fixtures/candidate/stray-rollback --base tests/fixtures/candidate/base > /dev/null; b=$?
+          target/release/aegis-core providers tests/fixtures/providers/ok.json > /dev/null; c=$?
+          target/release/aegis-core providers tests/fixtures/providers/software.json > /dev/null; d=$?
+          target/release/aegis-core providers tests/fixtures/providers/unknown-class.json > /dev/null; e=$?
+          echo "candidate good=$a stray=$b providers ok=$c software=$d unknown-class=$e"
+          test "$a$b$c$d$e" = "01012"
+      - name: Negotiated-mode probes against real OpenSSL 3.5 / OpenSSH 10 / strongSwan 6 peers (loopback containers)
         run: AEGIS_PROBE_BIN=core/target/release/aegis-probe scripts/probe-fixtures.sh
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Rule-table sync, differential parity vs the Python line pass, Python plane boundary
-        run: python -m pytest -q tests/test_core_parity.py tests/test_plane_boundary.py
+      - name: Rule-table sync, parity, plane boundary, candidate export, registry sync, advisory writes
+        env:
+          AEGIS_CORE_BIN: core/target/release/aegis-core
+        run: python -m pytest -q -rs tests/test_core_parity.py tests/test_plane_boundary.py tests/test_candidate.py tests/test_registry_sync.py tests/test_advisory_writes.py
   formal:
     # ProVerif 2.05 (pinned image) on formal/downgrade.pv: results must equal formal/expected.txt.
     runs-on: ubuntu-latest

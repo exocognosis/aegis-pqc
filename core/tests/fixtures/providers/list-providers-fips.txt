@@ -1,0 +1,7 @@
+Providers:
+  base
+    name: OpenSSL Base Provider
+    status: active
+  fips
+    name: OpenSSL FIPS Provider
+    status: active

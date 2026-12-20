@@ -1,0 +1,9 @@
+{
+  "base_tree": "2eb845ed35d4fd82f40adc9bc9fb5c34be1ceaed6ab7beb9f2a5a870f30bacb4",
+  "change": "change.patch",
+  "dual_verify": [],
+  "post_tree": "1fad4c51d883995874ed3e5db7b8a8d05df1065c53aa141a9ff3580c7499a00d",
+  "rollback": "rollback.patch",
+  "rollback_script": "rollback.sh",
+  "schema": "aegis-candidate/v1"
+}

@@ -1,0 +1,86 @@
+diff --git a/deploy/config.yaml b/deploy/config.yaml
+index a01864b..1b31739 100644
+--- a/deploy/config.yaml
++++ b/deploy/config.yaml
+@@ -1,2 +1,2 @@
+-algorithm: ed25519
++algorithm: ed25519+ml-dsa-65
+ rotate_days: 90
+diff --git a/svc/legacy.txt b/svc/legacy.txt
+deleted file mode 100644
+index b023018..0000000
+--- a/svc/legacy.txt
++++ /dev/null
+@@ -1 +0,0 @@
+-bye
+diff --git a/svc/run.sh b/svc/run.sh
+new file mode 100755
+index 0000000..8bf3a99
+--- /dev/null
++++ b/svc/run.sh
+@@ -0,0 +1,2 @@
++#!/bin/sh
++echo migrate
+diff --git a/svc/sign.py b/svc/sign.py
+index 5af16af..8a4231f 100644
+--- a/svc/sign.py
++++ b/svc/sign.py
+@@ -1,4 +1,5 @@
+ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
++from pqcrypto.sign import ml_dsa_65
+ 
+-def sign(k, m):
+-    return k.sign(m)
++def sign(k, pq, m):
++    return k.sign(m) + ml_dsa_65.sign(pq, m)
+diff --git a/svc/tail.txt b/svc/tail.txt
+index a315fe6..cf91bb9 100644
+--- a/svc/tail.txt
++++ b/svc/tail.txt
+@@ -1 +1 @@
+-last line
+\ No newline at end of file
++last line changed
+\ No newline at end of file
+diff --git a/svc/test_dual.py b/svc/test_dual.py
+new file mode 100644
+index 0000000..eaf80fd
+--- /dev/null
++++ b/svc/test_dual.py
+@@ -0,0 +1,28 @@
++from cryptography.exceptions import InvalidSignature
++from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
++from pqcrypto.sign.ml_dsa_65 import keygen, sign, verify
++
++
++def test_classical_and_pqc_both_verify_the_same_message():
++    m = b"transition-window message"
++    ed = Ed25519PrivateKey.generate()
++    pk, sk = keygen()
++    ed.public_key().verify(ed.sign(m), m)
++    verify(pk, m, sign(sk, m))  # pqcrypto: returns None, raises on a bad signature
++
++
++def test_each_half_rejects_a_different_message():
++    ed = Ed25519PrivateKey.generate()
++    pk, sk = keygen()
++    try:
++        ed.public_key().verify(ed.sign(b"a"), b"b")
++        raise AssertionError("Ed25519 accepted a different message")
++    except InvalidSignature:
++        pass
++    try:
++        verify(pk, b"b", sign(sk, b"a"))
++        raise AssertionError("ML-DSA-65 accepted a different message")
++    except AssertionError:
++        raise
++    except Exception:
++        pass
+diff --git a/svc/win.txt b/svc/win.txt
+index c30dea8..06c9c76 100644
+--- a/svc/win.txt
++++ b/svc/win.txt
+@@ -1,2 +1,2 @@
+ a
+-b
++c

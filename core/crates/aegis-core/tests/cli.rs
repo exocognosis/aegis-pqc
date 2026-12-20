@@ -70,3 +70,63 @@ fn model_check_holds_and_is_deterministic() {
     assert!(a.contains("\"all_properties_hold\": true"));
     assert_eq!(a, run(&["model-check"]).1);
 }
+
+#[test]
+fn candidate_rollback_and_dual_verify_contract() {
+    let base = "tests/fixtures/candidate/base";
+    let (c, out) = run(&["candidate", "tests/fixtures/candidate/good", "--base", base]);
+    assert_eq!(c, 0, "{out}");
+    assert!(out.contains("not executed by aegis-core"), "dual-verify is declared, never claimed as run");
+    for (case, code) in [("stray-rollback", "E_ROLLBACK_NOT_INVERSE"), ("no-dual", "E_NO_DUAL_VERIFY"),
+                         ("bad-script", "E_ROLLBACK_SCRIPT"), ("comment-only", "E_DUAL_VERIFY")] {
+        let (c, out) = run(&["candidate", &format!("tests/fixtures/candidate/{case}"), "--base", base]);
+        assert_eq!(c, 1, "{case}: {out}");
+        assert!(out.contains(code), "{case}: {out}");
+    }
+    let (c, out) = run(&["candidate", "tests/fixtures/candidate/good", "--base", "tests/fixtures/compliant"]);
+    assert_eq!(c, 1);
+    assert!(out.contains("E_BASE_MISMATCH"));
+    assert_eq!(run(&["candidate", "tests/fixtures/candidate/base", "--base", base]).0, 2, "no candidate.json");
+}
+
+#[test]
+fn providers_contract() {
+    let p = |f: &str| format!("tests/fixtures/providers/{f}.json");
+    assert_eq!(run(&["providers", &p("ok")]).0, 0);
+    for (case, code) in [("software", "E_UNVALIDATED"), ("not-default", "E_FIPS_NOT_DEFAULT"),
+                         ("outside-boundary", "E_OUTSIDE_ASSERTED_BOUNDARY"), ("tpm2", "E_NO_BINDING"),
+                         ("pin-mismatch", "E_MODULE_MISMATCH"), ("optional-fips", "E_FIPS_NOT_DEFAULT"),
+                         ("list-only", "E_NO_CNF_EVIDENCE")] {
+        let (c, out) = run(&["providers", &p(case)]);
+        assert_eq!(c, 1, "{case}: {out}");
+        assert!(out.contains(code), "{case}: {out}");
+    }
+    assert_eq!(run(&["providers", &p("software"), "--deployment", "development"]).0, 0, "warning only in development");
+    assert_eq!(run(&["providers", &p("unknown-class")]).0, 2);
+    assert_eq!(run(&["providers", &p("ok"), "--deployment", "staging"]).0, 2);
+    assert_eq!(run(&["providers", "missing.json"]).0, 2);
+}
+
+#[test]
+fn reports_never_claim_validation() {
+    let re = regex::Regex::new(r"(?i)\bvalidated\b").unwrap();
+    for args in [vec!["providers", "tests/fixtures/providers/ok.json"],
+                 vec!["providers", "tests/fixtures/providers/software.json"],
+                 vec!["providers", "tests/fixtures/providers/tpm2.json"]] {
+        let out = run(&args).1;
+        for m in re.find_iter(&out) {
+            let before = &out[..m.start()];
+            assert!(before.ends_with("not ") || before.ends_with("un") || before.ends_with("software-un"),
+                    "report claims validation near {:?}", &out[m.start().saturating_sub(40)..m.end()]);
+        }
+        assert!(out.contains("operator-asserted"));
+    }
+}
+
+#[test]
+fn registry_is_embedded_and_stable() {
+    let (c, out) = run(&["registry"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("\"schema\": \"aegis-registry/v1\""));
+    assert_eq!(out, run(&["registry"]).1);
+}

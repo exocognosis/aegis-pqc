@@ -305,13 +305,10 @@ impl Datagram for Udp {
     }
 }
 
-fn mlkem_ek_len(m: &Matrix, id: u16) -> Option<usize> {
-    match m.targets.iter().find(|t| t.ike_ke == Some(id))?.id.as_str() {
-        "ML-KEM-512" => Some(800),
-        "ML-KEM-768" => Some(1184),
-        "ML-KEM-1024" => Some(1568),
-        _ => None,
-    }
+/// ML-KEM encapsulation-key length for an IKE Transform ID, from the AlgorithmRegistry.
+fn mlkem_ek_len(m: &Matrix, reg: &aegis_policy::registry::Registry, id: u16) -> Option<usize> {
+    let t = m.targets.iter().find(|t| t.ike_ke == Some(id))?;
+    reg.param(&t.id, "ek").map(|v| v as usize)
 }
 
 fn ike_name(m: &Matrix, g: u16) -> (String, bool) {
@@ -327,7 +324,8 @@ fn ike_name(m: &Matrix, g: u16) -> (String, bool) {
 fn run_ike(a: &Args, m: &Matrix) -> Result<Report, String> {
     let pqc: Vec<u16> =
         ordered(m, a, m.targets.iter().filter_map(|t| t.ike_ke.map(|g| (t.id.clone(), g))).collect());
-    let ek = |g: u16| mlkem_ek_len(m, g);
+    let reg = aegis_policy::registry::Registry::embedded(m)?;
+    let ek = |g: u16| mlkem_ek_len(m, &reg, g);
     let classical: Vec<u16> = ike::IKE_CLASSICAL.iter().map(|(g, _)| *g).collect();
     // Hybrid Type-4 groups: only those with a public value the second round can send, so the ADDKE choice is always
     // observable. The remaining classical groups are offered (without ADDKE) in classical_only.

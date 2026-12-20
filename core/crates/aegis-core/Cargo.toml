@@ -15,3 +15,6 @@ aegis-detect = { path = "../aegis-detect" }
 aegis-policy = { path = "../aegis-policy" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+regex = { workspace = true }

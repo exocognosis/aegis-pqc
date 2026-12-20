@@ -1,6 +1,6 @@
 # ADR 0001: Split Aegis-PQC into a Deterministic Core and an Advisory Plane
 
-- Status: **Accepted** 2026-12-19. Phase 1 (§8), Phase 2 (§9) and Phase 2b, IKEv2/IKEv1 (§10), are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
+- Status: **Accepted** 2026-12-19. Phase 1 (§8), Phase 2 (§9), Phase 2b, IKEv2/IKEv1 (§10), and Phase 3 (§11) are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
 - Audit base: `origin/main` at `47daa85` (PR #113). An earlier draft audited a stale local `main`; §1 and §3 are corrected for #100–#114.
 - Date: 2026-12-19
 - Scope: Phases 1–4 of the "deterministically verifiable PQC transition toolchain" mission
@@ -102,9 +102,10 @@ CI mapping:
 **Not proven:** probes cover only endpoints you point them at. Formal models cover our abstract state machine, not any vendor's implementation.
 
 ### Phase 3: Backend and hardware hardening
-- `core/registry/algorithms.v1.json` is a versioned `AlgorithmRegistry` (id, mode, params, sizes, provider bindings). Python templates resolve primitives only through it, so swapping a primitive means a registry bump plus regenerated golden files.
-- Provider classes: `openssl-fips` (OpenSSL 3.x with the FIPS provider loaded), `pkcs11` (HSM), `tpm2` (TPM 2.0, library spec 1.83+ / PTP profile where PQC is available), and `software-unvalidated` (pqcrypto, liboqs). In `--profile production`, policy marks `software-unvalidated` as non-compliant (exit 1). The Core checks *configuration* only (for example `openssl list -providers` shows `fips`, or the PKCS#11 module path is set). CMVP certificate numbers have to be supplied by the operator, and reports print them as "operator-asserted".
-- Every candidate migration must carry `rollback.sh` (byte-exact inverse patch, checked by apply → revert → tree hash equality) and a dual-verify test suite that verifies classical and PQC signatures over the same message during the transition window. The Core rejects candidates that lack either.
+(As planned before implementation; §11 records what was built and three corrections to this text. The Core never spawns a process, so it reads OpenSSL configuration rather than running `openssl`, verifies a `rollback.patch` rather than a script, and checks that dual-verify tests are present rather than running them.)
+- `core/registry/algorithms.v1.json` is a versioned `AlgorithmRegistry` (id, params, sizes, provider bindings). Its ids are mode-matrix ids.
+- Provider classes: `openssl-fips`, `pkcs11` (HSM), `tpm2` and `software-unvalidated`. In production, policy marks `software-unvalidated` as non-compliant (exit 1). The Core checks *configuration* only. CMVP certificate numbers have to be supplied by the operator, and reports print them as "operator-asserted".
+- Every candidate migration must carry a byte-exact inverse patch and a dual-verify test suite. The Core rejects candidates that lack either.
 
 ### Phase 4: Compliance and governance
 - `aegis-export`: CycloneDX 1.6 CBOM and SARIF 2.1.0, validated against schemas vendored in `core/schemas/` (no network fetch). Golden-file tests assert byte-identical output.
@@ -180,7 +181,7 @@ Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a
     - Classical + ML-KEM is a hybrid, and `cnsa2` rejects it (E_HYBRID), consistent with TLS hybrids. This is this project's profile choice, not a citation of NSA guidance. An operator who needs RFC 9370 hybrids under CNSA 2.0 changes the profile explicitly.
   - **Authentication** is `not_observed`: IKEv2 authenticates inside the encrypted IKE_AUTH exchange. As for TLS, KEX_NOT_AUTH cannot be decided from the wire here.
   - **Matrix:** ML-KEM-512/768/1024 carry `ike_ke` 35/36/37. These were confirmed empirically: charon 6.0.7 decodes the probe's 35/36/37 as ML_KEM_512/768/1024 in its received-proposal log. Any Type 4 ID that is not a matrix ML-KEM is classical.
-- **Real peers.** `scripts/probe-fixtures.sh` now runs 33 cases, all matching. The 17 IKE cases run against strongSwan 6.0.7 (openssl plugin, OpenSSL 3.5.9; `core/tests/probe-fixtures-ike`, Alpine 3.24 pinned by digest):
+- **Real peers.** `scripts/probe-fixtures.sh` now runs 32 cases, all matching, plus a responder liveness check. (An earlier draft said 33 and 17; the script has 32 `check` calls, 16 of them IKE.) The 16 IKE cases run against strongSwan 6.0.7 (openssl plugin, OpenSSL 3.5.9; `core/tests/probe-fixtures-ike`, Alpine 3.24 pinned by digest):
   - optional ADDKE (`ke1_none`): fallback under pqc-required, pass under transitional;
   - required ADDKE ML-KEM-768: pass;
   - auth not observed;
@@ -205,3 +206,49 @@ Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a
   - CHILD_SA (ESP) PFS groups are not probed.
   - NAT-T on port 4500 is not exercised.
   - Interoperability was checked against strongSwan only.
+
+## 11. Phase 3 as delivered (2026-12-19)
+
+**Defaults P3-a to P3-d** (proposed by the implementer under "proceed as needed"; approved by the owner 2026-12-19):
+- **P3-a.** The Core never spawns a process. OpenSSL FIPS status is read statically from `openssl.cnf` (following `.include`), or from `openssl list -providers` output the operator captured. The Core never loads a PKCS#11 module and never opens a TPM device.
+- **P3-b.** Rollback is a `rollback.patch` that the Core proves is the exact inverse. `rollback.sh` is accepted only if it is byte-identical to a canonical wrapper (`git apply --index rollback.patch`). The Core never executes it.
+- **P3-c.** The Core checks that dual-verify tests are declared, are added or changed by the patch, and name a classical and a PQC signature algorithm by registry code token in code (full-line comments do not count). The Core does not run them. For orchestrator candidates, the tests are the item's accepted tests. By code inspection (the `aegis/remediate/orchestrator.py` state machine; the HOLD path at "Your new tests also pass on the original classical code"), the test gate requires them to pass on migrated code, fail on classical code and kill every mutant. The candidate's `source.test_evidence` records the SHA-256 of the signed `remediation-run.json` and of each test file as exported. The Core reports it as claimed by the candidate and does not verify it. Reports say "not executed by aegis-core".
+- **P3-d.** Deployment (production or development) is its own axis (`--deployment`, default production). It is separate from the algorithm profiles `fips`/`cnsa2`.
+
+**Delivered.**
+- **AlgorithmRegistry** (`core/registry/algorithms.v1.json`, `aegis_policy::registry`, `aegis-core registry`).
+  - Ids must be mode-matrix ids; the matrix stays the only source of modes, categories and profile flags. Every matrix target must be present. ML-KEM entries need ek/dk/ct/ss, and ML-DSA/SLH-DSA entries need pk/sk/sig (FIPS 203/204/205 sizes). Hybrid components must be registry ids. The Core refuses a registry that drifts.
+  - OpenSSL names and OIDs were read from `openssl list` on OpenSSL 3.5.10. Sizes were checked against implementations, not memory: ML-KEM and ML-DSA against pqcrypto's constants (a test), and SLH-DSA-SHA2-128s/192s/256s by generating keys and signing with OpenSSL 3.5.10 (pk/sk/sig 32/64/7856, 48/96/16224, 64/128/29792).
+  - `aegis-probe ike` now takes ML-KEM key sizes from the registry.
+  - `tests/test_registry_sync.py` fails if `aegis/levels.py` or the hybrid signer / hybrid KEX templates disagree with the registry.
+  - **Deferred under D4:** Python templates do not yet resolve primitives *through* the registry. The sync test stops drift, but a registry bump does not regenerate templates.
+- **Provider attestation** (`aegis_policy::providers`, `aegis-core providers <manifest> [--deployment production|development]`, manifest `aegis-providers/v1`). Each binding reports three separate facts:
+  - `provider_loaded`: observed from evidence.
+  - `module_validation`: "operator-asserted: CMVP certificate …" or "not asserted".
+  - `algorithm_in_boundary`: operator-asserted per algorithm.
+
+  The checks:
+  - `openssl-cnf`: the fips provider must be activated, and `default_properties` must require `fips=yes`. `?fips=yes` is only a preference and does not count. Without the requirement, the default provider still serves algorithms; that is an error in production and a warning in development.
+  - `openssl-list-providers`: the captured output must list a `fips` provider with status active. It shows the provider is loaded, not that the default provider is excluded, so in production an `openssl-fips` module also needs `openssl-cnf` evidence (E_NO_CNF_EVIDENCE).
+  - `pkcs11-module`: the module file must match its pinned SHA-256. Registry v1 encodes no PKCS#11 mechanism constants, so the manifest names the mechanism from the vendor's documentation.
+  - `tpm2`: registry v1 records no TPM 2.0 PQC algorithm identifiers, so binding any registry algorithm to `tpm2` is E_NO_BINDING. The plan's "TPM library spec 1.83+ / PTP profile where PQC is available" was not verified and is not relied on.
+  - In production: `software-unvalidated` gives E_UNVALIDATED; a missing certificate assertion gives E_NO_CMVP_ASSERTION; an algorithm outside the asserted list gives E_OUTSIDE_ASSERTED_BOUNDARY; a module with no evidence gives E_NO_EVIDENCE.
+  - An unknown provider class or a malformed manifest exits 2.
+  - A test fails if any report uses the word "validated" other than as "unvalidated" or "not validated".
+- **Candidate verification** (`aegis_policy::{patch, candidate}`, `aegis-core candidate <dir> --base <tree>`, manifest `aegis-candidate/v1`).
+  - A strict, pure-Rust unified-diff applier: exact context, no fuzz or offset, bytes preserved (CRLF, `\ No newline at end of file`). Renames, copies, mode changes, binary patches, NUL bytes, quoted paths, `..` and `.git` are refused. The exporter refuses NUL bytes too, since `git apply` would treat such files as binary.
+  - The tree hash `aegis-tree/v1` covers every regular file and its execute bit. It refuses symlinks and is separate from the bundle's `tree_sha3`, which follows the scanner's file selection.
+  - Checks: base tree hash, forward patch to the post hash, rollback back to the base hash (every file), canonical `rollback.sh`, and the dual-verify declaration.
+  - The fixtures come from real `git diff --cached` and `git diff --cached -R` output (`core/tests/fixtures/candidate/make.sh`; `.gitattributes` keeps them byte-exact). They include a CRLF file, a file without a trailing newline, a new executable, and a deleted file. Rejected cases: a rollback that restores every source file but leaves `deploy/config.yaml` changed; no dual-verify test; a tampered `rollback.sh`; and a dual-verify test that names the algorithms only in comments. The `good` fixture's dual-verify test is real: after `git apply`, it signs with Ed25519 and ML-DSA-65, verifies both over the same message, and checks that each rejects another message. `tests/test_candidate.py` runs it in CI (2 passed).
+  - `aegis/candidate.py` (deterministic plane) exports the candidate directory. Its patches pass `git apply` in both directions, and its tree hash equals the Core's.
+  - **Tree filter.** A manifest may declare `"tree_filter": "aegis-ignore/v1"`. The filter is defined in the Core, not by the candidate: it ignores any path component `.git`, `__pycache__`, `.venv`, `target`, `node_modules` or `.pytest_cache`, files ending in `.pyc`, and the top-level `.aegis/mcp`. It applies to `--base` and to the patches, which may not touch ignored paths (E_PATCH_IGNORED_PATH). Any other value exits 2, and the report echoes the filter. Without the filter, every file but the top-level `.git` counts. With it, `--base` can be a working repo that has caches and a `.venv`; a test shows the same repo failing without the filter.
+  - **Wired:** after a run with a SHIP, the orchestrator writes `<out_dir>/candidate` under `aegis-ignore/v1`. The base is the input repo under that filter. The post tree is the base plus exactly the SHIPped items' changed files (diff, accepted tests, rollout helper), so sandbox leftovers never enter the patch. The candidate is not part of the signed run record. The end-to-end SHIP test runs on a repo that contains a `__pycache__`. It runs `aegis-core candidate` on the result and expects exit 0. In CI, `AEGIS_CORE_BIN` is set, so a missing binary fails the test instead of skipping it.
+  - **Limit:** a key-exchange-only candidate has no signature to dual-verify, so it is rejected (E_NO_DUAL_VERIFY, fail closed) until a KEX equivalence declaration is defined.
+- **Advisory plane writes** (`tests/test_advisory_writes.py`).
+  - A full orchestrator run (recorded model, signed SHIP) runs under a CPython audit hook that records every write-mode open, remove, rename, mkdir, chmod, link and subprocess.
+  - The test asserts that every write lands under `out_dir` or the temp dir (isolated key store), that the input repository's `aegis-tree/v1` hash is unchanged, and that no subprocess runs in the input repo or runs git push, merge or commit. A control write proves the hook sees repository writes.
+  - Scope: the guarantee covers the remediation orchestrator. Escalation to a forge is off in this test; by code inspection it only opens issues. The fleet executor (`aegis/fleet/executor.py`) is a separate advisory path that does push branches and open PRs through `aegis/fleet/forge.py`. By code inspection, branch names must match `aegis/<service>/pqc-…`, so it never pushes a default branch, and only the fake forge has a `merge`. That path is not covered by this test.
+
+**Build.** Two `--network=none` builds are identical (x86_64-unknown-linux-musl, emulated on arm64): `aegis-core` c1a3776a4e7b43754db3837af5b049900757123644cd43edde77478dae0cb689, `aegis-probe` 140cf75bc2d46b4bcd01d1c7ec1ae2bab058894811f10d0de2d46057fda27ad3. No new runtime dependency (`regex` is a dev-dependency of `aegis-core` for a test). Boundary unchanged: 30 crates. No Core binary spawns a process (`std::process` appears only as `ExitCode`, and `Command` only in tests), and sockets are only in `aegis-probe`.
+
+**Not covered.** No CMVP certificate is checked against NIST's listing. No PKCS#11 or TPM device is exercised. Dual-verify tests are not executed by the Core (orchestrator candidates rely on the sandbox gate's signed evidence; hand-made candidates have none). Templates do not yet resolve primitives through the registry. Key-exchange-only candidates are rejected. The fleet executor's pushes are outside the advisory-writes test.

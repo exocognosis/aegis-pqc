@@ -8,7 +8,9 @@ aegis-core check <dir> --policy <file>    # exit 0 compliant | 1 violation | 2 e
 aegis-core equiv <claims.json>             # migration claims vs the mode matrix (E_KEX_NOT_AUTH, E_NOT_CNSA2, ...)
 aegis-core assess <dir>                    # KEX_NOT_AUTH: PQC key exchange but classical-only authentication
 aegis-core model-check                     # exhaustive transition model: agreement, downgrade, rollout deadlock
-aegis-core rules | matrix | version
+aegis-core providers <manifest> [--deployment production|development]  # provider config vs registry; CMVP operator-asserted
+aegis-core candidate <dir> --base <tree>   # rollback.patch is the exact inverse; dual-verify tests declared (not run)
+aegis-core rules | matrix | registry | version
 aegis-probe tls|ssh|ike --target host:port [--mode pqc-required|transitional] [--profile fips|cnsa2]   # separate binary; the only one with sockets (ike: UDP, IKEv2 + IKEv1)
 ```
 

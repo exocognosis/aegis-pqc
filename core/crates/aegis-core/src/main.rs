@@ -4,7 +4,10 @@
 //!   aegis-core check <dir> --policy <file>     policy report JSON on stdout, summary on stderr exit 0 / 1 / 2
 //!   aegis-core equiv <claims.json>             migration claims vs the mode matrix              exit 0 / 1 / 2
 //!   aegis-core assess <dir>                    KEX_NOT_AUTH: PQC key exchange, classical auth   exit 0 / 1 / 2
-//!   aegis-core rules | matrix                  embedded rule table / mode matrix and SHA-256    exit 0
+//!   aegis-core providers <manifest> [--deployment production|development]
+//!                                              provider bindings vs the registry (config only) exit 0 / 1 / 2
+//!   aegis-core candidate <dir> --base <tree>   rollback inverse + dual-verify declaration       exit 0 / 1 / 2
+//!   aegis-core rules | matrix | registry       embedded rule table / mode matrix / registry      exit 0
 //!   aegis-core version
 //!
 //! Exit codes: 0 compliant, 1 policy violation, 2 usage, input or internal error (fail closed: an error is never 0).
@@ -15,7 +18,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: aegis-core scan <dir> | check <dir> --policy <file> | equiv <claims> | assess <dir> | model-check | rules | matrix | version";
+    "usage: aegis-core scan <dir> | check <dir> --policy <file> | equiv <claims> | assess <dir> | model-check | providers <manifest> [--deployment production|development] | candidate <dir> --base <tree> | rules | matrix | registry | version";
 
 fn emit<T: serde::Serialize>(v: &T) -> Result<(), String> {
     let s = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
@@ -40,6 +43,33 @@ fn run(args: &[String]) -> Result<i32, String> {
             print!("{}", aegis_policy::matrix::MATRIX_JSON);
             eprintln!("matrix_sha256={}", m.sha256);
             Ok(0)
+        }
+        Some("registry") if args.len() == 1 => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            let r = aegis_policy::registry::Registry::embedded(&m)?;
+            print!("{}", aegis_policy::registry::REGISTRY_JSON);
+            eprintln!("registry_sha256={}", r.sha256);
+            Ok(0)
+        }
+        Some("providers") if args.len() == 2 || (args.len() == 4 && args[2] == "--deployment") => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            let reg = aegis_policy::registry::Registry::embedded(&m)?;
+            let dep = args.get(3).map(String::as_str).unwrap_or("production");
+            let rep = aegis_policy::providers::check(Path::new(&args[1]), dep, &reg)?;
+            emit(&rep)?;
+            let bad = rep.bindings.iter().filter(|b| !b.errors.is_empty()).count();
+            eprintln!("aegis-core providers: {} ({bad} of {} bindings non-compliant, deployment {dep}; CMVP status operator-asserted)",
+                if rep.compliant { "COMPLIANT" } else { "VIOLATION" }, rep.bindings.len());
+            Ok(if rep.compliant { 0 } else { 1 })
+        }
+        Some("candidate") if args.len() == 4 && args[2] == "--base" => {
+            let m = aegis_policy::matrix::Matrix::embedded(&rs)?;
+            let reg = aegis_policy::registry::Registry::embedded(&m)?;
+            let rep = aegis_policy::candidate::verify(Path::new(&args[1]), Path::new(&args[3]), &m, &reg)?;
+            emit(&rep)?;
+            eprintln!("aegis-core candidate: {} ({} of {} checks failed)",
+                if rep.compliant { "ACCEPTED" } else { "REJECTED" }, rep.violations.len(), rep.checks.len());
+            Ok(if rep.compliant { 0 } else { 1 })
         }
         Some("equiv") if args.len() == 2 => {
             let m = aegis_policy::matrix::Matrix::embedded(&rs)?;

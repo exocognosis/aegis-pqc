@@ -1,0 +1,15 @@
+{
+  "base_tree": "2eb845ed35d4fd82f40adc9bc9fb5c34be1ceaed6ab7beb9f2a5a870f30bacb4",
+  "change": "change.patch",
+  "dual_verify": [
+    {
+      "classical": "Ed25519",
+      "pqc": "ML-DSA-65",
+      "test": "svc/test_dual.py"
+    }
+  ],
+  "post_tree": "f8e5b31707201f400a2cdd677fc2eb088c0ed3a510e39d86c164bda3e3c0d649",
+  "rollback": "rollback.patch",
+  "rollback_script": "rollback.sh",
+  "schema": "aegis-candidate/v1"
+}
