@@ -1,0 +1,12 @@
+- Deterministic Core (ADR 0001, `core/`): a zero-runtime-dependency Rust binary, `aegis-core`, with no LLM calls and no network access. It is bit-reproducible from vendored crates under `--network=none` and exits 0 when compliant, 1 on a violation, and 2 on an error (fail closed). Commands:
+  - `scan`, `check`
+  - `equiv`: the mode-equivalence matrix; hybrid key exchange is never accepted as migrated authentication.
+  - `assess`, `model-check`
+  - `registry`: the AlgorithmRegistry.
+  - `providers`: OpenSSL FIPS, PKCS#11 and TPM 2.0 configuration attestation; CMVP status is only ever operator-asserted.
+  - `candidate`: the rollback patch must restore the base tree byte for byte, and a dual-verify test must be declared.
+  - `cbom`: CycloneDX 1.6. `sarif`: SARIF 2.1.0. Both are byte-stable and schema-validated offline.
+  - `dsse-pae`, `dsse-envelope`: a signing hook; the Core never holds a key.
+- `aegis-probe`: deterministic negotiated-mode probes for TLS, SSH and IKEv2/IKEv1, with downgrade and fallback cases tested against real peers.
+- `aegis sign-pae`: the software-key fallback for the Core's DSSE hook. Remediation runs that SHIP now also write a Core-verifiable `<out>/candidate`.
+- `docs/audit/`: a STRIDE threat model, an audit checklist and a generated dependency manifest. Advisory-plane commits carry `Advisory-Generated: true`, and CI rejects such commits that touch `core/**`.
