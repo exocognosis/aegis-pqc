@@ -1,0 +1,19 @@
+{
+  "schema": "aegis-providers/v1",
+  "modules": [
+    {
+      "name": "tpm",
+      "class": "tpm2",
+      "cmvp_certificate": "TEST-ONLY-NOT-A-CERTIFICATE",
+      "asserted_algorithms": [
+        "ML-DSA-65"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "algorithm": "ML-DSA-65",
+      "module": "tpm"
+    }
+  ]
+}

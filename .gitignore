@@ -9,3 +9,7 @@ build/
 dist/
 *.egg-info/
 reports/
+
+# Deterministic Core: vendored crates and build output (ADR 0001)
+core/vendor/
+core/dist/

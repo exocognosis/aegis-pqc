@@ -1,0 +1,54 @@
+{
+  "schema": "aegis-providers/v1",
+  "modules": [
+    {
+      "name": "sys-openssl",
+      "class": "openssl-fips",
+      "evidence": [
+        {
+          "kind": "openssl-cnf",
+          "path": "openssl-fips.cnf"
+        },
+        {
+          "kind": "openssl-list-providers",
+          "path": "list-providers-fips.txt"
+        }
+      ],
+      "cmvp_certificate": "TEST-ONLY-NOT-A-CERTIFICATE",
+      "asserted_algorithms": [
+        "ML-DSA-65",
+        "ML-KEM-768"
+      ]
+    },
+    {
+      "name": "hsm",
+      "class": "pkcs11",
+      "evidence": [
+        {
+          "kind": "pkcs11-module",
+          "path": "libfixture-pkcs11.so",
+          "sha256": "185d34a615cd9ad580763cb0dc50685a020ab50fc033d8396c3b9589034695a6"
+        }
+      ],
+      "cmvp_certificate": "TEST-ONLY-NOT-A-CERTIFICATE",
+      "asserted_algorithms": [
+        "ML-DSA-87"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "algorithm": "ML-DSA-65",
+      "module": "sys-openssl"
+    },
+    {
+      "algorithm": "ML-KEM-768",
+      "module": "sys-openssl"
+    },
+    {
+      "algorithm": "ML-DSA-87",
+      "module": "hsm",
+      "mechanism": "VENDOR-DOCUMENTED-ML-DSA-MECHANISM"
+    }
+  ]
+}

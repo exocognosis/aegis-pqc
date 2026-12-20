@@ -102,3 +102,49 @@ def verify(env: dict, trusted, max_baseline_failures: int = 0) -> tuple[bool, di
     return ok, checks
 
 
+
+
+# ADR 0001 Phase 4 signing hook. `aegis-core dsse-pae` emits the bytes; something outside the Core signs them; and
+# `aegis-core dsse-envelope` assembles the envelope. These two functions are the software fallback and the verifier.
+SOFTWARE_KEYID_PREFIX = "software-key/ml-dsa-65/"
+
+
+def sign_pae_software(pae_bytes: bytes) -> tuple[str, bytes]:
+    """Sign PAE bytes with the local ML-DSA-65 key file. The keyid says `software-key`: a key file is not a
+    CMVP-validated module, whatever library performs the arithmetic. Refuses KMS, as envelope() does."""
+    if os.environ.get("AEGIS_SIGNER") == "kms":
+        raise RuntimeError("the software signing hook uses the local key file; KMS is limited to 4096-byte messages")
+    if not pae_bytes.startswith(b"DSSEv1 "):
+        raise ValueError("not DSSE v1 PAE bytes (expected the output of aegis-core dsse-pae)")
+    from pqcrypto.sign import ml_dsa_65
+
+    from .signing import load_keypair
+    pk, sk = load_keypair()
+    return SOFTWARE_KEYID_PREFIX + fingerprint(pk), ml_dsa_65.sign(sk, pae_bytes)
+
+
+def verify_detached(env: dict, public_key: bytes, trusted) -> tuple[bool, dict]:
+    """An envelope assembled by aegis-core dsse-envelope: ML-DSA-65 over PAE(payloadType, payload), by a public key
+    whose fingerprint is pinned and named by the signature's keyid (bare or with the software-key prefix)."""
+    from pqcrypto.sign import ml_dsa_65
+    fp = fingerprint(public_key)
+    checks = {"signer_pinned": fp in {t.lower() for t in trusted}}
+    try:
+        payload = base64.b64decode(env["payload"], validate=True)
+        msg = pae(env["payloadType"], payload)
+        ok = False
+        for s in env.get("signatures", []):
+            kid = s.get("keyid", "")
+            if kid not in (fp, SOFTWARE_KEYID_PREFIX + fp):
+                continue
+            try:
+                ml_dsa_65.verify(public_key, msg, base64.b64decode(s["sig"], validate=True))
+                ok = True
+                checks["key_label"] = "software-key" if kid.startswith(SOFTWARE_KEYID_PREFIX) else "unlabelled"
+                break
+            except Exception:
+                continue
+        checks["envelope_signature"] = ok
+    except Exception as e:
+        checks["decode"] = f"failed: {type(e).__name__}"
+    return all(v is True for k, v in checks.items() if k != "key_label"), checks

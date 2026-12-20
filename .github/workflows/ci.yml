@@ -36,12 +36,72 @@ jobs:
         run: python -m aegis bench-scanner --gate
       - name: Measurements (step summary; fails on drift)
         run: python tools/measure.py --check --summary "$GITHUB_STEP_SUMMARY"
-  rust-scanner:
+  core:
+    # Deterministic Core (ADR 0001): boundary, air-gapped reproducible build + tests, Rust vs Python parity.
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rust/aegis-migrate
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked
+        with:
+          fetch-depth: 0  # the advisory-trailer check reads the pushed / PR commit range
+      - name: Advisory-generated commits must not touch core/** (tripwire; required code-owner review is the control)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$BASE..HEAD"; else range=HEAD; fi
+          scripts/advisory-trailer-check.sh "$range"
+      - name: Vendor crates (the only networked step; checksums pinned by core/Cargo.lock)
+        run: scripts/core-vendor.sh > /dev/null
+      - name: Plane boundary (no network, TLS, async-runtime or LLM crates in the Core graph)
+        run: scripts/core-boundary.sh
+      - name: Licensing isolation (core/ builds and tests standalone; vendored licences on the allowlist)
+        run: scripts/core-isolation.sh
+      - name: Build twice with --network=none in the pinned image, run tests, compare SHA-256
+        run: scripts/verify-repro.sh
+      - name: Exit-code contract on fixtures (0 compliant, 1 violation, 2 error)
+        working-directory: core
+        run: |
+          cargo build --release --locked --workspace
+          set +e
+          target/release/aegis-core check tests/fixtures/compliant --policy policy/strict.json > /dev/null; a=$?
+          target/release/aegis-core check tests/fixtures/violating --policy policy/strict.json > /dev/null; b=$?
+          target/release/aegis-core check tests/fixtures/violating --policy tests/fixtures/policy-malformed.json > /dev/null; c=$?
+          echo "compliant=$a violating=$b malformed=$c"
+          test "$a$b$c" = "012"
+      - name: Mode-equivalence claims, KEX_NOT_AUTH and the transition model check
+        working-directory: core
+        run: |
+          set +e
+          target/release/aegis-core equiv tests/fixtures/claims/valid-fips.json > /dev/null; a=$?
+          target/release/aegis-core equiv tests/fixtures/claims/kex-as-auth.json > /dev/null; b=$?
+          target/release/aegis-core assess tests/fixtures/kex-only > /dev/null; c=$?
+          target/release/aegis-core model-check > /dev/null; d=$?
+          echo "equiv valid=$a kex-as-auth=$b assess kex-only=$c model-check=$d"
+          test "$a$b$c$d" = "0110"
+      - name: Phase 3 exit codes (candidate rollback/dual-verify, provider attestation)
+        working-directory: core
+        run: |
+          set +e
+          target/release/aegis-core candidate tests/fixtures/candidate/good --base tests/fixtures/candidate/base > /dev/null; a=$?
+          target/release/aegis-core candidate tests/fixtures/candidate/stray-rollback --base tests/fixtures/candidate/base > /dev/null; b=$?
+          target/release/aegis-core providers tests/fixtures/providers/ok.json > /dev/null; c=$?
+          target/release/aegis-core providers tests/fixtures/providers/software.json > /dev/null; d=$?
+          target/release/aegis-core providers tests/fixtures/providers/unknown-class.json > /dev/null; e=$?
+          echo "candidate good=$a stray=$b providers ok=$c software=$d unknown-class=$e"
+          test "$a$b$c$d$e" = "01012"
+      - name: Negotiated-mode probes against real OpenSSL 3.5 / OpenSSH 10 / strongSwan 6 peers (loopback containers)
+        run: AEGIS_PROBE_BIN=core/target/release/aegis-probe scripts/probe-fixtures.sh
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Rule-table sync, parity, plane boundary, candidate export, registry sync, advisory writes
+        env:
+          AEGIS_CORE_BIN: core/target/release/aegis-core
+        run: python -m pytest -q -rs tests/test_core_parity.py tests/test_plane_boundary.py tests/test_candidate.py tests/test_registry_sync.py tests/test_advisory_writes.py tests/test_export_schemas.py tests/test_core_dsse_hook.py tests/test_governance.py
+  formal:
+    # ProVerif 2.05 (pinned image) on formal/downgrade.pv: results must equal formal/expected.txt.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -q -t aegis-proverif:2.05 -f formal/Dockerfile.proverif formal
+      - run: formal/run.sh

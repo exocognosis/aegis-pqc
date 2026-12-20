@@ -1,0 +1,6 @@
+auth_pq RESULT event(ClientAccepted(H1,o,ch)) ==> event(ServerChose(o,ch)) is true.
+auth_pq RESULT not event(ClientAccepted(H1,(KH,KC),KC)) is true.
+auth_pq RESULT not event(ClientAccepted(H2,o,KC)) is true.
+quantum RESULT event(ClientAccepted(H1,o,ch)) ==> event(ServerChose(o,ch)) is false.
+quantum RESULT not event(ClientAccepted(H1,(KH,KC),KC)) is false.
+quantum RESULT not event(ClientAccepted(H2,o,KC)) is true.

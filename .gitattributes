@@ -1,3 +1,6 @@
 # Append-only lists: on a local merge, keep both sides instead of conflicting. GitHub web merges ignore this;
 # changelog fragments (changes/README.md) are the real fix.
 CHANGELOG.md merge=union
+
+# Byte-exact candidate fixtures (CRLF and no-newline files are part of the test): never normalize.
+core/tests/fixtures/candidate/** -text

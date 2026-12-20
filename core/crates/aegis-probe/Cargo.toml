@@ -1,0 +1,18 @@
+[package]
+name = "aegis-probe"
+description = "Aegis-PQC negotiated-mode probes (TLS 1.3 HelloRetryRequest, SSH KEXINIT). Separate binary: the only Core component that opens sockets, and only to an explicit --target."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "aegis-probe"
+path = "src/main.rs"
+
+[dependencies]
+aegis-detect = { path = "../aegis-detect" }
+aegis-policy = { path = "../aegis-policy" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }

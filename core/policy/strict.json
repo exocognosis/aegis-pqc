@@ -1,0 +1,8 @@
+{
+  "schema": "aegis-policy/v1",
+  "deny_rules": ["RSA_KEYGEN", "ECDSA", "ED25519", "ECDH_X25519", "DSA_DH", "JWT_CLASSICAL"],
+  "min_severity": 0,
+  "exclude_paths": [],
+  "waivers": [],
+  "fail_on_stale_waivers": true
+}

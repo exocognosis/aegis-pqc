@@ -1,0 +1,8 @@
+# Template, not active (ADR 0001 Phase 4): copy to .github/CODEOWNERS with a real GitHub user or team, then enable
+# "Require review from Code Owners" in branch protection for the default branch. Only then is human review of the
+# Deterministic Core enforced; the Advisory-Generated trailer check alone is a tripwire.
+#
+# /core/                        @OWNER-OR-TEAM
+# /scripts/core-*.sh            @OWNER-OR-TEAM
+# /scripts/verify-repro.sh      @OWNER-OR-TEAM
+# /docs/adr/                    @OWNER-OR-TEAM

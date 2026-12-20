@@ -1,0 +1,130 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "aegis-rule:ECDH_X25519",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "key-agree"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 10,
+            "location": "svc/kex.go"
+          }
+        ]
+      },
+      "name": "X25519/ECDH",
+      "properties": [
+        {
+          "name": "aegis:category",
+          "value": "key-agreement"
+        },
+        {
+          "name": "aegis:replacement",
+          "value": "Hybrid X25519 + ML-KEM-768"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL"
+        },
+        {
+          "name": "aegis:rule",
+          "value": "ECDH_X25519"
+        },
+        {
+          "name": "aegis:severity",
+          "value": "10"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "FIPS 203"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "type": "cryptographic-asset"
+    },
+    {
+      "bom-ref": "aegis-rule:RSA_KEYGEN",
+      "cryptoProperties": {
+        "algorithmProperties": {
+          "primitive": "other"
+        },
+        "assetType": "algorithm"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "line": 12,
+            "location": "svc/kex.go"
+          }
+        ]
+      },
+      "name": "RSA",
+      "properties": [
+        {
+          "name": "aegis:category",
+          "value": "signature/encryption"
+        },
+        {
+          "name": "aegis:replacement",
+          "value": "ML-DSA-65 (sign) / ML-KEM-768 (enc)"
+        },
+        {
+          "name": "aegis:risk-axes",
+          "value": "HNDL,TNFL-long-lived"
+        },
+        {
+          "name": "aegis:rule",
+          "value": "RSA_KEYGEN"
+        },
+        {
+          "name": "aegis:severity",
+          "value": "9"
+        },
+        {
+          "name": "aegis:standard",
+          "value": "FIPS 204/203"
+        },
+        {
+          "name": "aegis:status",
+          "value": "classical - migration required"
+        }
+      ],
+      "type": "cryptographic-asset"
+    }
+  ],
+  "metadata": {
+    "properties": [
+      {
+        "name": "aegis:findings_sha256",
+        "value": "1b58dbcf14770fbf386dc8970583ed234643551ab1c405e248f9edd6bb259e03"
+      },
+      {
+        "name": "aegis:rules_sha256",
+        "value": "be9e7ca2b103f543ff7e07b2e216b65a6abf92ac494b3122b54e9e184c676b6b"
+      },
+      {
+        "name": "aegis:tree_sha256",
+        "value": "2e3b610e84c3ce442fb50d9c92d49640cea57cbfb4113321c7c5a03d007dc243"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "name": "aegis-core",
+          "type": "application",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  },
+  "specVersion": "1.6",
+  "version": 1
+}

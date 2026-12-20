@@ -1,0 +1,1 @@
+{"schema": "aegis-policy/v1", "deny_rules": ["RSA_KEYGEN", "NOT_A_RULE"]}

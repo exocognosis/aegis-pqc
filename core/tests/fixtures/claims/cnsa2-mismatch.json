@@ -1,0 +1,4 @@
+{"schema": "aegis-claims/v1", "profile": "cnsa2", "claims": [
+  {"from": "ECDH-P384", "to": "ML-KEM-1024", "purpose": "kex"},
+  {"from": "ECDSA-P384", "to": "SLH-DSA-SHA2-256s", "purpose": "auth"}
+]}

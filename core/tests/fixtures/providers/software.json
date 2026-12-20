@@ -1,0 +1,15 @@
+{
+  "schema": "aegis-providers/v1",
+  "modules": [
+    {
+      "name": "pqclean",
+      "class": "software-unvalidated"
+    }
+  ],
+  "bindings": [
+    {
+      "algorithm": "ML-DSA-65",
+      "module": "pqclean"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "aegis-mode-matrix/v1",
+  "note": "Algorithm-level equivalence (ADR 0001 Phase 2). Separate from aegis/mode_equivalence.py (Layer 1, mode SEMANTICS: hedged vs deterministic signing, KEX shape). 'mode' is kex (key establishment: confidentiality, HNDL axis) or auth (signatures / certificates / artifact authentication: TNFL axis). A primitive never satisfies the other mode. cnsa2 = named by NSA CNSA 2.0 (ML-KEM-1024, ML-DSA-87, LMS/XMSS for firmware/software signing); hybrids are marked false and must be confirmed per protocol by the operator. nist_category for classical entries is the strength the replacement must at least match (SP 800-57 / NIST PQC categories); it is not a quantum security claim.",
+  "classical": [
+    {"id": "RSA-OAEP",      "mode": "kex",  "nist_category": 1, "family": "RSA"},
+    {"id": "RSA-KEM",       "mode": "kex",  "nist_category": 1, "family": "RSA"},
+    {"id": "RSA-PKCS1",     "mode": "auth", "nist_category": 1, "family": "RSA"},
+    {"id": "RSA-PSS",       "mode": "auth", "nist_category": 1, "family": "RSA"},
+    {"id": "ECDH-P256",     "mode": "kex",  "nist_category": 1, "family": "ECDH"},
+    {"id": "ECDH-P384",     "mode": "kex",  "nist_category": 3, "family": "ECDH"},
+    {"id": "ECDH-P521",     "mode": "kex",  "nist_category": 5, "family": "ECDH"},
+    {"id": "X25519",        "mode": "kex",  "nist_category": 1, "family": "ECDH"},
+    {"id": "X448",          "mode": "kex",  "nist_category": 3, "family": "ECDH"},
+    {"id": "FFDH",          "mode": "kex",  "nist_category": 1, "family": "DH"},
+    {"id": "ECDSA-P256",    "mode": "auth", "nist_category": 1, "family": "ECDSA"},
+    {"id": "ECDSA-P384",    "mode": "auth", "nist_category": 3, "family": "ECDSA"},
+    {"id": "ECDSA-P521",    "mode": "auth", "nist_category": 5, "family": "ECDSA"},
+    {"id": "Ed25519",       "mode": "auth", "nist_category": 1, "family": "EdDSA"},
+    {"id": "Ed448",         "mode": "auth", "nist_category": 3, "family": "EdDSA"},
+    {"id": "DSA",           "mode": "auth", "nist_category": 1, "family": "DSA"}
+  ],
+  "targets": [
+    {"id": "ML-KEM-512",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 1, "cnsa2": false, "hybrid": false, "tls_group": 512, "ike_ke": 35},
+    {"id": "ML-KEM-768",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": false, "tls_group": 513, "ike_ke": 36},
+    {"id": "ML-KEM-1024",         "mode": "kex",  "standard": "FIPS 203", "nist_category": 5, "cnsa2": true,  "hybrid": false, "tls_group": 514, "ike_ke": 37},
+    {"id": "X25519MLKEM768",      "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "tls_group": 4588},
+    {"id": "SecP256r1MLKEM768",   "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "tls_group": 4587},
+    {"id": "SecP384r1MLKEM1024",  "mode": "kex",  "standard": "FIPS 203", "nist_category": 5, "cnsa2": false, "hybrid": true, "tls_group": 4589, "note": "PQ component is CNSA 2.0 (ML-KEM-1024); whether a hybrid is acceptable is protocol-specific: operator must confirm"},
+    {"id": "mlkem768x25519-sha256", "mode": "kex", "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "ssh_kex": true},
+    {"id": "mlkem768nistp256-sha256", "mode": "kex", "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "ssh_kex": true},
+    {"id": "mlkem1024nistp384-sha384", "mode": "kex", "standard": "FIPS 203", "nist_category": 5, "cnsa2": false, "hybrid": true, "ssh_kex": true},
+    {"id": "sntrup761x25519-sha512", "mode": "kex", "standard": "none (not NIST-standardized)", "nist_category": 0, "cnsa2": false, "hybrid": true, "ssh_kex": true},
+    {"id": "ML-DSA-44",           "mode": "auth", "standard": "FIPS 204", "nist_category": 2, "cnsa2": false, "hybrid": false},
+    {"id": "ML-DSA-65",           "mode": "auth", "standard": "FIPS 204", "nist_category": 3, "cnsa2": false, "hybrid": false},
+    {"id": "ML-DSA-87",           "mode": "auth", "standard": "FIPS 204", "nist_category": 5, "cnsa2": true,  "hybrid": false},
+    {"id": "SLH-DSA-SHA2-128s",   "mode": "auth", "standard": "FIPS 205", "nist_category": 1, "cnsa2": false, "hybrid": false},
+    {"id": "SLH-DSA-SHA2-192s",   "mode": "auth", "standard": "FIPS 205", "nist_category": 3, "cnsa2": false, "hybrid": false},
+    {"id": "SLH-DSA-SHA2-256s",   "mode": "auth", "standard": "FIPS 205", "nist_category": 5, "cnsa2": false, "hybrid": false},
+    {"id": "Ed25519+ML-DSA-65",   "mode": "auth", "standard": "FIPS 204", "nist_category": 3, "cnsa2": false, "hybrid": true},
+    {"id": "LMS",                 "mode": "auth", "standard": "SP 800-208", "nist_category": 5, "cnsa2": true, "hybrid": false, "firmware_only": true},
+    {"id": "XMSS",                "mode": "auth", "standard": "SP 800-208", "nist_category": 5, "cnsa2": true, "hybrid": false, "firmware_only": true}
+  ],
+  "profiles": {
+    "fips":  {"min_category": 3, "require_cnsa2": false, "require_nist_standard": true, "allow_hybrid": true},
+    "cnsa2": {"min_category": 5, "require_cnsa2": true,  "require_nist_standard": true, "allow_hybrid": false}
+  },
+  "rule_modes": {
+    "RSA_KEYGEN": ["kex", "auth"],
+    "ECDSA": ["kex", "auth"],
+    "ED25519": ["auth"],
+    "ECDH_X25519": ["kex"],
+    "DSA_DH": ["kex", "auth"],
+    "JWT_CLASSICAL": ["auth"],
+    "X509": ["auth"]
+  },
+  "pqc_markers": [
+    {"mode": "kex",  "pattern": "(?i)ml[_-]?kem|kyber|X25519MLKEM768|SecP(256r1MLKEM768|384r1MLKEM1024)|mlkem768x25519|x-?wing"},
+    {"mode": "auth", "pattern": "(?i:ml[_-]?dsa|dilithium|slh[_-]?dsa|sphincs)|\\bLMS\\b|\\bHSS\\b|\\bXMSS"}
+  ]
+}

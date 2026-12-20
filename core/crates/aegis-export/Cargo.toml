@@ -1,0 +1,12 @@
+[package]
+name = "aegis-export"
+description = "Aegis-PQC Deterministic Core: CycloneDX 1.6 CBOM and SARIF 2.1.0 from a scan inventory (pure functions)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aegis-detect = { path = "../aegis-detect" }
+serde_json = { workspace = true }
+sha2 = { workspace = true }

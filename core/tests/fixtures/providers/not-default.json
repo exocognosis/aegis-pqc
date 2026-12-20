@@ -1,0 +1,26 @@
+{
+  "schema": "aegis-providers/v1",
+  "modules": [
+    {
+      "name": "sys-openssl",
+      "class": "openssl-fips",
+      "evidence": [
+        {
+          "kind": "openssl-cnf",
+          "path": "openssl-fips-not-default.cnf"
+        }
+      ],
+      "cmvp_certificate": "TEST-ONLY-NOT-A-CERTIFICATE",
+      "asserted_algorithms": [
+        "ML-DSA-65",
+        "ML-KEM-768"
+      ]
+    }
+  ],
+  "bindings": [
+    {
+      "algorithm": "ML-DSA-65",
+      "module": "sys-openssl"
+    }
+  ]
+}

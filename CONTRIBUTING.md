@@ -18,7 +18,7 @@ git clone https://github.com/exocognosis/aegis-pqc && cd aegis-pqc
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 python -m pytest -q                       # unit + adversarial trust-model tests
-(cd rust/aegis-migrate && cargo test)     # Rust scanner
+(cd core && cargo test --locked)          # Deterministic Core (Rust)
 ```
 
 The Go and Rust migration patterns need `go` and `cargo` on your PATH.
