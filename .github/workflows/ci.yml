@@ -36,12 +36,32 @@ jobs:
         run: python -m aegis bench-scanner --gate
       - name: Measurements (step summary; fails on drift)
         run: python tools/measure.py --check --summary "$GITHUB_STEP_SUMMARY"
-  rust-scanner:
+  core:
+    # Deterministic Core (ADR 0001): boundary, air-gapped reproducible build + tests, Rust vs Python parity.
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rust/aegis-migrate
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked
+        with:
+          fetch-depth: 1
+      - name: Vendor crates (the only networked step; checksums pinned by core/Cargo.lock)
+        run: scripts/core-vendor.sh > /dev/null
+      - name: Plane boundary (no network, TLS, async-runtime or LLM crates in the Core graph)
+        run: scripts/core-boundary.sh
+      - name: Build twice with --network=none in the pinned image, run tests, compare SHA-256
+        run: scripts/verify-repro.sh
+      - name: Exit-code contract on fixtures (0 compliant, 1 violation, 2 error)
+        working-directory: core
+        run: |
+          cargo build --release --locked
+          set +e
+          target/release/aegis-core check tests/fixtures/compliant --policy policy/strict.json > /dev/null; a=$?
+          target/release/aegis-core check tests/fixtures/violating --policy policy/strict.json > /dev/null; b=$?
+          target/release/aegis-core check tests/fixtures/violating --policy tests/fixtures/policy-malformed.json > /dev/null; c=$?
+          echo "compliant=$a violating=$b malformed=$c"
+          test "$a$b$c" = "012"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Rule-table sync, differential parity vs the Python line pass, Python plane boundary
+        run: python -m pytest -q tests/test_core_parity.py tests/test_plane_boundary.py

@@ -1,0 +1,20 @@
+{
+  "schema": "aegis-rules/v1",
+  "note": "Line-pass rule table of the Deterministic Core. Mirrors aegis/rules.py RULES (order matters: first match wins per line). Patterns use Rust regex syntax; the only divergence from Python is JWT_CLASSICAL, where the lookahead ES256(?![0-9]) is written ES256(?:[^0-9]|$), which matches the same lines. tests/test_core_rules_sync.py fails on drift.",
+  "rules": [
+    {"id": "RSA_KEYGEN", "pattern": "\\bRSA\\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1|pkcs1", "algorithm": "RSA", "category": "signature/encryption", "severity": 9, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "standard": "FIPS 204/203"},
+    {"id": "ECDSA", "pattern": "\\becdsa\\b|ECDSA|P256|P384|secp256k1|secp256r1|nist256p1", "algorithm": "ECDSA/ECDH", "category": "signature/key-agreement", "severity": 9, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 / ML-KEM-768 hybrid", "standard": "FIPS 204/203"},
+    {"id": "ED25519", "pattern": "[Ee]d25519|ED25519|ed25519", "algorithm": "Ed25519", "category": "signature", "severity": 8, "hndl": false, "tnfl": true, "replacement": "ML-DSA-65 (hybrid Ed25519+ML-DSA during transition)", "standard": "FIPS 204"},
+    {"id": "ECDH_X25519", "pattern": "\\bX25519\\b|\\bECDH\\b|Curve25519|curve25519|x25519", "algorithm": "X25519/ECDH", "category": "key-agreement", "severity": 10, "hndl": true, "tnfl": false, "replacement": "Hybrid X25519 + ML-KEM-768", "standard": "FIPS 203"},
+    {"id": "DSA_DH", "pattern": "\\bDSA\\b|DiffieHellman|\\bdh_key|modp", "algorithm": "DSA/DH", "category": "signature/key-agreement", "severity": 8, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 / ML-KEM-1024", "standard": "FIPS 204/203"},
+    {"id": "SHA1_MD5", "pattern": "\\bSHA-?1\\b|\\bMD5\\b|sha1\\(|md5\\(", "algorithm": "SHA-1/MD5", "category": "hash", "severity": 6, "hndl": false, "tnfl": false, "replacement": "SHA-256/SHA3-256 (hashes are Grover-weakened, not Shor-broken)", "standard": "-"},
+    {"id": "AES_WEAK_ECB", "pattern": "AES.*ECB|MODE_ECB|aes-.*-ecb", "algorithm": "AES-ECB / weak mode", "category": "symmetric", "severity": 5, "hndl": false, "tnfl": false, "replacement": "AES-256-GCM", "standard": "-"},
+    {"id": "JWT_CLASSICAL", "pattern": "jsonwebtoken|jwt\\.sign|RS256|ES256(?:[^0-9]|$)", "algorithm": "JWT RS256/ES256", "category": "token signing", "severity": 8, "hndl": false, "tnfl": true, "replacement": "Hybrid ML-DSA JWT (alg migration plan required)", "standard": "FIPS 204"},
+    {"id": "TLS_CLASSICAL", "pattern": "tls|TLS|openssl|rustls|boringssl", "algorithm": "TLS stack reference", "category": "transport", "severity": 7, "hndl": true, "tnfl": false, "replacement": "TLS 1.3 with hybrid ML-KEM key exchange", "standard": "FIPS 203"},
+    {"id": "X509", "pattern": "x509|X509|Certificate::|asn1|ASN\\.1", "algorithm": "X.509 / ASN.1", "category": "certificate", "severity": 7, "hndl": false, "tnfl": true, "replacement": "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)", "standard": "FIPS 204"}
+  ],
+  "tnfl_long_lived": ["cert", "checkpoint", "audit", "attest", "notar", "timestamp", "archive", "ledger", "evidence", "finality", "finalized", "block", "root", "codesign", "code_sign", "code-sign", "firmware", "release", "provenance", "history", "record"],
+  "languages": {".rs": "Rust", ".go": "Go", ".py": "Python", ".ts": "TypeScript", ".js": "JavaScript", ".java": "Java", ".cpp": "C++", ".cc": "C++", ".c": "C", ".h": "C/C++ header", ".rb": "Ruby", ".cs": "C#"},
+  "skip_dirs": [".git", "node_modules", "target", "vendor", "__pycache__", ".venv", "dist", "build", ".aegis"],
+  "max_line_chars": 2000
+}

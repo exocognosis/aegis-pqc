@@ -69,6 +69,31 @@ jobs:
           name: signed
           path: dist/
 
+  core:
+    # Deterministic Core binary (ADR 0001): reproducibility proven before release, built with --network=none in the
+    # pinned image, SHA256SUMS for air-gapped transfer, SLSA v1 build provenance signed via Sigstore.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # Sigstore signing of the provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/core-vendor.sh > /dev/null
+      - run: scripts/core-boundary.sh
+      - run: scripts/verify-repro.sh
+      - run: scripts/core-airgap-build.sh "$PWD/core-dist"
+      - id: provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: core-dist/SHA256SUMS
+      - name: Ship the provenance bundle for offline verification (gh attestation verify --bundle)
+        run: cp "${{ steps.provenance.outputs.bundle-path }}" core-dist/aegis-core.intoto.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: core
+          path: core-dist/
+
   publish-pypi:
     needs: build
     if: github.ref_type == 'tag'
@@ -86,7 +111,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   github-release:
-    needs: [sign, publish-pypi]
+    needs: [sign, publish-pypi, core]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -96,6 +121,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: signed
+          path: dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: core
           path: dist/
       - name: Release notes from CHANGELOG
         run: |

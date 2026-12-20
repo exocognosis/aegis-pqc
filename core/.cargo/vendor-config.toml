@@ -1,0 +1,10 @@
+# Used only via `cargo --config .cargo/vendor-config.toml` by scripts/core-*.sh: resolve every crate from core/vendor
+# (populated by scripts/core-vendor.sh, checksums verified against Cargo.lock) and never touch the network.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

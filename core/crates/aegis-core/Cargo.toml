@@ -1,0 +1,17 @@
+[package]
+name = "aegis-core"
+description = "Aegis-PQC Deterministic Core CLI: scan, check (exit 0 compliant / 1 violation / 2 error), rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "aegis-core"
+path = "src/main.rs"
+
+[dependencies]
+aegis-detect = { path = "../aegis-detect" }
+aegis-policy = { path = "../aegis-policy" }
+serde = { workspace = true }
+serde_json = { workspace = true }

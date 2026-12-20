@@ -322,7 +322,7 @@ tools/aegis-verify.py  standalone single-file verifier
 tools/pilot-dryrun.sh  offline end-to-end dry run (docs/PILOT-RUNBOOK.md)
 tools/measure.py       published scanner precision/recall and remediation numbers (docs/MEASUREMENTS.md)
 docs/FLEET.md          fleet planner: manifest, operator key, unlock rules, ledger
-rust/aegis-migrate/    Rust port of the scanner
+core/                  Deterministic Core (Rust): scan, policy check, exit codes (ADR 0001)
 examples/              reference services used by the migration patterns
 docs/                  spec, roadmap, demo output
 tests/                 unit + adversarial trust-model tests
