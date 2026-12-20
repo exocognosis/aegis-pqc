@@ -1,20 +1,23 @@
 //! aegis-probe: negotiated-mode probes. The only Core binary that opens a socket, and only to an explicit target.
 //!
-//!   aegis-probe tls --target host:port [--sni name] [--mode transitional|pqc-required]
-//!   aegis-probe ssh --target host:port [--mode transitional|pqc-required]
+//!   aegis-probe tls --target host:port [--sni name] [--mode transitional|pqc-required] [--profile fips|cnsa2]
+//!   aegis-probe ssh --target host:port [--mode transitional|pqc-required] [--profile fips|cnsa2]
+//!
+//! A negotiated PQC algorithm must also satisfy the matrix profile (same rules as `aegis-core equiv`).
 //!
 //! Exit: 0 every suite passed, 1 a violation (no PQC, classical preferred, classical fallback enabled, KEX_NOT_AUTH
 //! under pqc-required), 2 could not evaluate (connect failure, malformed reply, bad arguments).
 
 use aegis_detect::RuleSet;
-use aegis_policy::matrix::Matrix;
+use aegis_policy::matrix::{target_errors, Matrix};
 use aegis_probe::*;
 use serde::Serialize;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::ExitCode;
 use std::time::Duration;
 
-const USAGE: &str = "usage: aegis-probe tls|ssh --target host:port [--sni name] [--mode transitional|pqc-required]";
+const USAGE: &str =
+    "usage: aegis-probe tls|ssh --target host:port [--sni name] [--mode transitional|pqc-required] [--profile fips|cnsa2]";
 
 #[derive(Serialize)]
 struct Suite {
@@ -34,6 +37,7 @@ struct Report {
     protocol: &'static str,
     target: String,
     mode: String,
+    profile: String,
     matrix_sha256: String,
     suites: Vec<Suite>,
     kex_state: &'static str,
@@ -49,6 +53,7 @@ struct Args {
     target: String,
     sni: Option<String>,
     mode: String,
+    profile: String,
 }
 
 fn parse(a: &[String]) -> Result<Args, String> {
@@ -56,7 +61,7 @@ fn parse(a: &[String]) -> Result<Args, String> {
     if proto != "tls" && proto != "ssh" {
         return Err(USAGE.into());
     }
-    let (mut target, mut sni, mut mode) = (None, None, "pqc-required".to_string());
+    let (mut target, mut sni, mut mode, mut profile) = (None, None, "pqc-required".to_string(), "fips".to_string());
     let mut i = 1;
     while i < a.len() {
         let v = a.get(i + 1).ok_or(USAGE)?.clone();
@@ -64,11 +69,12 @@ fn parse(a: &[String]) -> Result<Args, String> {
             "--target" => target = Some(v),
             "--sni" => sni = Some(v),
             "--mode" if v == "transitional" || v == "pqc-required" => mode = v,
+            "--profile" if v == "fips" || v == "cnsa2" => profile = v,
             _ => return Err(USAGE.into()),
         }
         i += 2;
     }
-    Ok(Args { proto, target: target.ok_or(USAGE)?, sni, mode })
+    Ok(Args { proto, target: target.ok_or(USAGE)?, sni, mode, profile })
 }
 
 fn connect(target: &str) -> Result<TcpStream, String> {
@@ -89,14 +95,50 @@ fn tls_name(m: &Matrix, g: u16) -> (String, &'static str) {
     (format!("0x{g:04x}"), "unknown")
 }
 
+/// Profile errors for a negotiated PQC algorithm (same rules as `aegis-core equiv`).
+fn profile_errors(m: &Matrix, a: &Args, id: &str) -> Vec<String> {
+    let id = id.trim_end_matches("@openssh.com");
+    match m.target(id) {
+        Some(t) => target_errors(t, &m.profiles[&a.profile], 0, None),
+        None => vec![format!("E_UNKNOWN_TO: {id} is not in the matrix")],
+    }
+}
+
+/// PQC candidates in matrix order, profile-compliant ones first, so a server that supports a compliant choice is
+/// given the chance to make it.
+fn ordered<T: Clone>(m: &Matrix, a: &Args, items: Vec<(String, T)>) -> Vec<T> {
+    let (ok, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(|(id, _)| profile_errors(m, a, id).is_empty());
+    ok.into_iter().chain(rest).map(|(_, x)| x).collect()
+}
+
+fn dedup(v: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    v.into_iter().filter(|x| seen.insert(x.clone())).collect()
+}
+
 fn run_tls(a: &Args, m: &Matrix) -> Result<Report, String> {
-    let pqc: Vec<u16> = m.targets.iter().filter_map(|t| t.tls_group).collect();
-    let classical: Vec<u16> = vec![0x001d, 0x0017, 0x0018];
+    let pqc: Vec<u16> =
+        ordered(m, a, m.targets.iter().filter_map(|t| t.tls_group.map(|g| (t.id.clone(), g))).collect());
+    let classical: Vec<u16> = TLS_CLASSICAL.iter().map(|(g, _)| *g).collect();
     let mixed: Vec<u16> = pqc.iter().chain(classical.iter()).copied().collect();
     let (mut suites, mut violations, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
-    for (name, offer) in [("pqc_only", &pqc), ("mixed_pqc_first", &mixed), ("classical_only", &classical)] {
+    let fallback = |what: String, warnings: &mut Vec<String>| -> (&'static str, String) {
+        if a.mode == "transitional" {
+            warnings.push(format!("classical fallback enabled: {what} (permitted in transitional mode)"));
+            ("pass", format!("{what} (transitional mode)"))
+        } else {
+            ("fail", format!("CLASSICAL_FALLBACK_ENABLED: {what}"))
+        }
+    };
+    for (name, offer) in
+        [("pqc_only", &pqc), ("mixed_pqc_first", &mixed), ("classical_only", &classical), ("tls12_classical", &vec![])]
+    {
         let mut s = connect(&a.target)?;
-        let (o, h) = tls_exchange(&mut s, offer, a.sni.as_deref());
+        let (o, h) = if name == "tls12_classical" {
+            tls_send(&mut s, &client_hello_tls12(a.sni.as_deref()))
+        } else {
+            tls_exchange(&mut s, offer, a.sni.as_deref())
+        };
         if let TlsOutcome::Malformed { reason } = &o {
             return Err(format!("{name}: malformed server reply: {reason}"));
         }
@@ -105,29 +147,37 @@ fn run_tls(a: &Args, m: &Matrix) -> Result<Report, String> {
                 let (n, c) = tls_name(m, *group);
                 (Some(n), c)
             }
+            TlsOutcome::Tls12 { cipher_suite } => (Some(format!("TLS 1.2 suite 0x{cipher_suite:04x}")), "classical"),
             _ => (None, "none"),
         };
-        let offered_ok = match &o {
-            TlsOutcome::Selected { group, .. } => offer.contains(group),
-            _ => true,
+        let unoffered = match &o {
+            TlsOutcome::Selected { group, .. } => !offer.contains(group),
+            TlsOutcome::Tls12 { .. } => name != "tls12_classical",
+            _ => false,
         };
-        let (verdict, reason) = if !offered_ok {
-            ("fail", "SELECTED_UNOFFERED: server selected a group the client did not offer".to_string())
+        let (verdict, reason) = if unoffered {
+            ("fail", "SELECTED_UNOFFERED: server answered with something the client did not offer".to_string())
         } else {
             match (name, class) {
-                ("pqc_only", "pqc") => ("pass", "server negotiates a post-quantum group".into()),
+                ("pqc_only" | "mixed_pqc_first", "pqc") => {
+                    let id = selected.clone().unwrap_or_default();
+                    let errs = profile_errors(m, a, &id);
+                    if errs.is_empty() {
+                        ("pass", format!("negotiates {id}, compliant with profile {}", a.profile))
+                    } else {
+                        ("fail", format!("PROFILE_NONCOMPLIANT: {} ({})", id, errs.join("; ")))
+                    }
+                }
                 ("pqc_only", _) => ("fail", "NO_PQC_KEX: server rejects every post-quantum group".into()),
-                ("mixed_pqc_first", "pqc") => ("pass", "server prefers post-quantum when offered".into()),
                 ("mixed_pqc_first", "classical") => {
                     ("fail", "CLASSICAL_PREFERRED: server picks classical although the client offers PQC".into())
                 }
                 ("mixed_pqc_first", _) => ("fail", "NO_COMMON_GROUP".into()),
-                ("classical_only", "none") => ("pass", "classical-only clients are refused (no classical fallback)".into()),
-                ("classical_only", _) if a.mode == "transitional" => {
-                    warnings.push("classical fallback enabled (permitted in transitional mode)".into());
-                    ("pass", "classical-only clients accepted (transitional mode)".into())
+                ("classical_only" | "tls12_classical", "none") => {
+                    ("pass", "classical-only clients are refused".into())
                 }
-                _ => ("fail", "CLASSICAL_FALLBACK_ENABLED: a classical-only client still gets a session".into()),
+                _ => fallback(format!("{name}: a classical-only client gets {}", selected.clone().unwrap_or_default()),
+                              &mut warnings),
             }
         };
         if verdict == "fail" {
@@ -135,7 +185,11 @@ fn run_tls(a: &Args, m: &Matrix) -> Result<Report, String> {
         }
         suites.push(Suite {
             name,
-            offered: offer.iter().map(|g| tls_name(m, *g).0).collect(),
+            offered: if name == "tls12_classical" {
+                vec!["TLS 1.2: all ECDHE/DHE/RSA suites, all classical groups".into()]
+            } else {
+                offer.iter().map(|g| tls_name(m, *g).0).collect()
+            },
             outcome: serde_json::to_value(&o).map_err(|e| e.to_string())?,
             selected,
             selected_class: class,
@@ -144,53 +198,64 @@ fn run_tls(a: &Args, m: &Matrix) -> Result<Report, String> {
             reason,
         });
     }
-    let kex_state = if suites[0].verdict == "pass" {
-        if suites[2].selected.is_some() { "mixed" } else { "pqc" }
-    } else {
-        "classical"
+    let classical_accepted = suites[2].selected.is_some() || suites[3].selected.is_some();
+    let kex_state = match (suites[0].selected_class == "pqc", classical_accepted) {
+        (true, false) => "pqc",
+        (true, true) => "mixed",
+        _ => "classical",
     };
     Ok(finish("tls", a, m, suites, kex_state,
         "not_observed: TLS 1.3 encrypts the certificate; key exchange says nothing about authentication".into(),
-        violations, warnings))
+        dedup(violations), dedup(warnings)))
 }
 
 fn run_ssh(a: &Args, m: &Matrix) -> Result<Report, String> {
     let mut s = connect(&a.target)?;
     let (banner, k, h) = ssh_read_kexinit(&mut s)?;
-    let pqc: Vec<&str> = m.targets.iter().filter(|t| t.ssh_kex).map(|t| t.id.as_str())
-        .flat_map(|id| if id == "sntrup761x25519-sha512" { vec![id, "sntrup761x25519-sha512@openssh.com"] } else { vec![id] })
-        .collect();
+    let mut names: Vec<(String, String)> =
+        m.targets.iter().filter(|t| t.ssh_kex).map(|t| (t.id.clone(), t.id.clone())).collect();
+    names.push(("sntrup761x25519-sha512".into(), "sntrup761x25519-sha512@openssh.com".into()));
+    let pqc_all: Vec<String> = names.iter().map(|(_, n)| n.clone()).collect();
+    let pqc: Vec<String> = ordered(m, a, names);
+    let pqc_ref: Vec<&str> = pqc.iter().map(String::as_str).collect();
     let (mut suites, mut violations, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
-    let neg = negotiate(&pqc, &k.kex);
+    let neg = negotiate(&pqc_ref, &k.kex);
     let (v, r) = match neg {
-        Some(n) if n.starts_with("sntrup") => {
-            violations.push(format!("NON_STANDARD_PQC: only {n} (not NIST-standardized) is available"));
-            ("fail", format!("negotiates {n}, which is not FIPS 203"))
+        Some(n) => {
+            let errs = profile_errors(m, a, n);
+            if errs.is_empty() {
+                ("pass", format!("negotiates {n}, compliant with profile {}", a.profile))
+            } else {
+                ("fail", format!("PROFILE_NONCOMPLIANT: {n} ({})", errs.join("; ")))
+            }
         }
-        Some(n) => ("pass", format!("negotiates {n}")),
-        None => {
-            violations.push("NO_PQC_KEX: server lists no post-quantum key exchange".into());
-            ("fail", "NO_PQC_KEX".into())
-        }
+        None => ("fail", "NO_PQC_KEX: server lists no post-quantum key exchange".to_string()),
     };
-    suites.push(Suite { name: "pqc_only", offered: pqc.iter().map(|x| x.to_string()).collect(),
+    if v == "fail" {
+        violations.push(r.clone());
+    }
+    suites.push(Suite { name: "pqc_only", offered: pqc.clone(),
         outcome: serde_json::json!({"server_kex": k.kex, "banner": banner}), selected: neg.map(String::from),
         selected_class: if neg.is_some() { "pqc" } else { "none" }, transcript_sha256: Some(h), verdict: v, reason: r });
-    let cneg = negotiate(SSH_CLASSICAL_KEX, &k.kex);
-    let (v, r) = match (cneg, a.mode.as_str()) {
-        (None, _) => ("pass", "classical-only clients are refused (no classical fallback)".to_string()),
-        (Some(n), "transitional") => {
-            warnings.push(format!("classical fallback enabled: {n} (permitted in transitional mode)"));
-            ("pass", format!("classical-only clients negotiate {n} (transitional mode)"))
+    // Classical = everything the server lists that is neither a known PQC exchange nor a pseudo-algorithm.
+    let classical: Vec<&String> = k.kex.iter().filter(|x| !pqc_all.contains(x) && !ssh_pseudo(x)).collect();
+    let (v, r) = match (classical.first(), a.mode.as_str()) {
+        (None, _) => ("pass", "classical-only clients are refused (no classical key exchange listed)".to_string()),
+        (Some(_), "transitional") => {
+            warnings.push(format!("classical fallback enabled: {} (permitted in transitional mode)",
+                classical.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")));
+            ("pass", "classical-only clients accepted (transitional mode)".to_string())
         }
-        (Some(n), _) => {
-            violations.push(format!("CLASSICAL_FALLBACK_ENABLED: classical-only clients negotiate {n}"));
-            ("fail", format!("CLASSICAL_FALLBACK_ENABLED: {n}"))
+        (Some(_), _) => {
+            let msg = format!("CLASSICAL_FALLBACK_ENABLED: server accepts {}",
+                classical.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","));
+            violations.push(msg.clone());
+            ("fail", msg)
         }
     };
-    suites.push(Suite { name: "classical_only", offered: SSH_CLASSICAL_KEX.iter().map(|x| x.to_string()).collect(),
-        outcome: serde_json::json!({"server_kex": k.kex}), selected: cneg.map(String::from),
-        selected_class: if cneg.is_some() { "classical" } else { "none" }, transcript_sha256: None, verdict: v, reason: r });
+    suites.push(Suite { name: "classical_only", offered: vec!["any non-PQC key exchange".into()],
+        outcome: serde_json::json!({"server_classical_kex": classical}), selected: classical.first().map(|s| s.to_string()),
+        selected_class: if classical.is_empty() { "none" } else { "classical" }, transcript_sha256: None, verdict: v, reason: r });
     let pq_hk: Vec<&String> = k.host_key.iter().filter(|x| { let l = x.to_lowercase(); l.contains("mldsa") || l.contains("ml-dsa") || l.contains("slh") }).collect();
     let hk = negotiate(SSH_HOSTKEYS, &k.host_key);
     let auth_state = if pq_hk.is_empty() {
@@ -198,7 +263,7 @@ fn run_ssh(a: &Args, m: &Matrix) -> Result<Report, String> {
     } else {
         format!("pqc available: {}", pq_hk.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(","))
     };
-    let kex_state = match (neg.is_some(), cneg.is_some()) { (true, true) => "mixed", (true, false) => "pqc", _ => "classical" };
+    let kex_state = match (neg.is_some(), !classical.is_empty()) { (true, true) => "mixed", (true, false) => "pqc", _ => "classical" };
     if neg.is_some() && pq_hk.is_empty() {
         let msg = "KEX_NOT_AUTH: post-quantum key exchange but classical host-key authentication".to_string();
         if a.mode == "pqc-required" { violations.push(msg) } else { warnings.push(msg) }
@@ -210,7 +275,7 @@ fn run_ssh(a: &Args, m: &Matrix) -> Result<Report, String> {
 fn finish(protocol: &'static str, a: &Args, m: &Matrix, suites: Vec<Suite>, kex_state: &'static str, auth_state: String,
           violations: Vec<String>, warnings: Vec<String>) -> Report {
     let compliant = violations.is_empty();
-    Report { tool: "aegis-probe", protocol, target: a.target.clone(), mode: a.mode.clone(), matrix_sha256: m.sha256.clone(),
+    Report { tool: "aegis-probe", protocol, target: a.target.clone(), mode: a.mode.clone(), profile: a.profile.clone(), matrix_sha256: m.sha256.clone(),
              suites, kex_state, auth_state, violations, warnings, compliant, exit_code: if compliant { 0 } else { 1 } }
 }
 

@@ -55,6 +55,6 @@
   },
   "pqc_markers": [
     {"mode": "kex",  "pattern": "(?i)ml[_-]?kem|kyber|X25519MLKEM768|SecP(256r1MLKEM768|384r1MLKEM1024)|mlkem768x25519|x-?wing"},
-    {"mode": "auth", "pattern": "(?i)ml[_-]?dsa|dilithium|slh[_-]?dsa|sphincs|\\bLMS\\b|\\bHSS\\b|\\bXMSS"}
+    {"mode": "auth", "pattern": "(?i:ml[_-]?dsa|dilithium|slh[_-]?dsa|sphincs)|\\bLMS\\b|\\bHSS\\b|\\bXMSS"}
   ]
 }

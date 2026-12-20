@@ -22,18 +22,27 @@ pub const HRR_RANDOM: [u8; 32] = [
 
 /// Classical TLS groups (RFC 8446 / RFC 7919 codepoints).
 pub const TLS_CLASSICAL: &[(u16, &str)] = &[
+    (0x001d, "x25519"),
     (0x0017, "secp256r1"),
     (0x0018, "secp384r1"),
     (0x0019, "secp521r1"),
-    (0x001d, "x25519"),
     (0x001e, "x448"),
+    (0x001f, "brainpoolP256r1tls13"),
+    (0x0020, "brainpoolP384r1tls13"),
+    (0x0021, "brainpoolP512r1tls13"),
     (0x0100, "ffdhe2048"),
     (0x0101, "ffdhe3072"),
+    (0x0102, "ffdhe4096"),
+    (0x0103, "ffdhe6144"),
+    (0x0104, "ffdhe8192"),
 ];
-pub const SSH_CLASSICAL_KEX: &[&str] =
-    &["curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384",
-      "ecdh-sha2-nistp521", "diffie-hellman-group14-sha256", "diffie-hellman-group16-sha512",
-      "diffie-hellman-group-exchange-sha256"];
+/// TLS 1.2 cipher suites: every one is classical key establishment (ECDHE, DHE or RSA key transport).
+pub const TLS12_SUITES: &[u16] = &[0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0x009e, 0x009f, 0xccaa, 0xc009,
+                                    0xc013, 0xc00a, 0xc014, 0x0033, 0x0039, 0x009c, 0x009d, 0x002f, 0x0035, 0x000a];
+/// SSH KEXINIT pseudo-algorithms (extension signalling, not key exchange).
+pub fn ssh_pseudo(name: &str) -> bool {
+    name.starts_with("ext-info-") || name.starts_with("kex-strict-")
+}
 pub const SSH_HOSTKEYS: &[&str] = &["ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "rsa-sha2-512",
                                      "rsa-sha2-256"];
 
@@ -49,6 +58,53 @@ fn ext(out: &mut Vec<u8>, typ: u16, body: &[u8]) {
     out.extend_from_slice(&typ.to_be_bytes());
     put16(out, body.len());
     out.extend_from_slice(body);
+}
+
+/// A TLS 1.2-only ClientHello (no supported_versions) offering every classical suite and group.
+pub fn client_hello_tls12(sni: Option<&str>) -> Vec<u8> {
+    let groups: Vec<u16> = TLS_CLASSICAL.iter().map(|(g, _)| *g).collect();
+    let mut exts = Vec::new();
+    if let Some(name) = sni {
+        let mut b = Vec::new();
+        put16(&mut b, name.len() + 3);
+        b.push(0);
+        put16(&mut b, name.len());
+        b.extend_from_slice(name.as_bytes());
+        ext(&mut exts, 0, &b);
+    }
+    let mut g = Vec::new();
+    put16(&mut g, groups.len() * 2);
+    for x in &groups {
+        g.extend_from_slice(&x.to_be_bytes());
+    }
+    ext(&mut exts, 10, &g);
+    ext(&mut exts, 11, &[1, 0]); // ec_point_formats: uncompressed
+    let sigs: [u16; 9] = [0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601];
+    let mut sg = Vec::new();
+    put16(&mut sg, sigs.len() * 2);
+    for x in sigs {
+        sg.extend_from_slice(&x.to_be_bytes());
+    }
+    ext(&mut exts, 13, &sg);
+    ext(&mut exts, 0xff01, &[0]); // renegotiation_info (RFC 5746), required by many 1.2 stacks
+    let seed = Sha256::digest(b"aegis-probe tls12");
+    let mut body = vec![0x03, 0x03];
+    body.extend_from_slice(&seed[..32]);
+    body.push(0);
+    put16(&mut body, TLS12_SUITES.len() * 2);
+    for c in TLS12_SUITES {
+        body.extend_from_slice(&c.to_be_bytes());
+    }
+    body.extend_from_slice(&[1, 0]);
+    put16(&mut body, exts.len());
+    body.extend_from_slice(&exts);
+    let mut hs = vec![1];
+    hs.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
+    hs.extend_from_slice(&body);
+    let mut rec = vec![0x16, 0x03, 0x01];
+    put16(&mut rec, hs.len());
+    rec.extend_from_slice(&hs);
+    rec
 }
 
 /// A TLS 1.3-only ClientHello offering exactly `groups`, with an empty key_share. `random` and `session_id` are
@@ -103,6 +159,8 @@ pub fn client_hello(groups: &[u16], sni: Option<&str>) -> Vec<u8> {
 pub enum TlsOutcome {
     /// HelloRetryRequest naming the group the server selected.
     Selected { group: u16, via: String },
+    /// A TLS 1.2 ServerHello: a classical session is being established.
+    Tls12 { cipher_suite: u16 },
     Alert { level: u8, description: u8 },
     Closed,
     Malformed { reason: String },
@@ -129,9 +187,15 @@ pub fn parse_server_flight(buf: &[u8]) -> TlsOutcome {
             let Some(random) = rec.get(i..i + 32) else { return bad("no random") };
             let hrr = random == HRR_RANDOM;
             i += 32;
+            let legacy = u16::from_be_bytes([rec[4], rec[5]]);
             let Some(&sid) = rec.get(i) else { return bad("no session id") };
-            i += 1 + sid as usize + 2 + 1; // session id, cipher suite, compression
-            let Some(el) = rec.get(i..i + 2) else { return bad("no extensions") };
+            i += 1 + sid as usize;
+            let Some(cs) = rec.get(i..i + 2) else { return bad("no cipher suite") };
+            let cipher_suite = u16::from_be_bytes([cs[0], cs[1]]);
+            i += 3; // cipher suite, compression
+            let Some(el) = rec.get(i..i + 2) else {
+                return if legacy == 0x0303 && !hrr { TlsOutcome::Tls12 { cipher_suite } } else { bad("no extensions") };
+            };
             let end = i + 2 + u16::from_be_bytes([el[0], el[1]]) as usize;
             i += 2;
             while i + 4 <= end.min(rec.len()) {
@@ -146,6 +210,10 @@ pub fn parse_server_flight(buf: &[u8]) -> TlsOutcome {
                 }
                 i += 4 + l;
             }
+            if legacy == 0x0303 && !hrr {
+                // No key_share: not TLS 1.3 (RFC 8446 requires it), so this is a TLS 1.2 (or older) session.
+                return TlsOutcome::Tls12 { cipher_suite };
+            }
             bad("ServerHello without key_share")
         }
         _ => bad("unexpected record type"),
@@ -153,7 +221,11 @@ pub fn parse_server_flight(buf: &[u8]) -> TlsOutcome {
 }
 
 pub fn tls_exchange<S: Read + Write>(s: &mut S, groups: &[u16], sni: Option<&str>) -> (TlsOutcome, String) {
-    if s.write_all(&client_hello(groups, sni)).is_err() {
+    tls_send(s, &client_hello(groups, sni))
+}
+
+pub fn tls_send<S: Read + Write>(s: &mut S, hello: &[u8]) -> (TlsOutcome, String) {
+    if s.write_all(hello).is_err() {
         return (TlsOutcome::Closed, sha256_hex(b""));
     }
     let mut buf = Vec::new();
@@ -308,6 +380,17 @@ mod tests {
         assert_eq!(parse_server_flight(&[0x15, 3, 3, 0, 2, 2, 40]), TlsOutcome::Alert { level: 2, description: 40 });
         assert_eq!(parse_server_flight(&[]), TlsOutcome::Closed);
         assert!(matches!(parse_server_flight(b"HTTP/1.1 400"), TlsOutcome::Malformed { .. }));
+        // TLS 1.2 ServerHello: version 0x0303, normal random, no extensions block.
+        let mut b = vec![0x03, 0x03];
+        b.extend_from_slice(&[9u8; 32]);
+        b.extend_from_slice(&[0, 0xc0, 0x2f, 0]);
+        let mut hs = vec![2, 0, 0, b.len() as u8];
+        hs.extend(b);
+        let mut r = vec![0x16, 3, 3, 0, hs.len() as u8];
+        r.extend(hs);
+        assert_eq!(parse_server_flight(&r), TlsOutcome::Tls12 { cipher_suite: 0xc02f });
+        let h12 = client_hello_tls12(None);
+        assert_eq!(u16::from_be_bytes([h12[3], h12[4]]) as usize, h12.len() - 5);
         let mut d = Duplex { input: Cursor::new(hrr(0x001d)), out: vec![] };
         let (o, h) = tls_exchange(&mut d, &[0x001d], None);
         assert_eq!(o, TlsOutcome::Selected { group: 0x001d, via: "hello_retry_request".into() });
@@ -342,5 +425,6 @@ mod tests {
         assert_eq!(negotiate(&["curve25519-sha256"], &k.kex), Some("curve25519-sha256"));
         assert_eq!(negotiate(&["ecdh-sha2-nistp256"], &k.kex), None);
         assert_eq!(negotiate(SSH_HOSTKEYS, &k.host_key), Some("ssh-ed25519"));
+        assert!(ssh_pseudo("ext-info-s") && ssh_pseudo("kex-strict-s-v00@openssh.com") && !ssh_pseudo("curve25519-sha256"));
     }
 }

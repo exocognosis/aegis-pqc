@@ -243,7 +243,14 @@ pub fn claim_errors(cl: &Claim, m: &Matrix, profile: &Profile) -> Vec<String> {
             format!("E_AUTH_NOT_KEX: {} is a signature scheme; it does not provide key establishment", t.id)
         });
     }
-    let need = profile.min_category.max(from.map_or(0, |f| f.nist_category));
+    e.extend(target_errors(t, profile, from.map_or(0, |f| f.nist_category), cl.context.as_deref()));
+    e
+}
+
+/// Profile rules for a target on its own (used by claims and by aegis-probe for a negotiated algorithm).
+pub fn target_errors(t: &Target, profile: &Profile, from_category: u8, context: Option<&str>) -> Vec<String> {
+    let mut e = Vec::new();
+    let need = profile.min_category.max(from_category);
     if t.nist_category < need {
         e.push(format!("E_CATEGORY: {} is NIST category {}, need >= {}", t.id, t.nist_category, need));
     }
@@ -256,7 +263,7 @@ pub fn claim_errors(cl: &Claim, m: &Matrix, profile: &Profile) -> Vec<String> {
     if !profile.allow_hybrid && t.hybrid {
         e.push(format!("E_HYBRID: profile does not accept hybrid {}", t.id));
     }
-    if t.firmware_only && cl.context.as_deref() != Some("firmware") {
+    if t.firmware_only && context != Some("firmware") {
         e.push(format!("E_FIRMWARE_ONLY: {} (stateful hash-based) is approved for firmware/software signing only", t.id));
     }
     e
@@ -306,6 +313,8 @@ pub struct Assessment {
     pub tree_sha256: String,
     pub kex: ModeState,
     pub auth: ModeState,
+    /// Files with classical authentication findings and no authentication PQC marker in the same file.
+    pub unmigrated_auth_files: Vec<String>,
     pub violations: Vec<String>,
     pub compliant: bool,
     pub exit_code: i32,
@@ -349,13 +358,24 @@ pub fn assess(root: &Path, inv: &Inventory, m: &Matrix, rules: &RuleSet) -> Resu
         }
     };
     let (kex, auth) = (mk("kex"), mk("auth"));
+    // Pair per file: a PQC signature marker elsewhere in the tree does not migrate this file's authentication.
+    let auth_pq_files: BTreeSet<&str> = pqc["auth"].iter().map(|l| l.file.as_str()).collect();
+    let unmigrated: Vec<String> = inv
+        .findings
+        .iter()
+        .filter(|f| m.rule_modes.get(&f.rule).is_some_and(|ms| ms.iter().any(|x| x == "auth")))
+        .map(|f| f.file.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|f| !auth_pq_files.contains(f.as_str()))
+        .collect();
     let mut violations = Vec::new();
-    if kex.pqc_sites > 0 && auth.pqc_sites == 0 && auth.classical_sites > 0 {
-        violations.push(
-            "KEX_NOT_AUTH: key establishment shows post-quantum use but authentication is classical only; \
-             hybrid/PQC key exchange is not a migration of certificates, signatures, tokens or artifacts"
-                .to_string(),
-        );
+    if kex.pqc_sites > 0 && !unmigrated.is_empty() {
+        violations.push(format!(
+            "KEX_NOT_AUTH: key establishment shows post-quantum use but {} file(s) still authenticate classically \
+             only; hybrid/PQC key exchange is not a migration of certificates, signatures, tokens or artifacts",
+            unmigrated.len()
+        ));
     }
     let compliant = violations.is_empty();
     Ok(Assessment {
@@ -366,11 +386,14 @@ pub fn assess(root: &Path, inv: &Inventory, m: &Matrix, rules: &RuleSet) -> Resu
         tree_sha256: inv.tree_sha256.clone(),
         kex,
         auth,
+        unmigrated_auth_files: unmigrated,
         violations,
         compliant,
         exit_code: if compliant { 0 } else { 1 },
-        limits: "Static presence only: a PQC marker shows use, not that every path or peer uses it. Line-pass \
-                 rules only (no kex_usage reclassification). Negotiated modes need aegis-probe.",
+        limits: "Static presence only, paired per file: a file counts as migrated when it also carries a PQC \
+                 signature marker, which shows use, not that every path uses it. No lexer: a marker in a comment of \
+                 the same file counts. Line-pass rules only (no kex_usage reclassification). Negotiated modes need \
+                 aegis-probe.",
     })
 }
 
@@ -485,6 +508,26 @@ mod tests {
         let inv = aegis_detect::scan(&d2, &r).unwrap();
         let a = assess(&d2, &inv, &m, &r).unwrap();
         assert_eq!(a.auth.state, "mixed");
-        assert!(a.compliant);
+        assert!(a.compliant, "same-file marker counts (documented limit: no lexer)");
+        // A PQC signature marker in ANOTHER file does not migrate sign.go.
+        let d3 = tree(&[
+            ("tls.go", "cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}\n"),
+            ("sign.go", "sig := ed25519.Sign(priv, artifact)\n"),
+            ("README.go", "// TODO: move to ML-DSA\n"),
+        ]);
+        let inv = aegis_detect::scan(&d3, &r).unwrap();
+        let a = assess(&d3, &inv, &m, &r).unwrap();
+        assert!(!a.compliant);
+        assert_eq!(a.unmigrated_auth_files, vec!["sign.go".to_string()]);
+    }
+
+    #[test]
+    fn stateful_hash_markers_are_case_sensitive() {
+        let (r, m) = setup();
+        let d = tree(&[("a.py", "lms = load_learning_management_system()\n"), ("b.py", "sig = LMS.sign(m)\n")]);
+        let inv = aegis_detect::scan(&d, &r).unwrap();
+        let a = assess(&d, &inv, &m, &r).unwrap();
+        assert_eq!(a.auth.pqc_sites, 1);
+        assert_eq!(a.auth.pqc_examples[0].file, "b.py");
     }
 }
