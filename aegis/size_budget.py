@@ -1,11 +1,13 @@
 """Size-budget guardrail (roadmap 3.3): a hybrid artifact that cannot fit a size limit the code already declares.
 
-A hybrid Ed25519 + ML-DSA-65 signature is 3,373 bytes (about 4,500 base64 characters); a hybrid X25519 + ML-KEM-768
-public key is 1,216 bytes. A patch can pass every test and still break production when the artifact lands in a
-column, header or datagram sized for the classical one. Before any model call, this check reads the work item's pristine directory
-for limits on fields named like the artifact (SQL column widths, ORM field lengths, header and datagram size
-constants) and reports each one the hybrid artifact cannot fit. The result is a HOLD for architectural review: no
-patch to the crypto call site fixes a schema, a protocol limit or an MTU.
+At the default level L3, a hybrid Ed25519 + ML-DSA-65 signature is 3,373 bytes (about 4,500 base64 characters) and a
+hybrid X25519 + ML-KEM-768 public key is 1,216 bytes; at L5 (ML-DSA-87, ML-KEM-1024) they are 4,691 and 1,600 bytes.
+Every check takes the run's security level (aegis/levels.py) and uses that level's sizes. A patch can pass every test
+and still break production when the artifact lands in a column, header or datagram sized for the classical one. Before
+any model call, this check reads the work item's pristine directory for limits on fields named like the artifact (SQL
+column widths, ORM field lengths, header and datagram size constants) and reports each one the hybrid artifact cannot
+fit. The result is a HOLD for architectural review: no patch to the crypto call site fixes a schema, a protocol limit
+or an MTU.
 
 Heuristic and conservative: only a limit attached to a name that says signature / public key / ciphertext / token
 (or a declared header or datagram size) counts, and the encoding is assumed to be the densest plausible one for the
@@ -16,11 +18,22 @@ import os
 import re
 from dataclasses import dataclass
 
-# Raw bytes of the hybrid artifacts each policy rule produces (FIPS 203/204 sizes, see aegis/tls_budget.py).
-HYBRID_BYTES = {
-    "ED25519": {"signature": 64 + 3309, "public_key": 32 + 1952},
-    "ECDH_X25519": {"ciphertext": 32 + 1088, "public_key": 32 + 1184},
-}
+from . import levels
+
+
+def hybrid_bytes(rule: str, level: str = levels.DEFAULT) -> dict:
+    """Raw bytes of the hybrid artifacts `rule` produces at `level`: the classical half (Ed25519 or X25519, which do
+    not change with the level) plus the FIPS 203/204 sizes from aegis/levels.py. Empty for a rule with no hybrid."""
+    p = levels.LEVELS[levels.check(level)]
+    if rule == "ED25519":
+        return {"signature": 64 + p["dsa_sig"], "public_key": 32 + p["dsa_pk"]}
+    if rule == "ECDH_X25519":
+        return {"ciphertext": 32 + p["kem_ct"], "public_key": 32 + p["kem_pk"]}
+    return {}
+
+
+# The default level's sizes (L3), kept for callers that do not take a level (aegis/taint_sinks.py).
+HYBRID_BYTES = {rule: hybrid_bytes(rule) for rule in ("ED25519", "ECDH_X25519")}
 UDP_PAYLOAD_MTU = 1472      # a 1500-byte Ethernet MTU minus IPv4 and UDP headers
 MAX_FILES, MAX_BYTES = 400, 512 * 1024
 _EXT = (".sql", ".py", ".go", ".rs", ".proto", ".ts", ".js", ".java", ".kt")
@@ -87,9 +100,9 @@ def _files(root: str, directory: str):
             yield os.path.relpath(p, root), p
 
 
-def check(root: str, directory: str, rule: str) -> list[Violation]:
-    """Every declared limit under `directory` of `root` that the hybrid artifact of `rule` cannot fit."""
-    sizes = HYBRID_BYTES.get(rule)
+def check(root: str, directory: str, rule: str, level: str = levels.DEFAULT) -> list[Violation]:
+    """Every declared limit under `directory` of `root` that the hybrid artifact of `rule` at `level` cannot fit."""
+    sizes = hybrid_bytes(rule, level)
     if not sizes:
         return []
     biggest = max(sizes.values())
@@ -124,10 +137,11 @@ def check(root: str, directory: str, rule: str) -> list[Violation]:
     return uniq
 
 
-def hold_reason(found: list[Violation], limit: int = 5) -> str:
+def hold_reason(found: list[Violation], limit: int = 5, level: str = levels.DEFAULT) -> str:
     shown = "; ".join(v.text() for v in found[:limit])
     more = f" (+{len(found) - limit} more)" if len(found) > limit else ""
-    return (f"size budget: {len(found)} declared limit(s) cannot hold the hybrid artifact: {shown}{more}. "
+    at = "" if levels.check(level) == levels.DEFAULT else f" at {level}"  # L3 text unchanged
+    return (f"size budget: {len(found)} declared limit(s) cannot hold the hybrid artifact{at}: {shown}{more}. "
             f"Needs architectural review (schema migration, protocol limit or transport change); a patch to the "
             f"crypto call site cannot fix it")
 
@@ -156,11 +170,12 @@ _SIZE_CTX = (r"len\(\s*{n}\w*\s*\)\s*(?:==|!=|<|>|<=|>=)\s*{v}\b",   # len(sig) 
 _COOKIE = re.compile(r"set_cookie\s*\(|SetCookie\s*\(|Set-Cookie|\.cookies\.set\s*\(|http\.Cookie\s*\{", re.I)
 
 
-def assumption_sites(root: str, directory: str, rule: str, limit: int = 20) -> list[str]:
+def assumption_sites(root: str, directory: str, rule: str, limit: int = 20,
+                     level: str = levels.DEFAULT) -> list[str]:
     """`path:line: code  -- why` for each line under `directory` that hard-codes a classical artifact size (or sets a
-    cookie in a file that signs) the hybrid artifact of `rule` will not fit. Heuristic: the line must name the
-    artifact (signature / public key / ciphertext / token) or use the library's own size constant."""
-    sizes, classical = HYBRID_BYTES.get(rule), CLASSICAL_BYTES.get(rule)
+    cookie in a file that signs) the hybrid artifact of `rule` at `level` will not fit. Heuristic: the line must name
+    the artifact (signature / public key / ciphertext / token) or use the library's own size constant."""
+    sizes, classical = hybrid_bytes(rule, level), CLASSICAL_BYTES.get(rule)
     if not sizes or not classical:
         return []
     out: list[str] = []
@@ -183,7 +198,8 @@ def assumption_sites(root: str, directory: str, rule: str, limit: int = 20) -> l
                     if any(re.search(p.format(n=r"\w*", v=v), line) for p in _SIZE_CTX):
                         why = f"assumes the classical {kind.replace('_', ' ')} size ({v} bytes); the hybrid one is {sizes[kind]}"
                         break
-            if why is None and signs and "signature" in sizes and _COOKIE.search(line):
+            if (why is None and signs and "signature" in sizes and b64_len(sizes["signature"]) > COOKIE_MAX
+                    and _COOKIE.search(line)):
                 why = (f"sets a cookie in a file that signs: a hybrid signature is {b64_len(sizes['signature'])} base64 "
                        f"characters, over the {COOKIE_MAX}-byte per-cookie limit")
             if why:
