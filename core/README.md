@@ -9,7 +9,7 @@ aegis-core equiv <claims.json>             # migration claims vs the mode matrix
 aegis-core assess <dir>                    # KEX_NOT_AUTH: PQC key exchange but classical-only authentication
 aegis-core model-check                     # exhaustive transition model: agreement, downgrade, rollout deadlock
 aegis-core rules | matrix | version
-aegis-probe tls|ssh --target host:port [--mode pqc-required|transitional]   # separate binary; the only one with sockets
+aegis-probe tls|ssh|ike --target host:port [--mode pqc-required|transitional] [--profile fips|cnsa2]   # separate binary; the only one with sockets (ike: UDP, IKEv2 + IKEv1)
 ```
 
 Formal models: `formal/run.sh` (ProVerif 2.05, pinned image). Probe validation against real peers: `scripts/probe-fixtures.sh`.

@@ -11,6 +11,8 @@
 //! a pure function of the client's and the server's ordered lists (first client algorithm the server also lists),
 //! so they are computed exactly for each client offer. The host-key algorithm IS the authentication mode.
 
+pub mod ike;
+
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};

@@ -42,6 +42,9 @@ pub struct Target {
     pub firmware_only: bool,
     #[serde(default)]
     pub tls_group: Option<u16>,
+    /// IKEv2 Transform Type 4 / ADDKE Key Exchange Method ID (IANA), when the target is an IKEv2 key exchange.
+    #[serde(default)]
+    pub ike_ke: Option<u16>,
     #[serde(default)]
     pub ssh_kex: bool,
     #[serde(default)]

@@ -1,6 +1,6 @@
 # ADR 0001: Split Aegis-PQC into a Deterministic Core and an Advisory Plane
 
-- Status: **Accepted** 2026-12-19. Phase 1 (§8) and Phase 2 (§9) are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
+- Status: **Accepted** 2026-12-19. Phase 1 (§8), Phase 2 (§9) and Phase 2b, IKEv2/IKEv1 (§10), are implemented. D1: Apache-2.0. D2: SLH-DSA is allowed under FIPS 205 and marked non-CNSA; LMS/XMSS is the CNSA path for firmware signing. D3: IKEv2 is deferred to Phase 2b. D4: incremental port. These were the implementer's defaults, and the owner confirmed the set on 2026-12-19. IPsec, which the mission names, is not delivered yet.
 - Audit base: `origin/main` at `47daa85` (PR #113). An earlier draft audited a stale local `main`; §1 and §3 are corrected for #100–#114.
 - Date: 2026-12-19
 - Scope: Phases 1–4 of the "deterministically verifiable PQC transition toolchain" mission
@@ -95,7 +95,7 @@ CI mapping:
 - `aegis-probe` (separate binary; every invocation requires an explicit `--target host:port`):
   - **TLS 1.3:** a hand-built ClientHello that offers only `X25519MLKEM768`, then only `MLKEM1024`, then only classical groups. The reply (ServerHello group / HelloRetryRequest / alert) is classified without completing the handshake, so no crypto library is needed. A server that answers a PQC-only offer by negotiating classical is a fallback violation. Certificate signature algorithms are encrypted in TLS 1.3, so the auth-mode probe delegates to a target-supplied `openssl s_client` (3.5+), and the report says so.
   - **SSH:** reads the server's plaintext KEXINIT and applies RFC 4253 algorithm selection against PQC-only client lists (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`).
-  - **IKEv2:** deferred. See D3.
+  - **IKEv2:** deferred to Phase 2b (D3); delivered in §10.
   - Probe tests run against local fixture servers (OpenSSL 3.5 / OpenSSH 9.9 containers) and recorded transcripts. Unit tests replay captured bytes deterministically.
 - `formal/` holds the Tamarin model `transition.spthy`, covering the classical → hybrid → PQC states with lemmas for downgrade resistance and the absence of deadlock between adjacent states, plus a ProVerif twin. `formal/run.sh` runs both in a pinned container (`docker run --network=none`). CI records the prover version and lemma results. **No proof claim is made until that job is green.**
 
@@ -154,4 +154,54 @@ Deferred from the Phase 1 plan above:
   - P3: under "accept before require", none of 127 reachable states deadlocks and all-PQC-required is reachable. Without that rule, 156 of 283 states deadlock, and the shortest counterexample is 3 states long.
 - **ProVerif 2.05** (`formal/downgrade.pv`, pinned image, `--network=none`). With PQC authentication, transcript agreement holds and no downgrade occurs. With classical authentication against a quantum attacker (key leaked), agreement fails and the H1 downgrade is reachable, while the hybrid-required (H2) client is still never downgraded. Results are checked against `formal/expected.txt`. The models match the abstract negotiation, not any vendor's implementation. Tamarin was not used: one machine-checked prover plus the exhaustive model check cover the Phase 2 properties.
 
-Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3); a CI run (CI has not run either phase yet); TLS authentication mode (it needs a completed handshake through a target-supplied, CMVP-validated TLS stack); SSH KEXINIT negotiation is computed per RFC 4253 rather than completed; static `assess` does not apply Python's `kex_usage` reclassification.
+Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a CI run (CI has not run either phase yet); TLS authentication mode (it needs a completed handshake through a target-supplied, CMVP-validated TLS stack); SSH KEXINIT negotiation is computed per RFC 4253 rather than completed; static `assess` does not apply Python's `kex_usage` reclassification.
+
+## 10. Phase 2b as delivered (2026-12-19): IKEv2 / IKEv1
+
+- **`aegis-probe ike --target host:port`** (UDP; `crates/aegis-probe/src/ike.rs`). No crypto library; every message is built from constants.
+  - **Selection without key material.** The first IKE_SA_INIT names MODP-768 (never offered) in its KE payload, so a responder that accepts a proposal must answer INVALID_KE_PAYLOAD naming its selected Transform Type 4 group (RFC 7296 §1.2). This is the IKE analogue of the TLS HelloRetryRequest.
+  - **RFC 9370 additional key exchanges.** When the proposals carrying that group also carry ADDKE1 (Transform Type 6), a second IKE_SA_INIT sends a public, structurally valid value for the group: the P-256/384/521 generator, X25519 u=9, X448 u=5, MODP g=2, or an all-zero ML-KEM encapsulation key. The responder's SA payload then lists the selected ADDKE.
+  - The probe stops after IKE_SA_INIT: no IKE_INTERMEDIATE, no IKE_AUTH, no SA established, no secret derived. The responder keeps a half-open SA until its own timeout.
+  - **Suites.**
+    - `pqc_only`: pure ML-KEM in Type 4, plus hybrid proposals (encodable classical group in Type 4, ML-KEM in ADDKE1, no NONE).
+    - `mixed_pqc_first`: the same proposals followed by classical ones.
+    - `classical_only`: all 22 classical Type 4 groups (including MODP-768), no ADDKE. Its first KE payload names a private-use ID (1024) instead of MODP-768.
+    - `ikev1_classical`: IKEv1 Main Mode message 1 over AES-128/192/256 and 3DES, SHA2-256/384/512, SHA1 and MD5, PSK, RSA and XAUTH (PSK, RSA), MODP-768 to 4096 and ECP-256/384/521. Every IKEv1 key exchange is classical, so an SA reply is classical fallback.
+    - Every suite carries the same broad non-KE set, so a refusal is about key exchange and not ciphers. AEAD: AES-GCM-16/12/8 and AES-CCM-16/12/8 at 128/192/256, ChaCha20-Poly1305. Non-AEAD: AES-CBC and AES-CTR at 128/192/256, 3DES, with INTEG HMAC-SHA2/SHA1/MD5, AES-XCBC and AES-CMAC. PRF: HMAC-SHA2/SHA1/MD5, AES-XCBC, AES-CMAC. Legacy transforms are included on purpose, because a classical 3DES/MD5 proposal kept for old peers is exactly what the probe must catch.
+  - **Fail closed.**
+    - Only an explicit NO_PROPOSAL_CHOSEN is a refusal. Silence (3 sends, 2 s apart), ICMP errors, any other error notify, or an unparseable reply is exit 2.
+    - If every IKEv2 suite is refused, the run is inconclusive (exit 2): the non-KE transforms never matched.
+    - "Refused" always means refused for the offered transform set (listed above and in each suite's `offered`).
+    - A COOKIE is echoed once per round, at most twice.
+    - A selection that no offered proposal contains, including a hybrid proposal returned without its ADDKE, is SELECTED_UNOFFERED.
+    - IKEv1 silence is a warning ("not observed"), never "refused".
+  - **Profile.**
+    - A selection that includes ML-KEM is PQC, and each ML-KEM must pass the matrix profile (`target_errors`, same rules as `equiv`).
+    - Classical + ML-KEM is a hybrid, and `cnsa2` rejects it (E_HYBRID), consistent with TLS hybrids. This is this project's profile choice, not a citation of NSA guidance. An operator who needs RFC 9370 hybrids under CNSA 2.0 changes the profile explicitly.
+  - **Authentication** is `not_observed`: IKEv2 authenticates inside the encrypted IKE_AUTH exchange. As for TLS, KEX_NOT_AUTH cannot be decided from the wire here.
+  - **Matrix:** ML-KEM-512/768/1024 carry `ike_ke` 35/36/37. These were confirmed empirically: charon 6.0.7 decodes the probe's 35/36/37 as ML_KEM_512/768/1024 in its received-proposal log. Any Type 4 ID that is not a matrix ML-KEM is classical.
+- **Real peers.** `scripts/probe-fixtures.sh` now runs 33 cases, all matching. The 17 IKE cases run against strongSwan 6.0.7 (openssl plugin, OpenSSL 3.5.9; `core/tests/probe-fixtures-ike`, Alpine 3.24 pinned by digest):
+  - optional ADDKE (`ke1_none`): fallback under pqc-required, pass under transitional;
+  - required ADDKE ML-KEM-768: pass;
+  - auth not observed;
+  - pure ML-KEM-1024 under `cnsa2`: pass;
+  - classical-only: NO_PQC_KEX;
+  - responder prefers classical: CLASSICAL_PREFERRED;
+  - ecp384+ML-KEM-1024: pass under `fips`, E_HYBRID under `cnsa2`;
+  - ML-KEM-512 only: E_CATEGORY;
+  - Camellia-only responder (a cipher not offered): exit 2;
+  - PQC IKEv2 with an IKEv1 connection also configured: IKEv1 fallback;
+  - PQC proposal plus a legacy `3des-sha1-modp1024` proposal: CLASSICAL_FALLBACK_ENABLED;
+  - PQC IKEv2 plus a legacy 3DES IKEv1 connection: IKEv1 fallback;
+  - COOKIE demanded and echoed;
+  - unreachable target: exit 2.
+- **Message size.** IKEv1 offers are split into Main Mode messages of at most 64 transforms each (12 messages; the probe stops at the first acceptance or silence). After every run, `probe-fixtures.sh` checks that each fixture container is still running and fails otherwise, so a fixture that stopped early can never read as IKEv1 silence.
+- **Build.** Two `--network=none` builds are identical (x86_64-unknown-linux-musl, under emulation on an arm64 host): `aegis-core` 63827fdc3969d2b01d290630363faeec74f8790cc8f4858d0e586e4990377374 (changed from §9 because the embedded matrix gained `ike_ke`), `aegis-probe` d6d03e760dffbd2aa6bb6cc13ff157a75771c6097111f520f45e04045bc05ce5. Boundary: 30 crates, sockets only in `aegis-probe`, which now also uses `std::net::UdpSocket`; no new dependency.
+- **Formal mapping (an assumption, not a proof).** IKE_AUTH signs the IKE_SA_INIT messages (and, per RFC 9242, the IKE_INTERMEDIATE ones), so tampering with the offer is detected exactly when the attacker cannot forge that signature. That is the detection rule of the abstract model in §9. The ProVerif and enumeration results are therefore taken to cover IKEv2 negotiation at the same level of abstraction. No IKE-specific model was written.
+- **Not covered.**
+  - Brainpool, ECP-192/224 and MODP subgroup groups are offered only in `classical_only`, because no public value is encoded for them, so an RFC 9370 hybrid built on them is not offered.
+  - Transforms outside the offered set (Camellia, DES, Blowfish, CAST, NULL, AES-GMAC, other PRFs) are not offered. A responder whose only classical proposal uses one of them is reported refused for the offered set, or inconclusive (exit 2) if nothing matches at all.
+  - Hybrid and pure ML-KEM-1024 rounds produce IKE_SA_INIT messages larger than a typical MTU (the KE payload alone is 1,568 bytes), so they rely on IP fragmentation, as any RFC 9370 initiator without IKE_INTERMEDIATE does in IKE_SA_INIT. The classical offers stay in one datagram.
+  - CHILD_SA (ESP) PFS groups are not probed.
+  - NAT-T on port 4500 is not exercised.
+  - Interoperability was checked against strongSwan only.

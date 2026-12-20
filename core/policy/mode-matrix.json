@@ -20,9 +20,9 @@
     {"id": "DSA",           "mode": "auth", "nist_category": 1, "family": "DSA"}
   ],
   "targets": [
-    {"id": "ML-KEM-512",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 1, "cnsa2": false, "hybrid": false, "tls_group": 512},
-    {"id": "ML-KEM-768",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": false, "tls_group": 513},
-    {"id": "ML-KEM-1024",         "mode": "kex",  "standard": "FIPS 203", "nist_category": 5, "cnsa2": true,  "hybrid": false, "tls_group": 514},
+    {"id": "ML-KEM-512",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 1, "cnsa2": false, "hybrid": false, "tls_group": 512, "ike_ke": 35},
+    {"id": "ML-KEM-768",          "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": false, "tls_group": 513, "ike_ke": 36},
+    {"id": "ML-KEM-1024",         "mode": "kex",  "standard": "FIPS 203", "nist_category": 5, "cnsa2": true,  "hybrid": false, "tls_group": 514, "ike_ke": 37},
     {"id": "X25519MLKEM768",      "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "tls_group": 4588},
     {"id": "SecP256r1MLKEM768",   "mode": "kex",  "standard": "FIPS 203", "nist_category": 3, "cnsa2": false, "hybrid": true, "tls_group": 4587},
     {"id": "SecP384r1MLKEM1024",  "mode": "kex",  "standard": "FIPS 203", "nist_category": 5, "cnsa2": false, "hybrid": true, "tls_group": 4589, "note": "PQ component is CNSA 2.0 (ML-KEM-1024); whether a hybrid is acceptable is protocol-specific: operator must confirm"},
