@@ -46,7 +46,7 @@ Pinned in `requirements.txt` (what CI installs). Ranges live in `pyproject.toml`
 | `jsonschema==4.26.0` |
 | `pqcrypto==1.0.0` |
 | `pytest==9.2.0` |
-| `tree-sitter-c-sharp==0.24.0` |
+| `tree-sitter-c-sharp==0.25.0` |
 | `tree-sitter-c==0.24.2` |
 | `tree-sitter-cpp==0.23.4` |
 | `tree-sitter-go==0.25.0` |
