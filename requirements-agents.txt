@@ -1,4 +1,4 @@
 # Remediation agents (inference port). Pinned for CI; ranges live in pyproject.toml [agents].
-anthropic==2.20.0
+anthropic==2.22.0
 # tree-sitter pins live in requirements.txt (the scanner needs them too).
 mcp==2.3.0

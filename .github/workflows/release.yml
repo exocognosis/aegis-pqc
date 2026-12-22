@@ -83,6 +83,12 @@ jobs:
       - run: scripts/core-boundary.sh
       - run: scripts/verify-repro.sh
       - run: scripts/core-airgap-build.sh "$PWD/core-dist"
+      - name: Dependency manifest (ADR 0001 audit package), covered by SHA256SUMS and so by the signed provenance
+        run: |
+          python3 scripts/gen-dependency-manifest.py --out core-dist/DEPENDENCY-MANIFEST.md
+          # SHA256SUMS is written by the (root) build container: replace it via rename rather than appending in place.
+          (cd core-dist && { cat SHA256SUMS; sha256sum DEPENDENCY-MANIFEST.md; } > SHA256SUMS.new \
+            && mv -f SHA256SUMS.new SHA256SUMS && cat SHA256SUMS)
       - id: provenance
         uses: actions/attest-build-provenance@v4
         with:

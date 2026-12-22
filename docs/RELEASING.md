@@ -24,6 +24,8 @@ Sigstore by the same workflow identity.
    - installs the wheel in a clean environment and scans `examples/vuln-sample`;
    - writes a CycloneDX SBOM (`aegis-pqc-X.Y.Z.cdx.json`);
    - signs the sdist, wheel and SBOM with Sigstore;
+   - builds the Deterministic Core binaries with `--network=none` and writes the dependency manifest
+     (`DEPENDENCY-MANIFEST.md`); both are listed in `SHA256SUMS`, which the signed SLSA provenance covers;
    - publishes the sdist and wheel to PyPI, with PEP 740 attestations;
    - creates the GitHub release with the CHANGELOG section as notes and attaches every file and its `.sigstore.json`
      bundle.
