@@ -17,7 +17,7 @@ Each item names the claim, the command that shows it, and the expected result. R
 | 10 | Signing hook: Core PAE equals the DSSE spec; envelope verifies only with a pinned key | `pytest tests/test_core_dsse_hook.py` | pass |
 | 11 | The advisory plane writes only under its output directory | `pytest tests/test_advisory_writes.py` | pass |
 | 12 | Advisory commits can't touch `core/**` unnoticed | `scripts/advisory-trailer-check.sh origin/main..HEAD` | `OK`, or `REJECT` lines |
-| 13 | Dependency manifest is current | `scripts/gen-dependency-manifest.py --check` | `current` |
+| 13 | Dependency manifest matches the lockfiles of this commit | `scripts/gen-dependency-manifest.py` (or the release's `DEPENDENCY-MANIFEST.md`, listed in the signed `SHA256SUMS`) | every `core/Cargo.lock` crate with its checksum and every `requirements.txt` pin |
 
 **The operator supplies these.** Nothing in this repository can show them:
 - A NIST CMVP certificate for the deployed OpenSSL FIPS provider or HSM firmware, checked against the NIST listing.

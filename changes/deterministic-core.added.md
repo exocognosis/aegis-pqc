@@ -9,4 +9,4 @@
   - `dsse-pae`, `dsse-envelope`: a signing hook; the Core never holds a key.
 - `aegis-probe`: deterministic negotiated-mode probes for TLS, SSH and IKEv2/IKEv1, with downgrade and fallback cases tested against real peers.
 - `aegis sign-pae`: the software-key fallback for the Core's DSSE hook. Remediation runs that SHIP now also write a Core-verifiable `<out>/candidate`.
-- `docs/audit/`: a STRIDE threat model, an audit checklist and a generated dependency manifest. Advisory-plane commits carry `Advisory-Generated: true`, and CI rejects such commits that touch `core/**`.
+- `docs/audit/`: a STRIDE threat model and an audit checklist. A dependency manifest is generated from the lockfiles on every CI run (artifact `dependency-manifest`) and attached to each release, listed in the signed `SHA256SUMS`. Advisory-plane commits carry `Advisory-Generated: true`, and CI rejects such commits that touch `core/**`.

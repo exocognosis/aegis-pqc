@@ -94,6 +94,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: Dependency manifest of this commit (generated, never committed; see scripts/gen-dependency-manifest.py)
+        run: python scripts/gen-dependency-manifest.py --out DEPENDENCY-MANIFEST.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dependency-manifest
+          path: DEPENDENCY-MANIFEST.md
       - name: Rule-table sync, parity, plane boundary, candidate export, registry sync, advisory writes
         env:
           AEGIS_CORE_BIN: core/target/release/aegis-core
