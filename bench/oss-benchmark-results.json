@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "pinned_on": "2026-12-21",
- "wall_seconds": 428,
+ "wall_seconds": 288,
  "environment": {
   "aegis": "1.0.0",
   "python": "3.12.8",
@@ -14,12 +14,12 @@
    "language": "Go",
    "category": "server",
    "commit": "5e8b49ad6fd12e6509f48b92b66b8c1416917f09",
-   "fetch_seconds": 1.45,
+   "fetch_seconds": 1.27,
    "files_scanned": 455,
    "lines_scanned": 142481,
    "policies": {
     "nist-default": {
-     "seconds": 62.77,
+     "seconds": 38.74,
      "findings": 2395,
      "ranked": 439,
      "hndl": 286,
@@ -55,7 +55,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 59.92,
+     "seconds": 50.57,
      "findings": 2395,
      "ranked": 439,
      "hndl": 286,
@@ -100,12 +100,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "815909b00f064044c586defecefcddd34019e5f9",
-   "fetch_seconds": 2.14,
+   "fetch_seconds": 2.0,
    "files_scanned": 1076,
    "lines_scanned": 283560,
    "policies": {
     "nist-default": {
-     "seconds": 38.61,
+     "seconds": 21.23,
      "findings": 5347,
      "ranked": 799,
      "hndl": 257,
@@ -141,7 +141,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 37.2,
+     "seconds": 27.06,
      "findings": 5347,
      "ranked": 799,
      "hndl": 257,
@@ -187,12 +187,12 @@
    "language": "Go",
    "category": "cli",
    "commit": "6fa5b58fbc9b54cb7fd57e63ad6315864467598b",
-   "fetch_seconds": 2.63,
+   "fetch_seconds": 2.24,
    "files_scanned": 1238,
    "lines_scanned": 373418,
    "policies": {
     "nist-default": {
-     "seconds": 129.19,
+     "seconds": 95.08,
      "findings": 161,
      "ranked": 32,
      "hndl": 19,
@@ -226,7 +226,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 134.35,
+     "seconds": 89.27,
      "findings": 161,
      "ranked": 32,
      "hndl": 19,
@@ -267,12 +267,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "8f7d548cb917374025d081a24fb5043faea5965f",
-   "fetch_seconds": 5.48,
+   "fetch_seconds": 4.17,
    "files_scanned": 1540,
    "lines_scanned": 317270,
    "policies": {
     "nist-default": {
-     "seconds": 26.74,
+     "seconds": 22.88,
      "findings": 433,
      "ranked": 90,
      "hndl": 81,
@@ -306,7 +306,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 31.83,
+     "seconds": 24.82,
      "findings": 433,
      "ranked": 90,
      "hndl": 81,
@@ -352,7 +352,7 @@
    "lines_scanned": 5152,
    "policies": {
     "nist-default": {
-     "seconds": 0.8,
+     "seconds": 0.76,
      "findings": 162,
      "ranked": 29,
      "hndl": 3,
@@ -388,7 +388,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 0.73,
+     "seconds": 0.81,
      "findings": 162,
      "ranked": 29,
      "hndl": 3,
@@ -434,12 +434,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "47354b0f788fc46b6c5fd8b80e760f12362cccad",
-   "fetch_seconds": 2.09,
+   "fetch_seconds": 1.38,
    "files_scanned": 495,
    "lines_scanned": 140303,
    "policies": {
     "nist-default": {
-     "seconds": 15.28,
+     "seconds": 11.28,
      "findings": 838,
      "ranked": 297,
      "hndl": 210,
@@ -476,7 +476,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 17.66,
+     "seconds": 11.91,
      "findings": 838,
      "ranked": 297,
      "hndl": 210,
@@ -524,12 +524,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "a859bf2eb4d58866d6f49ed07351cea9bfd41cc0",
-   "fetch_seconds": 2.6,
+   "fetch_seconds": 1.92,
    "files_scanned": 1177,
    "lines_scanned": 225657,
    "policies": {
     "nist-default": {
-     "seconds": 22.84,
+     "seconds": 15.22,
      "findings": 1669,
      "ranked": 219,
      "hndl": 165,
@@ -563,7 +563,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 25.06,
+     "seconds": 15.35,
      "findings": 1669,
      "ranked": 219,
      "hndl": 165,
@@ -604,12 +604,12 @@
    "language": "Go",
    "category": "cli",
    "commit": "27282b6f4feedd127d810e21e119d1ca61fcbadb",
-   "fetch_seconds": 1.26,
+   "fetch_seconds": 0.87,
    "files_scanned": 54,
    "lines_scanned": 12505,
    "policies": {
     "nist-default": {
-     "seconds": 1.9,
+     "seconds": 1.02,
      "findings": 239,
      "ranked": 95,
      "hndl": 53,
@@ -645,7 +645,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 1.83,
+     "seconds": 1.08,
      "findings": 239,
      "ranked": 95,
      "hndl": 53,
@@ -690,12 +690,12 @@
    "language": "Go",
    "category": "auth",
    "commit": "2ab6dbb21f4ebf48406dea58e5a06a681c3f3ea6",
-   "fetch_seconds": 1.15,
+   "fetch_seconds": 0.87,
    "files_scanned": 77,
    "lines_scanned": 21034,
    "policies": {
     "nist-default": {
-     "seconds": 5.32,
+     "seconds": 3.3,
      "findings": 1068,
      "ranked": 265,
      "hndl": 121,
@@ -731,7 +731,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 5.68,
+     "seconds": 3.38,
      "findings": 1068,
      "ranked": 265,
      "hndl": 121,
@@ -777,12 +777,12 @@
    "language": "Go",
    "category": "http-client",
    "commit": "884689b629453cb9d5d279663c70303ed98aa8cc",
-   "fetch_seconds": 1.54,
+   "fetch_seconds": 1.27,
    "files_scanned": 50,
    "lines_scanned": 31922,
    "policies": {
     "nist-default": {
-     "seconds": 4.44,
+     "seconds": 2.96,
      "findings": 232,
      "ranked": 47,
      "hndl": 40,
@@ -816,7 +816,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 4.42,
+     "seconds": 3.07,
      "findings": 232,
      "ranked": 47,
      "hndl": 40,
@@ -857,12 +857,12 @@
    "language": "Go",
    "category": "auth",
    "commit": "fbcecfe98dc2c57aade2cf21eea0ff1e757ae201",
-   "fetch_seconds": 0.96,
+   "fetch_seconds": 0.72,
    "files_scanned": 68,
    "lines_scanned": 7066,
    "policies": {
     "nist-default": {
-     "seconds": 1.32,
+     "seconds": 0.81,
      "findings": 495,
      "ranked": 101,
      "hndl": 48,
@@ -898,7 +898,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 1.53,
+     "seconds": 0.91,
      "findings": 495,
      "ranked": 101,
      "hndl": 48,
@@ -944,12 +944,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "271f54b908259b3d20a242bba8b42be140c40f96",
-   "fetch_seconds": 1.67,
+   "fetch_seconds": 1.45,
    "files_scanned": 1312,
    "lines_scanned": 126821,
    "policies": {
     "nist-default": {
-     "seconds": 10.18,
+     "seconds": 7.07,
      "findings": 481,
      "ranked": 51,
      "hndl": 47,
@@ -983,7 +983,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 11.24,
+     "seconds": 7.59,
      "findings": 481,
      "ranked": 51,
      "hndl": 47,
@@ -1024,12 +1024,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "16f4777bf28d7daa480f3b67353caa5b0b785e58",
-   "fetch_seconds": 1.11,
+   "fetch_seconds": 0.97,
    "files_scanned": 217,
    "lines_scanned": 21503,
    "policies": {
     "nist-default": {
-     "seconds": 2.61,
+     "seconds": 1.86,
      "findings": 233,
      "ranked": 25,
      "hndl": 7,
@@ -1063,7 +1063,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 2.46,
+     "seconds": 1.88,
      "findings": 233,
      "ranked": 25,
      "hndl": 7,
@@ -1104,12 +1104,12 @@
    "language": "Go",
    "category": "supply-chain",
    "commit": "f3f035b91096657a55e06b250a0c60218b92c76d",
-   "fetch_seconds": 1.4,
+   "fetch_seconds": 1.15,
    "files_scanned": 351,
    "lines_scanned": 55667,
    "policies": {
     "nist-default": {
-     "seconds": 7.35,
+     "seconds": 5.0,
      "findings": 787,
      "ranked": 219,
      "hndl": 90,
@@ -1143,7 +1143,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 7.96,
+     "seconds": 5.28,
      "findings": 787,
      "ranked": 219,
      "hndl": 90,
@@ -1184,12 +1184,12 @@
    "language": "Go",
    "category": "cncf",
    "commit": "245f1ace00601509c94ddf2506aa60ba930e326c",
-   "fetch_seconds": 2.25,
+   "fetch_seconds": 1.98,
    "files_scanned": 1681,
    "lines_scanned": 338422,
    "policies": {
     "nist-default": {
-     "seconds": 50.33,
+     "seconds": 29.8,
      "findings": 12619,
      "ranked": 2330,
      "hndl": 559,
@@ -1226,7 +1226,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 54.56,
+     "seconds": 29.91,
      "findings": 12619,
      "ranked": 2330,
      "hndl": 559,
@@ -1274,12 +1274,12 @@
    "language": "Python",
    "category": "http-client",
    "commit": "77936b093ee8734c3670c4cc57c1f2ea7fc596d7",
-   "fetch_seconds": 1.4,
+   "fetch_seconds": 1.24,
    "files_scanned": 202,
    "lines_scanned": 110772,
    "policies": {
     "nist-default": {
-     "seconds": 21.09,
+     "seconds": 13.73,
      "findings": 211,
      "ranked": 19,
      "hndl": 14,
@@ -1313,7 +1313,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 25.7,
+     "seconds": 13.74,
      "findings": 211,
      "ranked": 19,
      "hndl": 14,
@@ -1354,12 +1354,12 @@
    "language": "Python",
    "category": "cli",
    "commit": "95e7f398fffdfdbe606501255fb605d418e8a19d",
-   "fetch_seconds": 1.83,
+   "fetch_seconds": 1.36,
    "files_scanned": 793,
    "lines_scanned": 92523,
    "policies": {
     "nist-default": {
-     "seconds": 20.81,
+     "seconds": 10.44,
      "findings": 854,
      "ranked": 160,
      "hndl": 44,
@@ -1395,7 +1395,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 20.01,
+     "seconds": 10.89,
      "findings": 854,
      "ranked": 160,
      "hndl": 44,
@@ -1438,12 +1438,12 @@
    "language": "Python",
    "category": "http-client",
    "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
-   "fetch_seconds": 1.35,
+   "fetch_seconds": 1.14,
    "files_scanned": 68,
    "lines_scanned": 18074,
    "policies": {
     "nist-default": {
-     "seconds": 3.2,
+     "seconds": 1.69,
      "findings": 16,
      "ranked": 8,
      "hndl": 6,
@@ -1477,7 +1477,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.41,
+     "seconds": 1.79,
      "findings": 16,
      "ranked": 8,
      "hndl": 6,
@@ -1518,12 +1518,12 @@
    "language": "Python",
    "category": "auth",
    "commit": "0d231bfe088fc9af9a102ad04533daa50cbb2ac5",
-   "fetch_seconds": 0.98,
+   "fetch_seconds": 0.77,
    "files_scanned": 46,
    "lines_scanned": 10001,
    "policies": {
     "nist-default": {
-     "seconds": 4.7,
+     "seconds": 2.17,
      "findings": 804,
      "ranked": 64,
      "hndl": 41,
@@ -1557,7 +1557,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 4.31,
+     "seconds": 2.22,
      "findings": 804,
      "ranked": 64,
      "hndl": 41,
@@ -1598,12 +1598,12 @@
    "language": "Python",
    "category": "auth",
    "commit": "fad2222c193c8efdbb39bc9c78dc2fbcc76b13f8",
-   "fetch_seconds": 1.46,
+   "fetch_seconds": 1.22,
    "files_scanned": 446,
    "lines_scanned": 83217,
    "policies": {
     "nist-default": {
-     "seconds": 18.95,
+     "seconds": 10.26,
      "findings": 1469,
      "ranked": 215,
      "hndl": 58,
@@ -1637,7 +1637,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 18.44,
+     "seconds": 10.08,
      "findings": 1469,
      "ranked": 215,
      "hndl": 58,
@@ -1678,12 +1678,12 @@
    "language": "Python",
    "category": "auth",
    "commit": "018b310ddb8b50dcfd09a0c152117835a21dd656",
-   "fetch_seconds": 1.0,
+   "fetch_seconds": 0.73,
    "files_scanned": 46,
    "lines_scanned": 6644,
    "policies": {
     "nist-default": {
-     "seconds": 2.96,
+     "seconds": 1.82,
      "findings": 496,
      "ranked": 95,
      "hndl": 79,
@@ -1717,7 +1717,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.5,
+     "seconds": 1.83,
      "findings": 496,
      "ranked": 95,
      "hndl": 79,
@@ -1758,12 +1758,12 @@
    "language": "Python",
    "category": "auth",
    "commit": "179287a5f9067aac7b1c0d71c4c5e083ccbf58f2",
-   "fetch_seconds": 1.38,
+   "fetch_seconds": 1.02,
    "files_scanned": 167,
    "lines_scanned": 24631,
    "policies": {
     "nist-default": {
-     "seconds": 4.36,
+     "seconds": 2.6,
      "findings": 157,
      "ranked": 22,
      "hndl": 0,
@@ -1797,7 +1797,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 4.85,
+     "seconds": 2.66,
      "findings": 157,
      "ranked": 22,
      "hndl": 0,
@@ -1838,12 +1838,12 @@
    "language": "Python",
    "category": "auth",
    "commit": "672971d66a2ef9f85151e53283113f33d642dabd",
-   "fetch_seconds": 0.91,
+   "fetch_seconds": 0.69,
    "files_scanned": 23,
    "lines_scanned": 2106,
    "policies": {
     "nist-default": {
-     "seconds": 0.48,
+     "seconds": 0.3,
      "findings": 4,
      "ranked": 2,
      "hndl": 0,
@@ -1877,7 +1877,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 0.53,
+     "seconds": 0.29,
      "findings": 4,
      "ranked": 2,
      "hndl": 0,
@@ -1918,12 +1918,12 @@
    "language": "Python",
    "category": "ssh",
    "commit": "e93073265bd7d3347ccf9f04fc1d37708edf5ea2",
-   "fetch_seconds": 1.19,
+   "fetch_seconds": 0.96,
    "files_scanned": 107,
    "lines_scanned": 28474,
    "policies": {
     "nist-default": {
-     "seconds": 7.31,
+     "seconds": 3.3,
      "findings": 482,
      "ranked": 103,
      "hndl": 80,
@@ -1959,7 +1959,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 6.2,
+     "seconds": 3.41,
      "findings": 482,
      "ranked": 103,
      "hndl": 80,
@@ -2004,12 +2004,12 @@
    "language": "Python",
    "category": "http-client",
    "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
-   "fetch_seconds": 1.51,
+   "fetch_seconds": 1.16,
    "files_scanned": 60,
    "lines_scanned": 12928,
    "policies": {
     "nist-default": {
-     "seconds": 2.9,
+     "seconds": 1.22,
      "findings": 75,
      "ranked": 8,
      "hndl": 5,
@@ -2043,7 +2043,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 2.92,
+     "seconds": 1.3,
      "findings": 75,
      "ranked": 8,
      "hndl": 5,
@@ -2084,12 +2084,12 @@
    "language": "Python",
    "category": "supply-chain",
    "commit": "ded0b08b8b1c159704adf1adcade8f025e0879e3",
-   "fetch_seconds": 1.18,
+   "fetch_seconds": 0.95,
    "files_scanned": 109,
    "lines_scanned": 15615,
    "policies": {
     "nist-default": {
-     "seconds": 3.14,
+     "seconds": 1.42,
      "findings": 353,
      "ranked": 134,
      "hndl": 41,
@@ -2123,7 +2123,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.02,
+     "seconds": 1.42,
      "findings": 353,
      "ranked": 134,
      "hndl": 41,
@@ -2164,12 +2164,12 @@
    "language": "Python",
    "category": "http-client",
    "commit": "2cb4be9effbdb919d95b20b7142d71826f5d103b",
-   "fetch_seconds": 1.15,
+   "fetch_seconds": 1.01,
    "files_scanned": 105,
    "lines_scanned": 36786,
    "policies": {
     "nist-default": {
-     "seconds": 6.35,
+     "seconds": 3.42,
      "findings": 445,
      "ranked": 109,
      "hndl": 80,
@@ -2203,7 +2203,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 6.38,
+     "seconds": 4.19,
      "findings": 445,
      "ranked": 109,
      "hndl": 80,
@@ -2244,12 +2244,12 @@
    "language": "Rust",
    "category": "crypto-library",
    "commit": "2fe4f13d6e5139b946982759e9fe29644f0b67ef",
-   "fetch_seconds": 1.7,
+   "fetch_seconds": 1.44,
    "files_scanned": 258,
    "lines_scanned": 62267,
    "policies": {
     "nist-default": {
-     "seconds": 8.33,
+     "seconds": 5.42,
      "findings": 1082,
      "ranked": 375,
      "hndl": 360,
@@ -2283,7 +2283,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 8.79,
+     "seconds": 6.39,
      "findings": 1082,
      "ranked": 375,
      "hndl": 360,
@@ -2324,12 +2324,12 @@
    "language": "Rust",
    "category": "cli",
    "commit": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
-   "fetch_seconds": 1.22,
+   "fetch_seconds": 1.04,
    "files_scanned": 123,
    "lines_scanned": 59819,
    "policies": {
     "nist-default": {
-     "seconds": 5.11,
+     "seconds": 3.32,
      "findings": 0,
      "ranked": 0,
      "hndl": 0,
@@ -2363,7 +2363,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 5.31,
+     "seconds": 3.94,
      "findings": 0,
      "ranked": 0,
      "hndl": 0,
@@ -2404,12 +2404,12 @@
    "language": "Rust",
    "category": "crypto-library",
    "commit": "0040d7b05578ea801be17184cf0017e4bc365f54",
-   "fetch_seconds": 1.65,
+   "fetch_seconds": 1.51,
    "files_scanned": 99,
    "lines_scanned": 44361,
    "policies": {
     "nist-default": {
-     "seconds": 5.73,
+     "seconds": 4.12,
      "findings": 845,
      "ranked": 181,
      "hndl": 74,
@@ -2443,7 +2443,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 6.26,
+     "seconds": 4.34,
      "findings": 845,
      "ranked": 181,
      "hndl": 74,
@@ -2484,12 +2484,12 @@
    "language": "Rust",
    "category": "http-client",
    "commit": "c8161f4358fd8f09949785c93d57fca852491bdf",
-   "fetch_seconds": 1.0,
+   "fetch_seconds": 0.92,
    "files_scanned": 110,
    "lines_scanned": 38856,
    "policies": {
     "nist-default": {
-     "seconds": 3.28,
+     "seconds": 2.39,
      "findings": 8,
      "ranked": 0,
      "hndl": 0,
@@ -2523,7 +2523,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.62,
+     "seconds": 2.56,
      "findings": 8,
      "ranked": 0,
      "hndl": 0,
@@ -2564,12 +2564,12 @@
    "language": "Rust",
    "category": "auth",
    "commit": "086698c51620fb4fe113e3e1c0e7825b52108b25",
-   "fetch_seconds": 0.86,
+   "fetch_seconds": 0.75,
    "files_scanned": 57,
    "lines_scanned": 7107,
    "policies": {
     "nist-default": {
-     "seconds": 1.42,
+     "seconds": 0.97,
      "findings": 628,
      "ranked": 160,
      "hndl": 125,
@@ -2605,7 +2605,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 1.39,
+     "seconds": 0.98,
      "findings": 628,
      "ranked": 160,
      "hndl": 125,
@@ -2650,12 +2650,12 @@
    "language": "Rust",
    "category": "cncf",
    "commit": "e84aebfaca085d53d5ca88879fc69b562895e1c5",
-   "fetch_seconds": 1.5,
+   "fetch_seconds": 1.25,
    "files_scanned": 610,
    "lines_scanned": 107770,
    "policies": {
     "nist-default": {
-     "seconds": 11.32,
+     "seconds": 7.38,
      "findings": 1503,
      "ranked": 588,
      "hndl": 558,
@@ -2692,7 +2692,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 10.74,
+     "seconds": 8.43,
      "findings": 1503,
      "ranked": 588,
      "hndl": 558,
@@ -2740,12 +2740,12 @@
    "language": "Rust",
    "category": "crypto-library",
    "commit": "b99155a4332a0fe7da78661da8b1c1a18d4130bb",
-   "fetch_seconds": 1.72,
+   "fetch_seconds": 1.36,
    "files_scanned": 316,
    "lines_scanned": 91732,
    "policies": {
     "nist-default": {
-     "seconds": 17.77,
+     "seconds": 12.59,
      "findings": 6123,
      "ranked": 797,
      "hndl": 685,
@@ -2782,7 +2782,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 16.87,
+     "seconds": 12.94,
      "findings": 6123,
      "ranked": 797,
      "hndl": 685,
@@ -2831,12 +2831,12 @@
    "language": "Rust",
    "category": "http-client",
    "commit": "963798d8293fd3036017d015bdb264c868070a7a",
-   "fetch_seconds": 1.12,
+   "fetch_seconds": 0.88,
    "files_scanned": 85,
    "lines_scanned": 29116,
    "policies": {
     "nist-default": {
-     "seconds": 3.95,
+     "seconds": 2.54,
      "findings": 1126,
      "ranked": 304,
      "hndl": 298,
@@ -2870,7 +2870,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.89,
+     "seconds": 2.81,
      "findings": 1126,
      "ranked": 304,
      "hndl": 298,
@@ -2911,12 +2911,12 @@
    "language": "Rust",
    "category": "cli",
    "commit": "e5d61eed0c8a64b1a865a7df4903753fdae84c28",
-   "fetch_seconds": 1.53,
+   "fetch_seconds": 1.31,
    "files_scanned": 124,
    "lines_scanned": 45339,
    "policies": {
     "nist-default": {
-     "seconds": 5.31,
+     "seconds": 3.92,
      "findings": 4,
      "ranked": 0,
      "hndl": 0,
@@ -2950,7 +2950,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 5.1,
+     "seconds": 4.02,
      "findings": 4,
      "ranked": 0,
      "hndl": 0,
@@ -2991,12 +2991,12 @@
    "language": "TypeScript",
    "category": "auth",
    "commit": "b924272f29192e12926b5414546f7c5bfcc9579d",
-   "fetch_seconds": 0.8,
+   "fetch_seconds": 0.72,
    "files_scanned": 70,
    "lines_scanned": 5124,
    "policies": {
     "nist-default": {
-     "seconds": 0.97,
+     "seconds": 0.72,
      "findings": 144,
      "ranked": 0,
      "hndl": 0,
@@ -3030,7 +3030,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 0.89,
+     "seconds": 0.79,
      "findings": 144,
      "ranked": 0,
      "hndl": 0,
@@ -3071,12 +3071,12 @@
    "language": "TypeScript",
    "category": "http-client",
    "commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
-   "fetch_seconds": 1.35,
+   "fetch_seconds": 1.22,
    "files_scanned": 311,
    "lines_scanned": 59551,
    "policies": {
     "nist-default": {
-     "seconds": 5.15,
+     "seconds": 4.01,
      "findings": 79,
      "ranked": 2,
      "hndl": 2,
@@ -3110,7 +3110,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 5.53,
+     "seconds": 4.25,
      "findings": 79,
      "ranked": 2,
      "hndl": 2,
@@ -3151,12 +3151,12 @@
    "language": "TypeScript",
    "category": "auth",
    "commit": "217018dbc46dcd4118dd6f2c60c8d97010c587f8",
-   "fetch_seconds": 1.0,
+   "fetch_seconds": 0.9,
    "files_scanned": 38,
    "lines_scanned": 9400,
    "policies": {
     "nist-default": {
-     "seconds": 0.85,
+     "seconds": 0.65,
      "findings": 0,
      "ranked": 0,
      "hndl": 0,
@@ -3190,7 +3190,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 0.8,
+     "seconds": 0.66,
      "findings": 0,
      "ranked": 0,
      "hndl": 0,
@@ -3231,12 +3231,12 @@
    "language": "TypeScript",
    "category": "ssh",
    "commit": "5b50c54565fd3363d7f62a00a94107b0fd234dea",
-   "fetch_seconds": 0.96,
+   "fetch_seconds": 0.89,
    "files_scanned": 76,
    "lines_scanned": 30420,
    "policies": {
     "nist-default": {
-     "seconds": 3.45,
+     "seconds": 2.69,
      "findings": 222,
      "ranked": 86,
      "hndl": 73,
@@ -3272,7 +3272,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.81,
+     "seconds": 2.61,
      "findings": 222,
      "ranked": 86,
      "hndl": 73,
@@ -3317,12 +3317,12 @@
    "language": "TypeScript",
    "category": "auth",
    "commit": "a1a16a5a7780488c7449feece410033f445d0b31",
-   "fetch_seconds": 2.53,
+   "fetch_seconds": 1.72,
    "files_scanned": 698,
    "lines_scanned": 80119,
    "policies": {
     "nist-default": {
-     "seconds": 4.48,
+     "seconds": 2.71,
      "findings": 27,
      "ranked": 9,
      "hndl": 0,
@@ -3356,7 +3356,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 5.0,
+     "seconds": 3.29,
      "findings": 27,
      "ranked": 9,
      "hndl": 0,
@@ -3397,12 +3397,12 @@
    "language": "TypeScript",
    "category": "http-client",
    "commit": "3f77db5273662f2e50796c5cb58f8352e2d8ad98",
-   "fetch_seconds": 1.76,
+   "fetch_seconds": 1.36,
    "files_scanned": 831,
    "lines_scanned": 192010,
    "policies": {
     "nist-default": {
-     "seconds": 16.21,
+     "seconds": 10.71,
      "findings": 306,
      "ranked": 6,
      "hndl": 6,
@@ -3436,7 +3436,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 15.76,
+     "seconds": 10.65,
      "findings": 306,
      "ranked": 6,
      "hndl": 6,
@@ -3477,12 +3477,12 @@
    "language": "TypeScript",
    "category": "auth",
    "commit": "58bb92ae61193d83eb6cb7dc4a538b435d9eb822",
-   "fetch_seconds": 1.14,
+   "fetch_seconds": 1.03,
    "files_scanned": 159,
    "lines_scanned": 27680,
    "policies": {
     "nist-default": {
-     "seconds": 3.2,
+     "seconds": 1.97,
      "findings": 724,
      "ranked": 10,
      "hndl": 4,
@@ -3518,7 +3518,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 3.46,
+     "seconds": 2.37,
      "findings": 724,
      "ranked": 10,
      "hndl": 4,
@@ -3564,12 +3564,12 @@
    "language": "TypeScript",
    "category": "auth",
    "commit": "0aff2a7d24eaa83c85ce71cfc3c343fd5ed0fc97",
-   "fetch_seconds": 1.02,
+   "fetch_seconds": 0.94,
    "files_scanned": 141,
    "lines_scanned": 16399,
    "policies": {
     "nist-default": {
-     "seconds": 1.53,
+     "seconds": 0.99,
      "findings": 256,
      "ranked": 27,
      "hndl": 4,
@@ -3603,7 +3603,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 1.59,
+     "seconds": 1.01,
      "findings": 256,
      "ranked": 27,
      "hndl": 4,
@@ -3644,12 +3644,12 @@
    "language": "TypeScript",
    "category": "crypto-library",
    "commit": "e42fb67255ac0bccfa051276b9b7c00e9bfa7037",
-   "fetch_seconds": 2.17,
+   "fetch_seconds": 1.62,
    "files_scanned": 86,
    "lines_scanned": 40437,
    "policies": {
     "nist-default": {
-     "seconds": 5.64,
+     "seconds": 3.97,
      "findings": 1144,
      "ranked": 53,
      "hndl": 6,
@@ -3683,7 +3683,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 6.23,
+     "seconds": 4.21,
      "findings": 1144,
      "ranked": 53,
      "hndl": 6,
@@ -3724,12 +3724,12 @@
    "language": "TypeScript",
    "category": "http-client",
    "commit": "4167819633e1f340d1279e35a9996676dcbbc35f",
-   "fetch_seconds": 1.27,
+   "fetch_seconds": 0.95,
    "files_scanned": 187,
    "lines_scanned": 83382,
    "policies": {
     "nist-default": {
-     "seconds": 8.22,
+     "seconds": 5.78,
      "findings": 211,
      "ranked": 12,
      "hndl": 12,
@@ -3763,7 +3763,7 @@
      "disallowed_parameter_sets": {}
     },
     "cnsa-2.0": {
-     "seconds": 7.66,
+     "seconds": 5.17,
      "findings": 211,
      "ranked": 12,
      "hndl": 12,
