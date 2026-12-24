@@ -513,9 +513,10 @@ class Orchestrator:
             # Roadmap 3.3, on the pristine copy and before any model call (preflight included): a declared limit
             # in the item's directory the hybrid artifact cannot fit. Read before the patch, so a patch that only
             # widens a schema file cannot pass it: the deployed schema or protocol is not migrated by that edit.
-            over = size_budget.check(tree, works[it.id].directory, works[it.id].policy.rule)
+            pol = works[it.id].policy
+            over = size_budget.check(tree, works[it.id].directory, pol.rule, level=pol.security_level)
             if over:
-                it.verdict = "HOLD - " + size_budget.hold_reason(over)
+                it.verdict = "HOLD - " + size_budget.hold_reason(over, level=pol.security_level)
                 it.to("HOLD", f"size budget: {len(over)} limit(s)")
                 continue
             # Layer 1 (aegis/mode_equivalence.py), also pristine and pre-model: a key-agreement item whose files use
@@ -907,7 +908,8 @@ class Orchestrator:
                                allowed_paths=w.allowed_paths, allowed_dependencies=ALLOWED_DEPS.get(w.language, ()),
                                feedback=feedback, examples=(CodeFile(ex_path, ex_src),),
                                rollout=self._rollout_info(tree, w, it),
-                               size_assumptions=tuple(size_budget.assumption_sites(tree, w.directory, w.policy.rule)),
+                               size_assumptions=tuple(size_budget.assumption_sites(tree, w.directory, w.policy.rule,
+                                                                                   level=w.policy.security_level)),
                                **_sites(guard, w))
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_patch, req)
             if hold:

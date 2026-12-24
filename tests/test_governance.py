@@ -68,7 +68,20 @@ def test_fleet_commits_carry_the_trailer(tmp_path):
     assert ADVISORY_TRAILER == "Advisory-Generated: true" and trailers == "true"
 
 
-def test_dependency_manifest_is_current():
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "gen-dependency-manifest.py"), "--check"],
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
+def test_dependency_manifest_covers_the_lockfiles_and_is_deterministic():
+    """The manifest is generated (CI artifact, release asset), never committed: it lists every crates.io package in
+    core/Cargo.lock with its checksum and every pin in requirements.txt, byte-identically across runs."""
+    import tomllib
+    gen = [sys.executable, os.path.join(ROOT, "scripts", "gen-dependency-manifest.py")]
+    a = subprocess.run(gen, capture_output=True, text=True, check=True).stdout
+    assert a == subprocess.run(gen, capture_output=True, text=True, check=True).stdout
+    with open(os.path.join(ROOT, "core", "Cargo.lock"), "rb") as f:
+        for p in tomllib.load(f)["package"]:
+            if "source" in p:
+                assert f"| `{p['name']}` | {p['version']} | `{p['checksum']}` |" in a, p["name"]
+    with open(os.path.join(ROOT, "requirements.txt")) as f:
+        for ln in f:
+            if ln.strip() and not ln.lstrip().startswith("#"):
+                assert f"| `{ln.strip()}` |" in a, ln.strip()
+    assert not os.path.exists(os.path.join(ROOT, "docs", "audit", "DEPENDENCY-MANIFEST.md")), \
+        "generated, not committed: a committed copy goes stale on every lockfile bump"
