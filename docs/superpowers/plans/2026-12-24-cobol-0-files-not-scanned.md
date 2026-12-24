@@ -122,6 +122,13 @@ def test_cli_and_report_say_so(tmp_path, capsys):
 - [ ] **Step 7: Document** the block in `docs/SCANNER-EVIDENCE.md`, including that `SKIP_DIRS` folders are not counted. Write both fragments; run `python tools/changelog.py check`.
 - [ ] **Step 8: Commit** `feat(scanner): report source files that were not scanned`.
 
+**Amended after the whole-branch review (these replace the narrower wording above):**
+
+- The extension list also holds `.ipynb .pyw .pyx .jsp .ksh .zsh .psm1 .bat .cmd .sql .cshtml .phtml .erb .gradle .vbs .fsx .tcl .f95 .for .inl .ipp .c++ .cu .sqc .pc .clist .bms`.
+- A file that was read but not examined is counted too: one with a UTF-16 mark or NUL bytes, and one over the parser's size limit that has a line the pattern pass skips. It is still scanned as before, so it can appear in both counts and no finding changes.
+- A scan that read no file says so on its own line and names the folders it never enters.
+- The dashboard, the CBOM and the SARIF file carry the count as well as the inventory.
+
 ### Task 3: Regenerate the open-source benchmark
 
 **Files:**
