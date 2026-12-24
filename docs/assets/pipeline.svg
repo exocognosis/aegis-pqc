@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-labelledby="t d" font-family="'Times New Roman',Times,'Liberation Serif',serif" fill="#000">
+<title id="t">Aegis-PQC pipeline</title>
+<desc id="d">Discovery: scan, rank and plan, producing CBOM, SARIF and a migration plan. Optional remediation: propose, apply, test, mutation gate and attest, or HOLD. Assurance: offline verification and re-anchoring of long-lived records.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 1 L10 5 L0 9 z"/></marker></defs>
+<rect width="900" height="640" fill="#fff"/>
+<rect x="20" y="12" width="860" height="150" fill="#f6f6f6" stroke="#666" stroke-width="0.8"/>
+<text x="32" y="32" font-size="14" text-anchor="start" font-weight="normal" font-style="italic">(a) Discovery: deterministic, read-only, no model</text>
+<rect x="35" y="46" width="138" height="102" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<text x="104" y="78.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">Source code</text>
+<text x="104" y="97.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">Python, Go, Rust,</text>
+<text x="104" y="113.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">JS/TS, Java, C/C++</text>
+<text x="104" y="129.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">(never modified)</text>
+<rect x="203" y="46" width="138" height="102" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="272" y="78.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">1. Scan</text>
+<text x="272" y="97.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">line rules, plus</text>
+<text x="272" y="113.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">AST / tree-sitter</text>
+<text x="272" y="129.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">binding</text>
+<rect x="371" y="46" width="138" height="102" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="440" y="78.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">2. Rank</text>
+<text x="440" y="97.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">HNDL: decrypt later</text>
+<text x="440" y="113.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">TNFL: forge later</text>
+<text x="440" y="129.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">P0, P1, ...</text>
+<rect x="539" y="46" width="138" height="102" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="608" y="78.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">3. Plan</text>
+<text x="608" y="97.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">map to FIPS 203,</text>
+<text x="608" y="113.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">204, 205; hybrid</text>
+<text x="608" y="129.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">during transition</text>
+<rect x="707" y="46" width="138" height="102" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<text x="776" y="78.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">Reports</text>
+<text x="776" y="97.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">CycloneDX CBOM</text>
+<text x="776" y="113.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">SARIF 2.1.0</text>
+<text x="776" y="129.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">migration plan</text>
+<polyline points="173,97 202,97" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="341,97 370,97" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="509,97 538,97" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="677,97 706,97" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="20" y="196" width="860" height="256" fill="#f6f6f6" stroke="#666" stroke-width="0.8"/>
+<text x="120" y="216" font-size="14" text-anchor="start" font-weight="normal" font-style="italic">(b) Remediation (optional): the model proposes, deterministic code decides</text>
+<polyline points="608,148 608,179 104,179 104,229" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="35" y="230" width="138" height="118" fill="#fff" stroke="#000" stroke-width="1.2" stroke-dasharray="6 3"/>
+<text x="104" y="270.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">4. Propose</text>
+<text x="104" y="289.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">template first,</text>
+<text x="104" y="305.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">else a model;</text>
+<text x="104" y="321.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">output untrusted</text>
+<rect x="203" y="230" width="138" height="118" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="272" y="270.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">5. Apply</text>
+<text x="272" y="289.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">allowed paths only;</text>
+<text x="272" y="305.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">existing tests and</text>
+<text x="272" y="321.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">CI are locked</text>
+<rect x="371" y="230" width="138" height="118" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="440" y="270.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">6. Test</text>
+<text x="440" y="289.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">no-network sandbox;</text>
+<text x="440" y="305.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">new tests must fail</text>
+<text x="440" y="321.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">on the old code</text>
+<rect x="539" y="230" width="138" height="118" fill="#fff" stroke="#000" stroke-width="2.2"/>
+<text x="608" y="270.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">7. Mutation gate</text>
+<text x="608" y="289.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">weaken the PQC path;</text>
+<text x="608" y="305.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">tests must kill</text>
+<text x="608" y="321.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">100% of mutants</text>
+<rect x="707" y="230" width="138" height="118" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="776" y="270.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">8. Attest</text>
+<text x="776" y="289.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">ML-DSA-65 signature</text>
+<text x="776" y="305.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">over the whole bundle;</text>
+<text x="776" y="321.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">verdict SHIP</text>
+<polyline points="173,289 202,289" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="341,289 370,289" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="509,289 538,289" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="677,289 706,289" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="692.0" y="282" font-size="12.5" text-anchor="middle" font-weight="normal" font-style="italic">pass</text>
+<polyline points="272,348 272,408" fill="none" stroke="#000" stroke-width="1.2"/>
+<polyline points="440,348 440,408" fill="none" stroke="#000" stroke-width="1.2"/>
+<polyline points="608,348 608,408" fill="none" stroke="#000" stroke-width="1.2"/>
+<polyline points="608,408 104,408 104,349" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<polyline points="608,408 706,408" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<text x="188.0" y="425" font-size="12.5" text-anchor="middle" font-weight="normal" font-style="italic">fail: retry with feedback</text>
+<text x="657.5" y="425" font-size="12.5" text-anchor="middle" font-weight="normal" font-style="italic">cannot pass</text>
+<rect x="707" y="378" width="138" height="60" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="776" y="405.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">HOLD</text>
+<text x="776" y="424.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">reason recorded</text>
+<rect x="20" y="486" width="860" height="142" fill="#f6f6f6" stroke="#666" stroke-width="0.8"/>
+<text x="32" y="506" font-size="14" text-anchor="start" font-weight="normal" font-style="italic">(c) Assurance: offline verification and long-lived evidence</text>
+<polyline points="845,289 863,289 863,567 846,567" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="707" y="520" width="138" height="94" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="776" y="548.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">9. Verify</text>
+<text x="776" y="567.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">standalone verifier,</text>
+<text x="776" y="583.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">pinned signer key,</text>
+<text x="776" y="599.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">relying-party policy</text>
+<rect x="539" y="520" width="138" height="94" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<text x="608" y="556.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">Relying party</text>
+<text x="608" y="575.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">VERIFIED</text>
+<text x="608" y="591.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">or FAILED</text>
+<polyline points="707,567 678,567" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="35" y="520" width="138" height="94" fill="#fff" stroke="#000" stroke-width="0.8"/>
+<text x="104" y="556.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">Signed records</text>
+<text x="104" y="575.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">logs, SBOMs,</text>
+<text x="104" y="591.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">releases</text>
+<rect x="203" y="520" width="138" height="94" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="272" y="548.0" font-size="14.5" text-anchor="middle" font-weight="bold" font-style="normal">10. Re-anchor</text>
+<text x="272" y="567.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">countersign with</text>
+<text x="272" y="583.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">ML-DSA-65 and</text>
+<text x="272" y="599.0" font-size="13" text-anchor="middle" font-weight="normal" font-style="normal">SLH-DSA</text>
+<polyline points="173,567 202,567" fill="none" stroke="#000" stroke-width="1.2" marker-end="url(#a)"/>
+</svg>

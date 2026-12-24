@@ -16,6 +16,19 @@
 
 ---
 
+<a id="fig-1"></a>
+
+<div align="center">
+
+![Block diagram of the Aegis-PQC pipeline in three panels: discovery (scan, rank, plan), optional remediation (propose, apply, test, mutation gate, attest or hold), and assurance (verify, re-anchor)](docs/assets/pipeline.svg)
+
+</div>
+
+**Fig. 1.** The Aegis-PQC pipeline. (a) Discovery inventories cryptography and never edits the scanned code. (b) Remediation, shown for
+`aegis remediate`, is optional; the dashed block is untrusted, and the heavy block is the gate, where the tests must catch every
+non-equivalent mutant. (c) Anyone can verify a signed bundle offline, and existing signed records can be re-anchored under
+post-quantum signatures. HNDL: harvest now, decrypt later. TNFL: trust now, forge later.
+
 ## Verify a demo
 
 An external coding agent migrated a real open-source repository,
@@ -196,15 +209,8 @@ Details, data handling and limits: [docs/INFERENCE.md](docs/INFERENCE.md).
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Scan<br/>rules + AST binding] --> B[Plan<br/>HNDL / TNFL ranking]
-    B --> C[Refactor<br/>template or model,<br/>hybrid, same API]
-    C --> D[Differential tests<br/>vs. original]
-    D --> E{Mutation gate<br/>100% kill?}
-    E -- yes --> F[Signed bundle<br/>verdict SHIP]
-    E -- no --> G[HOLD]
-```
+[Fig. 1](#fig-1) shows the full pipeline. The tables below cover what it ranks, which standards it maps to and which
+migrations it supports.
 
 ### Two risk axes
 
