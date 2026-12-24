@@ -9,16 +9,16 @@
 | View | Findings | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|---|
 | inventory | 441 | 311 | 130 | 44 | 0.71 | 0.88 |
-| confirmed | 343 | 310 | 33 | 45 | 0.90 | 0.87 |
+| confirmed | 333 | 309 | 24 | 46 | 0.93 | 0.87 |
 
-**Held-out corpus** `bench/scanner-heldout` (digest `b2fc3bc1889d76cf`), 337 labelled positives, written by a separate agent without access to the development corpus or the scanner source (see its README). The development corpus above is the one detectors are tuned against; the held-out numbers are the independent ones.
+**Held-out corpus** `bench/scanner-heldout` (digest `b2fc3bc1889d76cf`), 337 labelled positives, written by a separate agent without access to the development corpus or the scanner source (see its README). The development corpus above is the one detectors are tuned against; the held-out numbers were independent up to 0.94 / 0.83 (2026-12-20). The `name_only` check added on 2026-12-21 was written after its author had seen held-out lines and labels, and they informed its rules, so the current held-out numbers are not independent for that step. A new unseen corpus is needed.
 
 | View | Findings | TP | FP | FN | Precision | Recall |
 |---|---|---|---|---|---|---|
 | inventory (held-out) | 327 | 284 | 43 | 53 | 0.87 | 0.84 |
-| confirmed (held-out) | 297 | 280 | 17 | 57 | 0.94 | 0.83 |
+| confirmed (held-out) | 291 | 278 | 13 | 59 | 0.96 | 0.82 |
 
-Findings on lines the labeller marked `null` (unsure: HS256 calls, multi-purpose manifests, algorithm names known only from a variable's type) are excluded from scoring: 55 (inventory) and 45 (confirmed). Counting every one of them as a false positive, the confirmed precision lower bound is 0.82.
+Findings on lines the labeller marked `null` (unsure: HS256 calls, multi-purpose manifests, algorithm names known only from a variable's type) are excluded from scoring: 54 (inventory) and 40 (confirmed). Counting every one of them as a false positive, the confirmed precision lower bound is 0.84.
 
 Per rule, confirmed view (development corpus):
 
@@ -29,11 +29,11 @@ Per rule, confirmed view (development corpus):
 | ECDH_X25519 | 23 | 23 | 0 | 4 | 1.00 | 0.85 |
 | ECDSA | 35 | 33 | 2 | 1 | 0.94 | 0.97 |
 | ED25519 | 31 | 27 | 4 | 3 | 0.87 | 0.90 |
-| JWT_CLASSICAL | 37 | 34 | 3 | 4 | 0.92 | 0.89 |
+| JWT_CLASSICAL | 36 | 33 | 3 | 5 | 0.92 | 0.87 |
 | RSA_KEYGEN | 56 | 54 | 2 | 16 | 0.96 | 0.77 |
 | SHA1_MD5 | 38 | 38 | 0 | 1 | 1.00 | 0.97 |
-| TLS_CLASSICAL | 57 | 41 | 16 | 9 | 0.72 | 0.82 |
-| X509 | 30 | 28 | 2 | 5 | 0.93 | 0.85 |
+| TLS_CLASSICAL | 49 | 41 | 8 | 9 | 0.84 | 0.82 |
+| X509 | 29 | 28 | 1 | 5 | 0.97 | 0.85 |
 
 ## Remediation: reference replay over the qualification fixtures
 

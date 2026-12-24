@@ -5,14 +5,14 @@ import types
 import pytest
 
 from aegis import levels
-from aegis.go_template import HYBRID_GO
+from aegis.go_template import HYBRID_GO, HYBRID_GO_CIRCL, HYBRID_KEX_GO
 from aegis.hybrid_template import HYBRID_SIGNER
 from aegis.kex_template import HYBRID_KEX
 from aegis.remediate import rule_first
 from aegis.remediate.workitems import POLICIES, policy_definition, policy_sha3
-from aegis.rs_template import HYBRID_RS
+from aegis.rs_template import HYBRID_RS, HYBRID_RS_AWSLC
 
-ALL = (HYBRID_SIGNER, HYBRID_KEX, HYBRID_GO, HYBRID_RS)
+ALL = (HYBRID_SIGNER, HYBRID_KEX, HYBRID_GO, HYBRID_GO_CIRCL, HYBRID_KEX_GO, HYBRID_RS, HYBRID_RS_AWSLC)
 
 
 def _load(tmp_path, name, src):
@@ -46,7 +46,8 @@ def test_render_names_and_sizes(level, dsa, kem, sig):
         assert "768" not in "".join(x for x in ("ml_kem_768", "ML-KEM-768") if x in out)
     assert f"_ML_SIG_LEN = {sig}" in levels.render(HYBRID_SIGNER, level)
     assert f"[u8; {sig}]" in levels.render(HYBRID_RS, level)
-    assert f"mldsa{dsa}" in levels.render(HYBRID_GO, level)
+    assert f"mldsa.MLDSA{dsa}()" in levels.render(HYBRID_GO, level)
+    assert f"mldsa{dsa}." in levels.render(HYBRID_GO_CIRCL, level)
     k = levels.render(HYBRID_KEX, level)
     assert f"ml_kem_{kem}" in k and "X-Wing-style ordering" in k
     assert levels.algorithms(level) == {"signature": f"ML-DSA-{dsa}", "kem": f"ML-KEM-{kem}"}

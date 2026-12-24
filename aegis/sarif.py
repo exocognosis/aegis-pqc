@@ -16,7 +16,7 @@ INFO_URI = "https://github.com/exocognosis/aegis-pqc"
 
 
 def _level(f: dict) -> str:
-    if not is_confirmed(f) or "test" in f.get("context_flags", ()):
+    if not is_confirmed(f) or {"test", "test_like"} & set(f.get("context_flags", ())):
         return "note"
     return "error" if f.get("severity", 0) >= 8 else "warning"
 

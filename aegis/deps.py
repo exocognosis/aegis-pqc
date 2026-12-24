@@ -918,6 +918,27 @@ def missing_dependencies(language: str, tree: str, declared: list[dict]) -> list
     return out
 
 
+_GO_LINE = re.compile(r"(?m)^go[ \t]+(\d+)\.(\d+)(?:\.(\d+))?(?=[ \t]*(?://.*)?$)")
+
+
+def raise_go_directive_text(gomod: str, version: str) -> str | None:
+    """go.mod text with its `go` directive raised to `version`, or None when it is already there (or has none)."""
+    m = _GO_LINE.search(gomod)
+    if not m or tuple(int(x or 0) for x in m.groups()) >= tuple(map(int, version.split("."))):
+        return None
+    return gomod[:m.start()] + f"go {version}" + gomod[m.end():]
+
+
+def raise_go_directive(tree: str, version: str | None):
+    """(before, after, version) for the go.mod at the root of `tree`, or None when nothing has to change."""
+    p = os.path.join(tree, "go.mod")
+    if not version or not os.path.isfile(p) or os.path.islink(p):
+        return None
+    before = _read(tree, "go.mod").decode("utf-8", "replace")
+    after = raise_go_directive_text(before, version)
+    return (before, after, version) if after else None
+
+
 def _go_version(v: str) -> str:
     v = str(v).strip()
     if re.fullmatch(r"\d+\.\d+\.\d+.*", v):

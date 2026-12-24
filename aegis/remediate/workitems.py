@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from .. import levels, providers
 from ..findings import is_test_path as _is_test_path
 from ..suppress import silenced
-from ..go_template import HYBRID_GO
+from ..go_template import HYBRID_GO, HYBRID_KEX_GO
 from ..hybrid_template import HYBRID_SIGNER
 from ..kex_template import HYBRID_KEX
 from ..rs_template import HYBRID_RS
@@ -73,19 +73,16 @@ class Policy:
     # NIST security level of the output (aegis/levels.py). Policies are written at L3; at_level renders the task
     # and examples for another level and keeps the id, so scope files still name the policy.
     security_level: str = levels.DEFAULT
-    # Python crypto provider of the output (aegis/providers.py): pqcrypto (default) or openssl.
+    # Crypto backends of the output off the per-language defaults (aegis/providers.py).
     crypto_provider: str = providers.DEFAULT
 
     def at_level(self, level: str, provider: str = providers.DEFAULT) -> "Policy":
-        if levels.check(level) == self.security_level and providers.check(provider) == self.crypto_provider:
+        provider = providers.check(provider)
+        if levels.check(level) == self.security_level and provider == self.crypto_provider:
             return self
-
-        def ex(lang, src):
-            src = levels.render(src, level)
-            return providers.render(src, provider) if lang == "Python" else src
         return replace(self, task=levels.render(self.task, level) + providers.task_note(provider),
                        security_level=level, crypto_provider=provider,
-                       examples={k: (path, ex(k, src)) for k, (path, src) in self.examples.items()})
+                       examples={k: (path, providers.source(k, src, level, provider)) for k, (path, src) in self.examples.items()})
 
     @property
     def accepted_rules(self) -> tuple:
@@ -137,6 +134,17 @@ POLICIES = (
                        "pyca/cryptography X25519: import of the x25519 module or use of "
                        "X25519PrivateKey / X25519PublicKey",
                        _PY_X_IMPORT + r"|\b(?:x25519\.)?X25519(?:PrivateKey|PublicKey)\b"),
+           )),
+    # Go has its own X25519 policy: a language added to the Python one would change that policy's signed hash.
+    Policy("X25519 -> HYBRID-X25519-MLKEM768 (Go)", "ECDH_X25519",
+           "Migrate X25519 key agreement to hybrid X25519 + ML-KEM-768 (FIPS 203) with the standard library's "
+           "crypto/mlkem: both secrets feed one combiner that also binds the ephemeral and recipient keys; remove the "
+           "classical-only path; preserve the rest of the public API; persist the ML-KEM-768 seed the same way the "
+           "X25519 key is persisted.",
+           {"Go": ("example/hybrid_kex.go", HYBRID_KEX_GO)},
+           patterns=(
+               Pattern("GO-X25519-001", "Go", "Go standard library crypto/ecdh on X25519: ecdh.X25519() (the NIST curves are not covered)",
+                       r"\becdh\.X25519\(\)"),
            )),
     Policy("RSA -> HYBRID-RSA-MLDSA65", "RSA_KEYGEN",
            "Migrate RSA signing and verification to hybrid RSA + ML-DSA-65 (FIPS 204) through the rollout helper: "
@@ -223,9 +231,14 @@ def plan(inventory: dict, security_level: str = levels.DEFAULT,
     levels.check(security_level); providers.check(crypto_provider)
     groups: dict[tuple, dict] = {}
     unplanned = []
-    by_rule = {r: p for p in POLICIES for r in p.accepted_rules}
+    by_rule = {}
+    for p in POLICIES:
+        for r in p.accepted_rules:
+            by_rule.setdefault(r, []).append(p)
     for f in inventory["findings"]:
-        pol = by_rule.get(f["rule"])
+        # The policy written for this language, else the rule's first one (whose preconditions then HOLD the item).
+        pols = by_rule.get(f["rule"], [])
+        pol = next((p for p in pols if f["language"] in p.languages), pols[0] if pols else None)
         flags = set(f.get("context_flags", ()))
         reason = silenced(f) or ("not code: dependency manifest, TLS configuration or PEM object (inventoried, "
                                  "migrated through code and deployment changes)" if "non_code" in flags else
@@ -246,7 +259,13 @@ def plan(inventory: dict, security_level: str = levels.DEFAULT,
             g["ids"].add(f["id"])
     items = []
     for (pid, lang, d), g in sorted(groups.items()):
-        pol = policy_by_id(pid).at_level(security_level, crypto_provider)
+        try:
+            pol = policy_by_id(pid).at_level(security_level, crypto_provider)
+        except ValueError as e:  # e.g. no ML-KEM-512 in the chosen library
+            by_id = {f.get("id"): f for f in inventory["findings"]}
+            unplanned += [{"id": i, "rule": by_id[i]["rule"], "file": by_id[i]["file"], "line": by_id[i]["line"],
+                           "reason": str(e)} for i in sorted(g["ids"])]
+            continue
         digest = hashlib.sha3_256(f"{pid}|{lang}|{d}".encode()).hexdigest()[:8]
         items.append(WorkItem(f"wi-{digest}", pol, lang, d, tuple(sorted(g["files"])), tuple(sorted(g["ids"]))))
     return items, unplanned

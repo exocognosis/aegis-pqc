@@ -53,6 +53,8 @@ def _fleet_section(fs):
 
 
 def build_dashboard(inventory, plan_steps, cbom, root, name, fleet_status=None):
+    from .cbom import locations, summary
+    totals=summary(cbom)
     inv=inventory; done=_progress(root, plan_steps)
     total_steps=len(plan_steps); done_steps=sum(1 for s in plan_steps if s["algorithm"] in done)
     pct=int(100*done_steps/total_steps) if total_steps else 0
@@ -62,7 +64,7 @@ def build_dashboard(inventory, plan_steps, cbom, root, name, fleet_status=None):
     rows=""
     for c in cbom["components"]:
         props={p["name"]:p["value"] for p in c["properties"]}
-        locs="<br>".join(H.escape(l) for l in c["evidence"]["locations"][:6]) + ("<br>..." if len(c["evidence"]["locations"])>6 else "")
+        sites=locations(c); locs="<br>".join(H.escape(l) for l in sites[:6]) + ("<br>..." if len(sites)>6 else "")
         status = "Migrated" if c["name"] in done else "Classical - migration required"
         rows+=f'<tr><td><b>{H.escape(c["name"])}</b><br><span class="mut">{H.escape(props["aegis:risk-axes"])}</span></td><td>{H.escape(props["aegis:transition-target"])}</td><td>{H.escape(props["aegis:standard"])}</td><td class="loc">{locs}</td><td>{status}</td></tr>'
     order=""
@@ -92,7 +94,7 @@ td,th{{padding:9px 11px;border-bottom:1px solid #21262d;font-size:13px;vertical-
 <h1>Aegis-PQC Migration Dashboard</h1>
 <div class="mut">{H.escape(name)} | Generated {ts} | {H.escape(coverage_line())}</div>
 <div class="cards">
-{card("Crypto assets (CBOM)", cbom['summary']['assets'], f"{cbom['summary']['locations']} locations")}
+{card("Crypto assets (CBOM)", totals['assets'], f"{totals['locations']} locations")}
 {card("HNDL exposures", inv['hndl_exposures'], "harvest now, decrypt later")}
 {card("TNFL exposures", inv.get('tnfl_exposures',0), f"{inv.get('tnfl_long_lived',0)} long-lived")}
 {card("P0 items", sum(1 for s in plan_steps if s['priority'].startswith('P0')), "act before the 2030 deprecation")}

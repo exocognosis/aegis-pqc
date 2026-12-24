@@ -273,7 +273,7 @@ Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a
   - Schemas in `core/schemas/` (`README.md` pins each file's SHA-256 and the source commit): CycloneDX `bom-1.6.schema.json`, `spdx.schema.json` and `jsf-0.82.schema.json` from tag 1.6.2, and the OASIS SARIF 2.1.0 schema.
   - `$ref`s resolve from a local registry, and any fetch raises. A negative case proves the validator is not vacuous.
   - Results: the Core's CBOM and SARIF are valid, and so is the Python plane's SARIF.
-  - **Pre-existing defect found:** the Python plane's `aegis/cbom.py` is *not* valid CycloneDX 1.6. It has a top-level `summary`, uses the rule category as `primitive`, sets `executionEnvironment: "software"` and has `evidence.locations`. It is recorded as a strict xfail; fixing it is a follow-up.
+  - **Pre-existing defect found:** the Python plane's `aegis/cbom.py` is *not* valid CycloneDX 1.6. It has a top-level `summary`, uses the rule category as `primitive`, sets `executionEnvironment: "software"` and has `evidence.locations`. It is recorded as a strict xfail; fixing it is a follow-up. *(Fixed 2026-12-21; the test marker is gone.)*
   - Each plane's own tests cover its detection; there is no Core-vs-Python location comparison here. The Python plane flags different lines because of its confidence and context model.
 - **Signing hook** (`aegis_export::dsse`; `aegis-core dsse-pae` and `aegis-core dsse-envelope`).
   - The PAE is DSSE v1, with a spec known-answer test. The base64 is RFC 4648, with the §10 test vectors.
@@ -301,5 +301,5 @@ Not covered in Phase 2: IKEv2/IPsec probing (Phase 2b, D3; delivered in §10); a
 - No hardware signing.
 - No signature verification in the Core (Phase 1b).
 - No CMVP lookup.
-- The Python CBOM is not schema-valid (pre-existing).
+- ~~The Python CBOM is not schema-valid (pre-existing).~~ Fixed 2026-12-21.
 - CODEOWNERS and branch protection are not enabled.

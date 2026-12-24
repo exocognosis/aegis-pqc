@@ -38,7 +38,7 @@ def test_new_policies_registered():
     for p in (rsa, ecdsa):
         assert p.forbidden_flags == DEFAULT_FLAGS + NEW_FLAGS
         assert "ML-DSA-65" in p.task and "rollout helper" in p.task
-    assert len({p.id for p in POLICIES}) == len(POLICIES) == 4
+    assert len({p.id for p in POLICIES}) == len(POLICIES) == 5  # Ed25519, X25519, X25519 (Go), RSA, ECDSA
 
 
 @pytest.mark.parametrize("text,rsa,ecdsa", [
@@ -63,11 +63,12 @@ def test_patterns_match_design_list(text, rsa, ecdsa):
 
 
 def test_existing_policy_hashes_frozen():
-    """Ed25519 values from main after #90 (domain-separated hybrids); X25519 from base 9a894e4. The RSA/ECDSA policies must not move them."""
+    """Ed25519 values from main after #90 (domain-separated hybrids); X25519 from base 9a894e4. The RSA/ECDSA policies must not move them.
+    Go moved once since: its template became the standard library's crypto/mldsa (changes/go-stdlib-default.changed.md)."""
     ed, x = policy_by_id(ED_ID), policy_by_id(X_ID)
     assert policy_sha3(ed, "Python", "staged") == "5a884fb98a9251c21833e7e7a4b81d331257fa75bbbd1f56ad0790a47489dead"
     assert policy_sha3(ed, "Python", "cutover") == "664e822cf44a93ded7f75060bb87cee6f2f2dc988baf6bddf540d4c009362830"
-    assert policy_sha3(ed, "Go") == "fac9f9a99052fc96a5c4579b37ba22d5523a66c985c8120df78d215aba29112e"
+    assert policy_sha3(ed, "Go") == "d15251dc1aec121777b37585c489cd17f90730b6e8f6a062a13d6b58c8c7881d"
     assert policy_sha3(ed, "Rust") == "29bedb650372908851cddb50d65e77c33cfbce58aabc1d2cef01aaf9a62049e0"
     assert policy_sha3(x, "Python") == "27a7358d528d401c49cd6239a5d8e87999a66ff5ff0b954a5a346f2c84b2b69d"
 

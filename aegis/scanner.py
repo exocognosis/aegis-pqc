@@ -1,5 +1,5 @@
 import os, re, json, hashlib
-from . import __version__, noncode, suppress
+from . import __version__, noncode, policy_profile, suppress
 from .context import attach_call_context
 from .findings import CONFIDENCE_THRESHOLD, annotate, call_arg_mask, classify, pqc_present, ranked
 from .rules import RULES, LANGUAGES, SKIP_DIRS, TNFL_BASE, TNFL_LONG_LIVED
@@ -27,9 +27,12 @@ def _winning_rule(line, row, args=frozenset()):
     return None
 
 
-def scan_path(root, suppressions=None, baseline=None):
+def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFAULT):
     """suppressions: a suppression file path (default: <root>/.aegis/suppressions.json if present).
-    baseline: a previous inventory or baseline file whose findings are accepted known findings."""
+    baseline: a previous inventory or baseline file whose findings are accepted known findings.
+    policy: compliance profile (aegis/policy_profile.py). Off the default the inventory gains a `policy` block that
+    lists post-quantum parameter sets the profile rejects; the default inventory is unchanged."""
+    policy_profile.check(policy)
     findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -107,7 +110,11 @@ def scan_path(root, suppressions=None, baseline=None):
     rk=ranked(findings); confirmed=sum(1 for f in findings if f["confidence"]>=CONFIDENCE_THRESHOLD)
     # "root" is "." on purpose: the inventory is hashed into the signed bundle, so it must not record the local
     # directory the scan ran in (usernames, internal folder names). Callers that need the real path already have it.
-    return {"tool":"aegis-pqc","version":__version__,"root":".",
+    pol={}
+    if policy!=policy_profile.DEFAULT:
+        pol={"policy":policy_profile.evaluate(policy_profile.usage(cache), policy)}
+        for f in findings: f["replacement"]=policy_profile.render(f["replacement"], policy)
+    return {"tool":"aegis-pqc","version":__version__,"root":".",**pol,
       "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),
       "confirmed_count":confirmed,"needs_review_count":len(findings)-confirmed,"ranked_count":len(rk),
       "confidence_threshold":CONFIDENCE_THRESHOLD,"ast_pass":ast_status,"tree_sitter_pass":ts_status,

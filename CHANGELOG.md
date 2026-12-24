@@ -65,7 +65,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.10.0] - 2026-12-03
 
-First release published to PyPI (`pip install aegis-pqc`), with Sigstore-signed artifacts and a CycloneDX SBOM.
+Adds the release workflow for PyPI, with Sigstore-signed artifacts and a CycloneDX SBOM. (Corrected 2026-12-21: this entry
+said the version was published to PyPI. It was not, and no `v0.10.0` tag exists.)
 
 ### Added
 - **Remediation engine (bring your own model).** `aegis remediate` migrates Ed25519 and X25519 code to hybrid

@@ -29,6 +29,12 @@ def test_classical_transcript_rejected():
     a, b = KeyExchange(), KeyExchange()
     try: b.respond(a.public_key_bytes()); assert False, "classical-only transcript accepted"
     except ValueError: pass
+def test_transcript_header_checked():
+    a, b = KeyExchange(), KeyExchange()
+    t, _ = a.initiate(b.public_material())
+    bad = bytearray(t); bad[0] ^= 1
+    try: b.respond(bytes(bad)); assert False, "transcript without the hybrid header accepted"
+    except ValueError: pass
 def test_existing_key_without_ml_keypair_refused():
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     try: KeyExchange(private_key=X25519PrivateKey.generate()); assert False, "fresh ML-KEM key silently generated"

@@ -7,8 +7,8 @@
 # Build: aegis sandbox build --go   (or: docker build -f docker/sandbox-go.Dockerfile -t aegis-sandbox-go:local -)
 # Use:   aegis remediate <repo> --out out --image aegis-sandbox-go:local  (picked automatically for a go.mod repo)
 # Base pinned by multi-arch index digest (linux/amd64 + linux/arm64). Bump tag and digest together:
-#   docker buildx imagetools inspect golang:1.25-bookworm
-FROM golang:1.25-bookworm@sha256:3b4a11519ad929d1e1d261a12cff056f0c85b735253d7d861346b9c6f8b36437
+#   docker buildx imagetools inspect golang:1.27-bookworm
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
 ENV GOTOOLCHAIN=local
 RUN apt-get update && apt-get install -y --no-install-recommends python3 \
     && ln -s /usr/bin/python3 /usr/local/bin/python && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,1 @@
+- Add two guides with tested code samples: `docs/STAGED-ROLLOUT-GUIDE.md` (three-phase hybrid signature rollout, framing, column sizes) and `docs/ENTERPRISE-INTEGRATIONS.md` (Dependency-Track, DSSE with Sigstore/in-toto in GitHub Actions, AWS KMS with least-privilege IAM).

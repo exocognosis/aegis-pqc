@@ -18,7 +18,7 @@ from __future__ import annotations
 import os
 import re
 
-from .findings import confidence, finding_id, is_confirmed, is_test_path, normalize_text
+from .findings import confidence, finding_id, is_confirmed, is_test_like_path, is_test_path, normalize_text
 
 NON_CODE_SOURCES = ("manifest", "config", "pem")
 
@@ -297,7 +297,7 @@ def annotate_non_code(findings: list[dict]) -> None:
     manifest dependency is corroborated by a confirmed code finding of the same rule in the same language."""
     code_rules = {(f["rule"], _family(f.get("language", ""))) for f in findings
                   if f.get("source") not in NON_CODE_SOURCES and is_confirmed(f)
-                  and "test" not in f.get("context_flags", ())}
+                  and not {"test", "test_like"} & set(f.get("context_flags", ()))}
     seen: dict[tuple, int] = {}
     for f in sorted((f for f in findings if f.get("source") in NON_CODE_SOURCES),
                     key=lambda x: (x["file"], x["line"], x["rule"])):
@@ -309,7 +309,7 @@ def annotate_non_code(findings: list[dict]) -> None:
         text_key = normalize_text(f["snippet"]) or what
         key = (f["rule"], path, "<file>", text_key)
         ordinal = seen.get(key, 0); seen[key] = ordinal + 1
-        flags = ["non_code"] + (["test"] if is_test_path(path) else [])
+        flags = ["non_code"] + (["test"] if is_test_path(path) else ["test_like"] if is_test_like_path(path) else [])
         f["id"] = finding_id(f["rule"], path, "<file>", text_key, ordinal)
         f["symbol"] = "<file>"
         f["matched_text"] = text_key

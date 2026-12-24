@@ -109,9 +109,9 @@ def _family(alg):
 
 
 def _cbom_counts(inv):
-    from aegis.cbom import build_cbom
+    from aegis.cbom import build_cbom, locations
     cbom = build_cbom(inv)
-    return cbom, {c["name"]: len(c["evidence"]["locations"]) for c in cbom["components"]}
+    return cbom, {c["name"]: len(locations(c)) for c in cbom["components"]}
 
 
 def _repo_from_report(run_dir):

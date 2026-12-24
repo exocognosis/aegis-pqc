@@ -88,9 +88,40 @@ def test_python_sarif_is_valid():
     assert sarif_errors(to_sarif(_python_inventory())) == []
 
 
-@pytest.mark.xfail(strict=True, reason="pre-existing: aegis/cbom.py emits a top-level 'summary', primitive = the rule "
-                   "category, executionEnvironment 'software' and evidence.locations, none of which CycloneDX 1.6 "
-                   "allows (ADR 0001 §12); strict, so a fix turns this into a failure to remove the marker")
 def test_python_cbom_is_valid():
     from aegis.cbom import build_cbom
     assert cdx_errors(build_cbom(_python_inventory())) == []
+    assert build_cbom(_python_inventory())["components"], "fixture has findings"
+
+
+def test_python_cbom_follows_the_policy_profile():
+    from aegis.cbom import build_cbom, properties, summary
+    from aegis.scanner import scan_path
+    inv = scan_path(os.path.join(ROOT, "core", "tests", "fixtures", "violating"), policy="cnsa-2.0")
+    cb = build_cbom(inv)
+    assert cdx_errors(cb) == []
+    assert {"name": "aegis:policy-profile", "value": "cnsa-2.0"} in cb["metadata"]["properties"]
+    stds = {properties(c)["aegis:standard"] for c in cb["components"]}
+    assert "ML-KEM-1024 (FIPS 203)" in stds and not any("768" in x or "-65" in x for x in stds)
+    assert summary(cb)["assets"] == len(cb["components"]) and "summary" not in cb
+
+
+def test_cbom_command_writes_a_valid_document(tmp_path, capsys):
+    from aegis.cli import main
+    out = tmp_path / "cbom.json"
+    assert main(["cbom", os.path.join(ROOT, "examples", "vuln-sample"), "--out", str(out), "--name", "demo"]) == 0
+    doc = json.loads(out.read_text())
+    assert cdx_errors(doc) == [] and doc["metadata"]["component"]["name"] == "demo" and "CycloneDX 1.6" in capsys.readouterr().out
+    assert main(["cbom"]) == 2
+
+
+def test_dependency_track_projection_is_valid_and_loses_no_asset():
+    from aegis.cbom import DT_GROUP, build_cbom, for_dependency_track, summary
+    cb = build_cbom(_python_inventory())
+    dt = for_dependency_track(cb)
+    assert cdx_errors(dt) == []
+    assert [c["name"] for c in dt["components"]] == [c["name"] for c in cb["components"]]
+    # Dependency-Track 4.x fails the whole BOM on a component type it does not know.
+    assert {(c["type"], c["group"]) for c in dt["components"]} == {("data", DT_GROUP)}
+    n = sum(int(p["value"]) for c in dt["components"] for p in c["properties"] if p["name"] == "aegis:locations")
+    assert n == summary(cb)["locations"] and cb["components"][0]["type"] == "cryptographic-asset"

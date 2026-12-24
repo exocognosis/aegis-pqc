@@ -1,6 +1,6 @@
 """Deterministic-first remediation: try a template refactorer before asking the model.
 
-The four template refactorers (`aegis/refactor*.py`: PY-ED25519-001, PY-X25519-001, GO-ED25519-001,
+The template refactorers (`aegis/refactor*.py`: PY-ED25519-001, PY-X25519-001, GO-ED25519-001, GO-X25519-001,
 RS-ED25519-001) migrate services shaped like the reference examples. When a work item's anchor findings all match
 one of those patterns and its directory has that shape, the template's source-file output becomes a candidate
 patch. It goes through exactly the same guards as a model patch: the guarded diff applier, the lost-findings and
@@ -24,6 +24,7 @@ from dataclasses import dataclass
 # Versions the dependency phase adds when the template's code needs them (same pins as the reference fixtures).
 GO_CIRCL = ("go", "github.com/cloudflare/circl", "v1.6.5")
 RS_DEPS = (("crates", "ml-dsa", "0.1"), ("crates", "sha2", "0.10"))
+RS_AWSLC = (("crates", "aws-lc-rs", "1.20"),)
 PY_PQC = ("pypi", "pqcrypto", "1.0.0")
 
 
@@ -65,7 +66,15 @@ def _go_ed25519(root, d):
     src = _read(os.path.join(root, d, "token_service.go"))
     if "crypto/ed25519" not in src or "TokenService" not in src:
         raise ValueError("pattern GO-ED25519-001 not found")
-    return {"hybrid.go": HYBRID_GO, "token_service.go": LIB_GO}, (GO_CIRCL,)
+    return {"hybrid.go": HYBRID_GO, "token_service.go": LIB_GO}, (GO_CIRCL,)  # dropped for the stdlib backend
+
+
+def _go_x25519(root, d):
+    from ..go_template import HYBRID_KEX_GO, KEX_LIB_GO
+    src = _read(os.path.join(root, d, "key_exchange.go"))
+    if "crypto/ecdh" not in src or "type KeyExchange struct" not in src:
+        raise ValueError("pattern GO-X25519-001 not found")
+    return {"hybrid_kex.go": HYBRID_KEX_GO, "key_exchange.go": KEX_LIB_GO}, ()
 
 
 def _rs_ed25519(root, d):
@@ -80,13 +89,20 @@ def _rs_ed25519(root, d):
 
 
 TEMPLATES = {"PY-ED25519-001": _py_ed25519, "PY-X25519-001": _py_x25519,
-             "GO-ED25519-001": _go_ed25519, "RS-ED25519-001": _rs_ed25519}
+             "GO-ED25519-001": _go_ed25519, "GO-X25519-001": _go_x25519, "RS-ED25519-001": _rs_ed25519}
 
 
-def _render(rel, text, level, provider):
-    from .. import levels, providers
-    text = levels.render(text, level)
-    return providers.render(text, provider) if rel.endswith(".py") else text
+_LANG = {".py": "Python", ".go": "Go", ".rs": "Rust"}
+
+
+def _dependencies(deps, provider):
+    """The template's dependencies for the chosen backends."""
+    from .. import providers
+    if providers.for_language(provider, "Python") == "openssl":
+        deps = tuple(("pypi", "cryptography", providers.CRYPTOGRAPHY_MIN) if d == PY_PQC else d for d in deps)
+    if providers.for_language(provider, "Go") == "stdlib":
+        deps = tuple(d for d in deps if d != GO_CIRCL)
+    return RS_AWSLC if deps == RS_DEPS and providers.for_language(provider, "Rust") == "aws-lc-rs" else deps
 
 
 def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
@@ -94,7 +110,7 @@ def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
     """The template candidate for this item, or None when no template applies (different pattern, mixed
     patterns, or a directory not shaped like the template's reference service). security_level renders the
     template for that NIST level (aegis/levels.py; identity at L3)."""
-    from .. import levels, providers
+    from .. import providers
     findings = (eligibility or {}).get("findings") or []
     patterns = {f.get("pattern") for f in findings if f.get("role", "anchor") == "anchor" and f.get("pattern")}
     if len(patterns) != 1:
@@ -111,11 +127,10 @@ def candidate(root: str, item, eligibility: dict | None, staged: bool = False,
     files, deps = res[0], res[1]
     prefix = res[2] if len(res) > 2 else ((d + "/") if d else "")
     try:
-        files = {prefix + rel: _render(rel, text, security_level, crypto_provider) for rel, text in files.items()}
+        files = {prefix + rel: providers.source(_LANG[os.path.splitext(rel)[1]], text, security_level, crypto_provider) for rel, text in files.items()}
     except ValueError:  # e.g. the openssl provider has no ML-KEM-512: no template; the model gets the item
         return None
-    if crypto_provider != providers.DEFAULT:
-        deps = tuple(("pypi", "cryptography", providers.CRYPTOGRAPHY_MIN) if d == PY_PQC else d for d in deps)
+    deps = _dependencies(deps, crypto_provider)
     h = hashlib.sha3_256()
     for rel in sorted(files):
         h.update(rel.encode() + b"\0" + files[rel].encode() + b"\0")

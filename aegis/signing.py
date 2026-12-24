@@ -7,43 +7,60 @@ from . import keystore
 from .attest import baseline_failures_rejection, fingerprint, signing_message
 
 KEY_FILE = "aegis.key.json"
+KEY_FILES = {"ML-DSA-65": KEY_FILE, "ML-DSA-87": "aegis-mldsa87.key.json"}  # 87: --policy cnsa-2.0
+_BY_PK_LEN = {1952: "ML-DSA-65", 2592: "ML-DSA-87"}  # FIPS 204 public key sizes
 
 
-def _ml():
-    from pqcrypto.sign import ml_dsa_65
-    return ml_dsa_65
+def algorithm_of(public_key: bytes) -> str:
+    """The signature algorithm of a raw public key, from its length alone. The `algorithm` text in a signature is
+    unsigned, so it never selects anything; the length is covered by the pinned fingerprint."""
+    alg = _BY_PK_LEN.get(len(public_key))
+    if alg is None:
+        raise ValueError("not an ML-DSA-65 or ML-DSA-87 public key")
+    return alg
 
 
-def keygen():
+def _ml(algorithm: str = "ML-DSA-65"):
+    from pqcrypto.sign import ml_dsa_65, ml_dsa_87
+    return {"ML-DSA-65": ml_dsa_65, "ML-DSA-87": ml_dsa_87}[algorithm]
+
+
+def verify_raw(public_key: bytes, message: bytes, signature: bytes) -> None:
+    """Raises unless `signature` is valid; the algorithm follows from the public key."""
+    if _ml(algorithm_of(public_key)).verify(public_key, message, signature) is False:
+        raise ValueError("bad signature")
+
+
+def keygen(algorithm: str = "ML-DSA-65"):
     """Create the local bundle-signing key. Refuses to overwrite an existing one."""
-    pk, sk = _ml().keygen()
-    rec = {"algorithm": "ML-DSA-65", "key_id": keystore.fp(pk), "created_at_utc": keystore.now(),
+    pk, sk = _ml(algorithm).keygen()
+    rec = {"algorithm": algorithm, "key_id": keystore.fp(pk), "created_at_utc": keystore.now(),
            "public_key": keystore.b64(pk), "secret_key": keystore.b64(sk)}
-    keystore.write_new(KEY_FILE, rec)
+    keystore.write_new(KEY_FILES[algorithm], rec)
     return rec["key_id"]
 
 
-def load_keypair():
-    d = keystore.load(KEY_FILE)
+def load_keypair(algorithm: str = "ML-DSA-65"):
+    d = keystore.load(KEY_FILES[algorithm])
     return keystore.unb64(d["public_key"]), keystore.unb64(d["secret_key"])
 
 
 BUNDLE_LABEL = "AEGIS-BUNDLE-v1 || hex(SHA3-256(canonical_json(bundle - signature)))"
 
 
-def sign_message(message: bytes, label: str = BUNDLE_LABEL):
+def sign_message(message: bytes, label: str = BUNDLE_LABEL, algorithm: str = "ML-DSA-65"):
     """label: the signed_message description carried in the signature (says which domain was signed)."""
     if os.environ.get("AEGIS_SIGNER") == "kms":
         from .kms_signer import KMSSigner
-        return KMSSigner().sign_message(message, label)
-    pk, sk = load_keypair()
-    return {"algorithm": "ML-DSA-65 (FIPS 204)", "status": "SIGNED", "backend": "local-key-file",
+        return KMSSigner().sign_message(message, label, require=algorithm)
+    pk, sk = load_keypair(algorithm)
+    return {"algorithm": f"{algorithm} (FIPS 204)", "status": "SIGNED", "backend": "local-key-file",
             "key_id": fingerprint(pk), "public_key_b64": keystore.b64(pk),
-            "signature_b64": keystore.b64(_ml().sign(sk, message)),
+            "signature_b64": keystore.b64(_ml(algorithm).sign(sk, message)),
             "signed_message": label}
 
 
-def signer_ready() -> str | None:
+def signer_ready(algorithm: str = "ML-DSA-65") -> str | None:
     """None when this process can sign a bundle now, else the operator hint an unsigned bundle would carry. Checked
     before a gated run, so a missing key or PQC library costs seconds instead of a full mutation gate. The local
     key signs a probe message (catches an unusable key file); KMS is checked for configuration only, never called."""
@@ -54,8 +71,8 @@ def signer_ready() -> str | None:
             if not s["kms_key_id_set"]:
                 return "set AEGIS_KMS_KEY_ID for AEGIS_SIGNER=kms"
             return None if s["boto3_available"] else "install boto3 for KMS signing"
-        _pk, sk = load_keypair()
-        _ml().sign(sk, b"aegis-signer-preflight")
+        _pk, sk = load_keypair(algorithm)
+        _ml(algorithm).sign(sk, b"aegis-signer-preflight")
     except Exception as e:
         from .attest import unsigned_reason
         return unsigned_reason(e)[1]
@@ -84,7 +101,7 @@ def verify_bundle(bundle, trusted=None, max_baseline_failures: int = 0, require_
         if fp not in trusted:
             return False, f"signer {fp[:16]}... is not a trusted key"
         body = {k: v for k, v in bundle.items() if k != "signature"}
-        _ml().verify(pk, signing_message(body), keystore.unb64(s["signature_b64"]))
+        verify_raw(pk, signing_message(body), keystore.unb64(s["signature_b64"]))
     except Exception as e:
         return False, f"verification failed: {type(e).__name__}"
     why = baseline_failures_rejection(bundle, max_baseline_failures)
@@ -94,4 +111,4 @@ def verify_bundle(bundle, trusted=None, max_baseline_failures: int = 0, require_
     why = system_gates_rejection(bundle, require_system_gates)
     if why:
         return False, why
-    return True, f"ML-DSA-65 signature valid over full bundle; signer {fp[:16]}... (pinned)"
+    return True, f"{algorithm_of(pk)} signature valid over full bundle; signer {fp[:16]}... (pinned)"

@@ -12,7 +12,7 @@
       },
       "properties": {
         "findings_sha256": "1b58dbcf14770fbf386dc8970583ed234643551ab1c405e248f9edd6bb259e03",
-        "rules_sha256": "be9e7ca2b103f543ff7e07b2e216b65a6abf92ac494b3122b54e9e184c676b6b",
+        "rules_sha256": "4a9b8a5447404347c57d9cb5daf26a6e664254a92220c1f8a80e5fb4f63d94f6",
         "tree_sha256": "2e3b610e84c3ce442fb50d9c92d49640cea57cbfb4113321c7c5a03d007dc243"
       },
       "results": [

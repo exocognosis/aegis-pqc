@@ -1,5 +1,6 @@
 """Go and Rust patch-derived mutants (tree-sitter backend) and their mutation gate."""
 import difflib
+import re
 import json
 import os
 import shutil
@@ -12,11 +13,11 @@ pytest.importorskip("tree_sitter_go")
 pytest.importorskip("tree_sitter_rust")
 
 from aegis import scope as scopes
-from aegis.go_template import HYBRID_GO
+from aegis.go_template import HYBRID_GO, HYBRID_GO_CIRCL
 from aegis.remediate import mutants as mutgen
 from aegis.remediate import mutants_ts
 from aegis.remediate import patch as patcher
-from aegis.rs_template import HYBRID_RS
+from aegis.rs_template import HYBRID_RS, HYBRID_RS_AWSLC
 
 FIX = os.path.join(os.path.dirname(__file__), "fixtures", "remediation")
 ALL = set(range(1, 1000))
@@ -44,12 +45,15 @@ def only(ms, op):
 # ------------------------------------------------------------------ the shipped templates
 
 def test_templates_strip_the_ml_dsa_verify_and_not_the_ed25519_one():
-    for lang, src in (("go", HYBRID_GO), ("rust", HYBRID_RS)):
+    for lang, src in (("go", HYBRID_GO), ("go", HYBRID_GO_CIRCL), ("rust", HYBRID_RS), ("rust", HYBRID_RS_AWSLC)):
         ms = muts(lang, src)
         strip = only(ms, "strip-pqc-verify")
         assert len(strip) == 1, (lang, strip)
         (line,) = changed(src, strip[0][2])
-        assert ("mldsa65.Verify" in line or "ml_pk.verify_digest" in line) and "(true || " in line
+        if src is HYBRID_GO:  # returns an error, not a bool: the mutant reports none
+            assert "_ = mldsa.Verify(" in line and "return nil }() == nil" in line
+        else:
+            assert re.search(r"mldsa65\.Verify|ml_pk\.verify_digest|ML_DSA_65", line) and "(true || " in line, line
         assert not any("ed25519.Verify" in changed(src, m[2])[0] or "ed_pk.verify" in changed(src, m[2])[0]
                        for m in strip)
         assert {"accept-all", "skip-length-check", "slice-off-by-one"} <= set(ops(ms)), lang
@@ -59,7 +63,7 @@ def test_templates_strip_the_ml_dsa_verify_and_not_the_ed25519_one():
 
 def test_only_added_lines_are_mutated():
     lines = HYBRID_GO.splitlines()
-    verify_line = next(i for i, l in enumerate(lines, 1) if "mldsa65.Verify(" in l)
+    verify_line = next(i for i, l in enumerate(lines, 1) if "mldsa.Verify(" in l)
     ms = muts("go", HYBRID_GO, {verify_line})
     assert ops(ms) == ["accept-all", "strip-pqc-verify"]  # the enclosing Verify func touches the line too
     assert muts("go", HYBRID_GO, set()) == []

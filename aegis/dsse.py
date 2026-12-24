@@ -50,17 +50,16 @@ def statement(run: dict) -> dict:
 def envelope(run: dict) -> dict:
     if os.environ.get("AEGIS_SIGNER") == "kms":
         raise RuntimeError("DSSE export signs with the local key file; the KMS backend is limited to 4096-byte messages")
-    from pqcrypto.sign import ml_dsa_65
-
-    from .signing import load_keypair
+    from .signing import _ml, algorithm_of, load_keypair
     b = run.get("bundle", run)
     if (b.get("signature") or {}).get("status") != "SIGNED":
         raise ValueError("refusing to wrap an unsigned bundle")
-    pk, sk = load_keypair()
+    alg = algorithm_of(base64.b64decode(b["signature"]["public_key_b64"]))  # the same key signs both layers
+    pk, sk = load_keypair(alg)
     if fingerprint(pk) != b["signature"].get("key_id"):
         raise ValueError("the local signing key is not the key that signed this bundle")
     payload = canonical_json(statement(run))
-    sig = ml_dsa_65.sign(sk, pae(PAYLOAD_TYPE, payload))
+    sig = _ml(alg).sign(sk, pae(PAYLOAD_TYPE, payload))
     return {"payloadType": PAYLOAD_TYPE, "payload": base64.b64encode(payload).decode(),
             "signatures": [{"keyid": fingerprint(pk), "sig": base64.b64encode(sig).decode()}]}
 
@@ -68,9 +67,7 @@ def envelope(run: dict) -> dict:
 def verify(env: dict, trusted, max_baseline_failures: int = 0) -> tuple[bool, dict]:
     """Envelope signature (pinned), statement shape, and the inner Aegis bundle signature. The inner bundle is
     judged by signing.verify_bundle, so a format 1.4 bundle needs max_baseline_failures >= its tolerated count."""
-    from pqcrypto.sign import ml_dsa_65
-
-    from .signing import verify_bundle
+    from .signing import verify_bundle, verify_raw
     trusted = {t.lower() for t in trusted}
     from .attest import baseline_failures_rejection
     baseline_failures_rejection(None, max_baseline_failures)  # a bad allowance is a usage error, not a failed check
@@ -87,7 +84,7 @@ def verify(env: dict, trusted, max_baseline_failures: int = 0) -> tuple[bool, di
         ok_sig = False
         for s in sigs:
             try:
-                ml_dsa_65.verify(pk, pae(env["payloadType"], payload), base64.b64decode(s["sig"]))
+                verify_raw(pk, pae(env["payloadType"], payload), base64.b64decode(s["sig"]))
                 ok_sig = True; break
             except Exception:
                 continue
