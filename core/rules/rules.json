@@ -1,8 +1,8 @@
 {
   "schema": "aegis-rules/v1",
-  "note": "Line-pass rule table of the Deterministic Core. Mirrors aegis/rules.py RULES (order matters: first match wins per line). Patterns use Rust regex syntax; the only divergence from Python is JWT_CLASSICAL, where the lookahead ES256(?![0-9]) is written ES256(?:[^0-9]|$), which matches the same lines. tests/test_core_rules_sync.py fails on drift.",
+  "note": "Line-pass rule table of the Deterministic Core. Mirrors aegis/rules.py RULES (order matters: first match wins per line). Patterns use Rust regex syntax; the only divergence from Python is the lookahead (?![0-9]) or (?!\\d) in JWT_CLASSICAL and RSA_KEYGEN, written (?:[^0-9]|$), which matches the same lines. tests/test_core_rules_sync.py fails on drift.",
   "rules": [
-    {"id": "RSA_KEYGEN", "pattern": "\\bRSA\\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1|pkcs1", "algorithm": "RSA", "category": "signature/encryption", "severity": 9, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "standard": "FIPS 204/203"},
+    {"id": "RSA_KEYGEN", "pattern": "\\bRSA\\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1(?:[^0-9]|$)|pkcs1(?:[^0-9]|$)", "algorithm": "RSA", "category": "signature/encryption", "severity": 9, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "standard": "FIPS 204/203"},
     {"id": "ECDSA", "pattern": "\\becdsa\\b|ECDSA|P256|P384|secp256k1|secp256r1|nist256p1", "algorithm": "ECDSA/ECDH", "category": "signature/key-agreement", "severity": 9, "hndl": true, "tnfl": true, "replacement": "ML-DSA-65 / ML-KEM-768 hybrid", "standard": "FIPS 204/203"},
     {"id": "ED25519", "pattern": "[Ee]d25519|ED25519|ed25519", "algorithm": "Ed25519", "category": "signature", "severity": 8, "hndl": false, "tnfl": true, "replacement": "ML-DSA-65 (hybrid Ed25519+ML-DSA during transition)", "standard": "FIPS 204"},
     {"id": "ECDH_X25519", "pattern": "\\bX25519\\b|\\bECDH\\b|Curve25519|curve25519|x25519", "algorithm": "X25519/ECDH", "category": "key-agreement", "severity": 10, "hndl": true, "tnfl": false, "replacement": "Hybrid X25519 + ML-KEM-768", "standard": "FIPS 203"},

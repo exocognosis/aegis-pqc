@@ -330,7 +330,7 @@ _STAGED_TEST_PEER = (
 def staged_test_api(security_level: str = "L3", crypto_provider: str = "pqcrypto") -> str:
     """Qualification finding H: how a staged item's tests make hybrid signatures, for the item's level and provider."""
     from .. import levels, providers
-    lib = _STAGED_TEST_PQCRYPTO if providers.check(crypto_provider) == providers.DEFAULT else _STAGED_TEST_OTHER
+    lib = _STAGED_TEST_PQCRYPTO if providers.for_language(crypto_provider, "Python") == providers.DEFAULT else _STAGED_TEST_OTHER
     return levels.render(_STAGED_TEST_HELPER + lib + _STAGED_TEST_PEER, security_level)
 
 

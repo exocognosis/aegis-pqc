@@ -9,7 +9,7 @@ patch-derived mutation gate, and an ML-DSA-65-signed bundle that says SHIP only 
 ## Install and connect
 
 ```bash
-pip install "aegis-pqc[mcp]"
+pip install "aegis-pqc[mcp] @ git+https://github.com/exocognosis/aegis-pqc"
 aegis setup /path/to/a/repo        # once: signing key if none (or AEGIS_SIGNER=kms), the repo's sandbox image
 ```
 

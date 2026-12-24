@@ -68,6 +68,9 @@ def unsigned_reason(e: BaseException) -> tuple[str, str]:
     """(status reason, operator hint) for a signing failure. The hint names the actual fix: a missing key, a
     missing PQC library and a KMS failure need different actions (qualification finding D)."""
     name = type(e).__name__
+    if name == "KeyMissing" and "mldsa87" in str(e):
+        return ("no ML-DSA-87 signing key, run `python -m aegis keygen cnsa-2.0`",
+                "run `python -m aegis keygen cnsa-2.0`")
     if name == "KeyMissing":
         return "no signing key, run `python -m aegis keygen`", "run `python -m aegis keygen`"
     if isinstance(e, ImportError):
@@ -119,7 +122,7 @@ def baseline_failures_rejection(bundle, max_baseline_failures: int = 0) -> str |
 
 
 def bundle(inventory, plan, mutation_result=None, inference=None, subject=None, eligibility=None, rollout=None,
-           baseline_failures=None, system_gates=None):
+           baseline_failures=None, system_gates=None, policy="nist-default", policy_parameters=None):
     """Build and sign a bundle. mutation_result=None means no migration ran
     (inventory-only scan): the verdict can never be SHIP in that case.
     eligibility (format 1.2): {"findings": [{id, rule, pattern}], "policy": {id, sha3},
@@ -128,7 +131,12 @@ def bundle(inventory, plan, mutation_result=None, inference=None, subject=None, 
     baseline_failures (format 1.4, needs rollout): see baseline_failures(); non-empty sets 1.4. Only the sorted test
     ids are signed, never test output.
     system_gates (format 1.5, needs rollout): aegis.system_gates.build(...); sets 1.5. A SHIP then also needs every
-    system gate passed or not_applicable; a failed gate HOLDs after a passing mutation gate."""
+    system gate passed or not_applicable; a failed gate HOLDs after a passing mutation gate.
+    policy / policy_parameters: the compliance profile and the parameter sets measured in the migrated files
+    (aegis/policy_profile.py). Additive signed fields in every format. Off the default profile a SHIP needs at least
+    one parameter set and no violation, and the bundle is signed with the profile's algorithm."""
+    from . import policy_profile
+    policy_profile.check(policy)
     if baseline_failures and rollout is None:
         raise ValueError("baseline_failures (format 1.4) extends format 1.3: a rollout record is required")
     if system_gates is not None:
@@ -145,10 +153,15 @@ def bundle(inventory, plan, mutation_result=None, inference=None, subject=None, 
         verdict = "INVENTORY-ONLY - no migration executed, nothing to ship"
     elif mutation_result.get("passed") and system_gates is not None and failed_names(system_gates):
         verdict = "HOLD - system gate: " + ", ".join(failed_names(system_gates)) + " not passed"
+    elif mutation_result.get("passed") and policy != policy_profile.DEFAULT and (
+            not (policy_parameters or {}).get("used") or policy_parameters.get("violations")):
+        bad = ", ".join((policy_parameters or {}).get("violations") or ()) or "no post-quantum parameter set found"
+        verdict = f"HOLD - policy {policy}: {bad}"
     elif mutation_result.get("passed"):
         verdict = "SHIP"
     else:
         verdict = "HOLD - mutation gate not passed"
+    targets = policy_profile.PROFILES[policy]["targets"]
     body = {
         "bundle_version": (BUNDLE_VERSION_SYSTEM if system_gates is not None else
                            BUNDLE_VERSION_BASELINE if baseline_failures else
@@ -164,13 +177,18 @@ def bundle(inventory, plan, mutation_result=None, inference=None, subject=None, 
         "plan_hash": hashlib.sha3_256(canonical_json(plan)).hexdigest(),
         "inventory_hash": hashlib.sha3_256(canonical_json(inventory)).hexdigest(),
         "standards_coverage": {
-            "FIPS 203": "ML-KEM-768 key establishment",
-            "FIPS 204": "ML-DSA-65 signatures + bundle signing",
-            "FIPS 205": "SLH-DSA-SHA2-128f long-lived anchors (see aegis reanchor)",
+            "FIPS 203": f"{targets['key_establishment']} key establishment",
+            "FIPS 204": f"{targets['signature']} signatures + bundle signing",
+            "FIPS 205": (f"{targets['long_lived']} long-lived anchors (see aegis reanchor)"
+                         if policy == policy_profile.DEFAULT else
+                         f"{targets['long_lived']} long-lived target (FIPS 205, not in the CNSA 2.0 suite)"),
         },
+        "policy_profile": policy,
         "mutation_gate": mutation_result,
         "verdict": verdict,
     }
+    if policy_parameters is not None:
+        body["policy_parameters"] = policy_parameters
     if v11:
         # Informative records of every model call: integrity-protected, never used to derive the verdict.
         body["inference_leaf_count"] = len(inference or ())
@@ -186,13 +204,14 @@ def bundle(inventory, plan, mutation_result=None, inference=None, subject=None, 
     if baseline_failures:
         # The relying party sees exactly which tests were already failing; verifiers reject 1.4 unless they opt in.
         body["baseline_failures"] = baseline_failures
+    signer = policy_profile.PROFILES[policy]["signer"]
     try:
         from .signing import sign_message
-        sig = sign_message(signing_message(body))
+        sig = sign_message(signing_message(body), algorithm=signer)
     except Exception as e:
         # Never embed local paths or error text in a shareable artifact: only a fixed reason and the exception type.
         reason, hint = unsigned_reason(e)
-        sig = {"algorithm": "ML-DSA-65 (FIPS 204)", "status": f"UNSIGNED - {reason}"}
+        sig = {"algorithm": f"{signer} (FIPS 204)", "status": f"UNSIGNED - {reason}"}
         if verdict == "SHIP":
             # No attestation, no ship: an unsigned bundle can never carry SHIP.
             body["verdict"] = f"HOLD - bundle unsigned ({hint})"

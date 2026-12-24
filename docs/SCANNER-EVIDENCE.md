@@ -49,6 +49,8 @@ pattern (Python imports, Go/JS/TS import and require paths, Java imports, Rust `
 ## Context flags
 
 - `test`: file is a test file
+- `test_like`: example, mock, benchmark or test-support code outside the test paths, or a Rust `#[cfg(test)]` module: does not rank; remediation and the re-scan treat it as ordinary code
+- `name_only`: a TLS or X.509 word that only occurs inside a name or text (`tlsReady`, `TLSHandshakeTimeout`), with no library reference, API name or setting on the line; or an import of exception classes only. It loses its `code` evidence, so it scores 0.4 at most
 - `comment`: every match lies in a comment or docstring: a mention, not a usage
 - `string_literal`: no match in code and at least one in a string literal
 - `unlexed`: the file could not be lexed for this language; code evidence unknown
@@ -117,7 +119,7 @@ fire on call sites only in Rust, so a certificate library's every enum mention d
 - **Inventory** (`scan_path()["findings"]`, `finding_count`): every finding, with `confidence`. Remediation planning
   and eligibility, suppressions and patch protection use all of them; remediation gates on the policy's declared
   evidence (see `docs/PILOT-SCOPE.md`), not on this threshold.
-- **Ranked** (`aegis.findings.ranked`): confirmed and not in a test file. Exposure counts (`hndl_exposures`,
+- **Ranked** (`aegis.findings.ranked`): confirmed, not in a test file and not `test_like`. Exposure counts (`hndl_exposures`,
   `tnfl_exposures`, `tnfl_long_lived`), `by_algorithm`, the dependency mapper's blast radius, call-graph hotspots, the
   CBOM and the migration planner use only these.
 - The inventory also reports `confirmed_count`, `needs_review_count`, `ranked_count`, `confidence_threshold` and
@@ -144,6 +146,7 @@ With the C, C++ and C# buckets the corpus has 355 positives and 167 labelled neg
 | Confirmed before (`scan_confirmed`) | 278 | 245 | 33 | **0.88** | 0.69 |
 | Inventory + multi-rule + C/C++/C# binding (`scan_path`) | 441 | 311 | 130 | 0.71 | 0.88 |
 | Confirmed + multi-rule + C/C++/C# binding (`scan_confirmed`) | 343 | 310 | 33 | **0.90** | 0.87 |
+| Confirmed + `name_only` check (`scan_confirmed`) | 333 | 309 | 24 | **0.93** | 0.87 |
 
 The binding pass adds no false positive on the corpus; the 17 confirmed FPs in the new buckets are line-regex
 findings (see Known gaps).
@@ -151,8 +154,9 @@ findings (see Known gaps).
 On the independent held-out corpus (`bench/scanner-heldout`, 337 positives) the confirmed view moves from precision
 0.89 / recall 0.38 (before) to 0.91 / 0.48 (manifests/config/PEM) to **0.94 / 0.82** (binding pass), unchanged by
 multi-rule lines (it has no C, C++ or C# code); see
-`docs/MEASUREMENTS.md`. The development-corpus rows above, which the non-code catalogs were written alongside; treat them as
-tuned. Independent numbers come from the held-out corpus (see `docs/MEASUREMENTS.md`).
+`docs/MEASUREMENTS.md`. The `name_only` check moves it to 0.96 / 0.82, but that step is **not independent**: held-out lines and labels were
+visible when the check was written and informed its rules. The last independent result is 0.94 / 0.83. The development-corpus rows above, which the non-code catalogs were written alongside; treat them as
+tuned. Independent numbers, up to the `name_only` check, come from the held-out corpus (see `docs/MEASUREMENTS.md`).
 
 Reproduce: `python -m aegis bench-scanner --scanner aegis.scanner:scan_confirmed`. The recall gate
 (`--gate`, label-level against `bench/scanner-baseline.json`) passes unchanged for the inventory.

@@ -42,6 +42,10 @@ EVIDENCE = {
 # Context flags (classification, never a reason to drop a finding from the inventory).
 FLAGS = {
     "test": "file is a test file",
+    "test_like": "example, mock, benchmark or test-support code outside the test paths, or a Rust `#[cfg(test)]` module: "
+                 "does not rank; remediation and the re-scan treat it as ordinary code",
+    "name_only": "a TLS or X.509 word that only occurs inside a name or text (`tlsReady`, `TLSHandshakeTimeout`), with no "
+                 "library reference, API name or setting on the line; or an import of exception classes only",
     "comment": "every match lies in a comment or docstring: a mention, not a usage",
     "string_literal": "no match in code and at least one in a string literal",
     "unlexed": "the file could not be lexed for this language; code evidence unknown",
@@ -83,9 +87,9 @@ def is_confirmed(f) -> bool:
 
 
 def ranked(findings) -> list:
-    """The findings that rank, score and feed topology: confirmed, not in a test file, not suppressed and not in
+    """The findings that rank, score and feed topology: confirmed, not in a test file or test-like code, not suppressed and not in
     the baseline (aegis/suppress.py)."""
-    return [f for f in findings if is_confirmed(f) and "test" not in f.get("context_flags", ())
+    return [f for f in findings if is_confirmed(f) and not {"test", "test_like"} & set(f.get("context_flags", ()))
             and not f.get("suppression") and not f.get("baseline")]
 
 
@@ -327,6 +331,69 @@ def is_test_path(path: str) -> bool:
             or re.search(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$", name) is not None)
 
 
+_TEST_LIKE_DIRS = {"example", "examples", "mock", "mocks", "fake", "fakes", "fixture", "fixtures", "testutil", "testutils",
+                   "testing", "testhelpers", "bench", "benches", "benchmark", "benchmarks"}  # not e2e/ (end-to-end encryption) or tap/ (network taps)
+_TEST_LIKE_DIR = re.compile(r"^(?:tests?[-_].+|.+[-_](?:tests?|bench)|.+(?:mock|mocks|testdata))$")
+_GO_TEST_PKG = re.compile(r"^(?!.*(?:at|la|con|pro|grea|de)test$).+test$")  # httptest, caddytest; not attest, latest
+_TEST_LIKE_FILE = re.compile(r"(?:^|[._-])(?:mock|mocks|fake|fakes)\.\w+$|^(?:tests?|conftest)\.\w+$|_tests?\.(?:rs|c|cc|cpp)$|"
+                             r"\.test-d\.ts$")
+
+
+def is_test_like_path(path: str) -> bool:
+    """Examples, mocks, benchmarks and test support outside is_test_path. For ranking only: is_test_path also decides
+    where a model may write tests and which files the re-scan skips, so it must not be widened with these."""
+    if is_test_path(path):
+        return False
+    *dirs, name = path.replace("\\", "/").split("/")
+    return bool(_TEST_LIKE_DIRS & set(dirs) or any(_TEST_LIKE_DIR.match(d) for d in dirs) or _TEST_LIKE_FILE.search(name)
+                or (name.endswith((".go", ".pem", ".crt", ".key")) and any(_GO_TEST_PKG.match(d) for d in dirs)))
+
+
+# ------------------------------------------------------------------ names that only contain a rule's word
+
+NAME_RULES = {"TLS_CLASSICAL", "X509"}
+_IMPORT_LINE = re.compile(r"^\s*(?:import\b|from\s+\S+\s+import\b|(?:pub(?:\([^)]*\))?\s+)?use\b|extern\s+crate\b|using\b|"
+                          r"#\s*include\b|export\b.*\bfrom\b|(?:[\w.]+\s+)?\"[^\"]+\"\s*$)|\brequire\(|\bimport\(")
+_ERROR_IMPORT = re.compile(r"^\s*from\s+[\w.]*\.(?:errors?|exceptions?)\s+import\b")
+_IDENT = re.compile(r"[A-Za-z_]\w*")
+_NAME_WORD = re.compile(r"(?i)tls|ssl|x509|asn1")
+_WORDS = re.compile(r"X509|x509|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+_LIB = re.compile(r"^(?:tls|ssl|x509|\w*asn1|x509util|(?:py)?openssl|OpenSSL|boring|boringssl|webpki|\w*rustls\w*|\w*native_tls\w*|hyper_tls|x509_\w+|jsonwebtoken)$")
+_PROTOCOL = re.compile(r"(?i)\bTLS_?v?1(?:[._]\d)?\b|PROTOCOL_TLS|OP_NO_TLS|\bTLS(?:1[23])?_(?:ECDHE|DHE|RSA|AES|CHACHA20)_")
+_C_TYPES = re.compile(r"\bSSL(?:_CTX|_METHOD|_SESSION)?\b")
+_SETTING = {"config", "cfg", "authority", "authorities", "pool", "chain", "configs", "conf", "context", "ctx", "options", "opts", "version", "versions", "cert", "certs",
+            "certificate", "certificates", "key", "keys", "ca", "cipher", "ciphers", "suite", "suites", "verify", "insecure",
+            "connect", "connector", "accept", "acceptor", "listen", "dial", "serve", "handshake", "wrap", "start", "socket",
+            "stream", "min", "max", "provider", "curve", "curves"}
+_NOT_SETTING = {"timeout", "budget", "error", "errors", "err", "limit", "count", "hits", "duration", "retry", "retries",
+                "metric", "metrics", "interval", "delay", "label", "labels"}
+
+
+def _names_library(line: str, row) -> bool:
+    """The line has a library reference, a public API or protocol name, or a TLS/X.509 setting, not just a name that
+    happens to contain the word."""
+    if _IMPORT_LINE.search(line) or _PROTOCOL.search(line) or _C_TYPES.search(line):
+        return True
+    for m in _IDENT.finditer(line):
+        if row is not None and m.start() < len(row) and row[m.start()] != "c":
+            continue
+        ident, rest = m.group(0), line[m.end():]
+        if _LIB.match(ident) and re.match(r"\s*(?:\.|::)\s*\w", rest):
+            return True
+        if ident.endswith("Certificate") and rest.startswith("::"):
+            return True
+        if not _NAME_WORD.search(ident):
+            continue
+        if ident.startswith("X509") or re.fullmatch(r"(?:Jca|parse_|load_\w*?)X?x?509\w*", ident):
+            return True
+        words = {w.lower() for w in _WORDS.findall(ident)}
+        if words & _SETTING and not words & _NOT_SETTING:
+            return True
+        if ident.endswith(("TLS", "X509")) and ident != "TLS" and rest.startswith("("):  # ListenAndServeTLS(, importX509(
+            return True
+    return False
+
+
 # ------------------------------------------------------------------ lexing: per-char class c(ode) #(comment) s(tring)
 
 C_LIKE = {"Go", "Rust", "TypeScript", "JavaScript", "Java", "C++", "C", "C/C++ header", "C#"}
@@ -544,6 +611,7 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
         argmask = call_arg_mask(lines, cls) if cls is not None else None
         syms = enclosing_symbols(text, language, cls)
         pq = _pq_scopes(lines, cls, syms) if cls is not None else {}
+        cfg_test = language == "Rust" and "#[cfg(test)]" in text
         sig_file, sig_lines = {}, {}
         if language == "Python" and any(f["rule"] in SIG_FLAG_RULES for f in fs):
             sig_file, sig_lines = python_sig_flags(text)
@@ -568,6 +636,15 @@ def annotate(root: str, findings: list, rule_regex: dict, cache: dict | None = N
                 flags = [x for x in flags if x not in ("comment", "string_literal", "unresolved_import")]
             if is_test_path(path):
                 flags = flags + ["test"]
+            elif is_test_like_path(path) or (cfg_test and {"test", "tests"} & set(symbol.split("."))):
+                flags = flags + ["test_like"]
+            if _ERROR_IMPORT.match(line) and f["rule"] in NAME_RULES | {"JWT_CLASSICAL"}:  # only exception classes
+                flags = flags + ["name_only"]
+                evidence = ["syntactic_match"]
+            elif f["rule"] in NAME_RULES and "comment" not in flags and f.get("source") != "ast" and rule_regex.get(f["rule"]):
+                if not (f.get("ts_resolved") or _names_library(line, row)):
+                    flags = flags + ["name_only"]
+                    evidence = [e for e in evidence if e not in ("code", "call_argument", "ast_call_resolved")]
             if f["rule"] in HYBRID_RULES and "comment" not in flags and is_already_hybrid(symbol, pq):
                 flags = flags + ["already_hybrid"]
             if f["rule"] in SIG_FLAG_RULES and "comment" not in flags:  # pyca: what keeps it out of the policies

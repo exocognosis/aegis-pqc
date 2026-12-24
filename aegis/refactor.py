@@ -20,6 +20,13 @@ def test_equivalence_tamper():
         sig = bytearray(h.sign(m)); sig[-1] ^= 1
         assert h.verify(m, bytes(sig)) is False
         assert h.verify(m + b"x", h.sign(m)) is False
+def test_header_and_pqc_half_are_checked():
+    h = TokenService()
+    for m in CORPUS:
+        sig = h.sign(m)
+        for i in (0, len(b"AEGIS-HYBRID-2") + 2 + 64):  # header byte; first byte of the ML-DSA half
+            bad = bytearray(sig); bad[i] ^= 1
+            assert h.verify(m, bytes(bad)) is False, "header or ML-DSA half not checked"
 def test_pqc_presence_classical_sig_rejected():
     c, h = ClassicalService(), TokenService()
     for m in CORPUS: assert h.verify(m, c.sign(m)) is False, "classical-only signature accepted: PQC half missing"

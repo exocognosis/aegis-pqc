@@ -6,6 +6,7 @@ Requires only: pip install pqcrypto
 Usage:
   python3 aegis-verify.py bundle <aegis-run.json | bundle.json> --trust <fp> [--trust <fp>...] [--any-verdict]
                                 [--allow-scope-override] [--require-scope <scope sha3>] [--require-system-gates]
+                                [--require-policy nist-default|cnsa-2.0]
   python3 aegis-verify.py anchor <anchor.json> <evidence-file> --trust <ml-fp> --trust <slh-fp>
           [--tsa-trust <sha256>...] [--anchored-not-after <ISO-8601>] [--require-tsa]
   python3 aegis-verify.py reanchor-artifact <record.json> <artifact> --trust <ml-fp> --trust <slh-fp>
@@ -51,6 +52,12 @@ Format 1.5 (system-level gates, always checked): the signed system_gates field m
 self-consistent (taint_sinks_clean, state_equivalence_fuzz_runs, transport_boundary_check), and a SHIP needs
 every gate passed or not_applicable; a run record must also carry system_gates_evidence whose hash matches.
 --require-system-gates rejects bundles older than 1.5 and not_applicable gates (policy_system_gates).
+--require-policy nist-default|cnsa-2.0: the signed policy_profile must be that profile, every signed
+policy_parameters.used parameter set and the signer's own key must be allowed by this file's table (cnsa-2.0:
+ML-KEM-1024, ML-DSA-87, SLH-DSA-SHA2-256s/f), and a run record's policy_definition must carry its security level. A
+bundle without these fields fails. It checks parameter sets, not CNSA 2.0 compliance of a system: SLH-DSA is not in the
+CNSA 2.0 suite, and hybrid output (policy_parameters.hybrid) keeps a classical half.
+Bundles are signed with ML-DSA-65, or ML-DSA-87 under cnsa-2.0; the pinned public key's length decides which.
 Exit code 0 = verified, 1 = failed, 2 = usage."""
 import base64
 import datetime
@@ -61,6 +68,24 @@ import sys
 
 SIG_DOMAIN = b"AEGIS-BUNDLE-v1\n"
 KNOWN_VERSIONS = ("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
+# --require-policy: the parameter sets each profile accepts (same table as aegis/policy_profile.py; a test keeps them
+# equal) and the security level a run record's policy_definition must carry.
+_SLH_ALL = tuple(f"SLH-DSA-{h}-{n}{v}" for h in ("SHA2", "SHAKE") for n in (128, 192, 256) for v in "sf")
+POLICY_PROFILES = {
+    "nist-default": {"allowed": ("ML-KEM-768", "ML-KEM-1024", "ML-DSA-65", "ML-DSA-87") + _SLH_ALL,
+                     "levels": ("L3", "L5")},
+    "cnsa-2.0": {"allowed": ("ML-KEM-1024", "ML-DSA-87", "SLH-DSA-SHA2-256s", "SLH-DSA-SHA2-256f"), "levels": ("L5",)},
+}
+SIGNER_BY_PK_LEN = {1952: "ML-DSA-65", 2592: "ML-DSA-87"}  # FIPS 204 public key sizes
+
+
+def signer_algorithm(b):
+    """The signer's algorithm from the embedded public key's length. The key is pinned by fingerprint; the
+    signature's own `algorithm` text is unsigned and never used. None when the key is unusable."""
+    try:
+        return SIGNER_BY_PK_LEN.get(len(base64.b64decode(_obj(b.get("signature"))["public_key_b64"])))
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _since(version, first):
@@ -148,7 +173,20 @@ def _baseline_failures_ok(b):
             and type(count) is int and count == len(tests) > 0 and bf.get("sha3") == _sha3_json(tests))
 
 
-def _policy(b, policy, checks):
+def _require_policy(b, want, run, checks):
+    """--require-policy: the signed label, and then what the label claims, judged against this file's own table. A
+    validly signed bundle that says cnsa-2.0 but records ML-DSA-65, or that ML-DSA-65 signed, fails."""
+    spec = POLICY_PROFILES[want]
+    checks["policy_profile"] = b.get("policy_profile") == want
+    used = _obj(b.get("policy_parameters")).get("used")
+    checks["policy_parameter_sets"] = (isinstance(used, list) and bool(used)
+                                       and all(isinstance(u, str) and u in spec["allowed"] for u in used))
+    checks["policy_signer_algorithm"] = signer_algorithm(b) in spec["allowed"]
+    if run.get("policy_definition") is not None:  # its hash is checked against the signed eligibility record
+        checks["policy_security_level"] = _obj(run["policy_definition"]).get("security_level", "L3") in spec["levels"]
+
+
+def _policy(b, policy, checks, run=None):
     """Relying-party policy over signed fields (only meaningful once the signature checks pass)."""
     gate = b.get("mutation_gate")
     if policy.get("min_mutation_score") is not None:
@@ -181,6 +219,8 @@ def _policy(b, policy, checks):
             checks["policy_baseline_failures"] = _baseline_failures_ok(b) and b["baseline_failures"]["count"] <= cap
         else:
             checks["policy_baseline_failures"] = True
+    if policy.get("require_policy"):
+        _require_policy(b, policy["require_policy"], run or {}, checks)
     if policy.get("require_system_gates"):
         checks["policy_system_gates"] = system_gates_rejection(b, require=True) is None
     return all(v is True for k, v in checks.items() if k.startswith("policy_"))
@@ -198,17 +238,20 @@ def verify_bundle(data, trusted, any_verdict=False, allow_scope_override=False, 
     checks["known_bundle_version"] = version in KNOWN_VERSIONS
     sig = _obj(b.get("signature"))
     checks["signed"] = sig.get("status") == "SIGNED"
+    alg = signer_algorithm(b) or "ML-DSA-65"
+    sig_check = alg.lower().replace("-", "_") + "_signature_over_bundle"
     try:
         pk = base64.b64decode(sig["public_key_b64"])
         checks["signer_pinned"] = fp(pk) in trusted
-        from pqcrypto.sign import ml_dsa_65
+        from pqcrypto.sign import ml_dsa_65, ml_dsa_87
+        ml = ml_dsa_87 if alg == "ML-DSA-87" else ml_dsa_65
         body = {k: v for k, v in b.items() if k != "signature"}
         msg = SIG_DOMAIN + hashlib.sha3_256(canonical_json(body)).hexdigest().encode()
-        ml_dsa_65.verify(pk, msg, base64.b64decode(sig["signature_b64"]))
-        checks["ml_dsa_65_signature_over_bundle"] = True
+        ml.verify(pk, msg, base64.b64decode(sig["signature_b64"]))
+        checks[sig_check] = True
     except Exception:
         checks.setdefault("signer_pinned", False)
-        checks["ml_dsa_65_signature_over_bundle"] = False
+        checks[sig_check] = False
     inv, pl = run.get("inventory"), run.get("plan")
     if inv is not None:
         checks["inventory_hash_matches"] = hashlib.sha3_256(canonical_json(inv)).hexdigest() == b.get("inventory_hash")
@@ -244,7 +287,7 @@ def verify_bundle(data, trusted, any_verdict=False, allow_scope_override=False, 
     authentic = authentic and checks.get("required_scope_matches", True)
     if _since(version, "1.2"):
         checks["scope_override"] = overridden
-    policy_ok = _policy(b, policy or {}, checks)
+    policy_ok = _policy(b, policy or {}, checks, run)
     ok = authentic and policy_ok and (any_verdict or str(b.get("verdict", "")).startswith("SHIP")) \
         and (allow_scope_override or not overridden)
     return ok, checks
@@ -1005,6 +1048,13 @@ def main(argv):
                 print(f"{argv[i]} must not be negative"); return 2
             if key == "base_commit" and not _is_hex(policy[key], 7, 64):
                 print("--base-commit must be 7-64 hex characters"); return 2
+            i += 2; continue
+        if argv[i] == "--require-policy":
+            if i + 1 >= len(argv):
+                print("--require-policy needs a value"); return 2
+            if argv[i + 1] not in POLICY_PROFILES:
+                print(f"--require-policy must be one of {', '.join(POLICY_PROFILES)}"); return 2
+            policy["require_policy"] = argv[i + 1]
             i += 2; continue
         if argv[i] == "--require-rollout":
             if i + 1 >= len(argv):

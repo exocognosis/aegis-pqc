@@ -4,6 +4,10 @@ This page is for networks that block package downloads. You build a self-contain
 move it across, and install it with no network access. Every artifact in the bundle is pinned, and the release images
 are signed.
 
+**No release is published yet:** the PyPI wheel and the GHCR images below do not exist until the first `vX.Y.Z` tag. Until
+then, skip step 1 and build the wheel and images from a checkout (`--images build` in step 2). They carry no Sigstore or
+cosign signature.
+
 | Artifact | Where it comes from | How you check it |
 |---|---|---|
 | `aegis-pqc` wheel | PyPI / GitHub release, built by `release.yml` | Sigstore bundle ([RELEASING.md](RELEASING.md#verifying-a-release-users)) |
@@ -23,13 +27,13 @@ Both Dockerfiles pin their base image by multi-arch index digest. Python depende
 - `sha256sum` or `shasum`, which nearly every distribution ships.
 - Docker, but only if you load the images, which you need for `aegis remediate`. `aegis scan` needs no Docker.
 
-## 1. Verify the release images (connected host)
+## 1. Verify the release images (connected host, once a release is published)
 
 Do this before you bundle images. Cosign signatures and attestations stay in the registry and do not travel inside a
 `docker save` tarball. Check them here, record the digest, and pull by digest.
 
 ```bash
-V=0.10.0   # the release you are bundling
+V=X.Y.Z   # the release you are bundling
 for img in aegis-pqc aegis-sandbox-python; do
   cosign verify "ghcr.io/exocognosis/$img:$V" \
     --certificate-identity "https://github.com/exocognosis/aegis-pqc/.github/workflows/container.yml@refs/tags/v$V" \
@@ -56,15 +60,16 @@ which you can copy from the connected host. This path has not been tested by the
 
 ## 2. Build the bundle (connected host)
 
-From a checkout of the release tag (`git checkout vX.Y.Z`):
+From a checkout of the release tag (`git checkout vX.Y.Z`), or of a pinned commit until a release exists:
 
 ```bash
-# Use the Sigstore-verified release wheel and the cosign-verified GHCR images (recommended for partners):
+# Once a release is published (recommended for partners): the Sigstore-verified wheel and cosign-verified GHCR images
+# (set V as in step 1):
 pip download aegis-pqc==$V --no-deps -d dist/      # then verify it per docs/RELEASING.md
 tools/make-offline-bundle.sh --arch x86_64 --python-version 3.12 \
   --wheel dist/aegis_pqc-$V-py3-none-any.whl --images pull
 
-# Or build the wheel and the images from this checkout:
+# Works today: build the wheel and the images from this checkout:
 tools/make-offline-bundle.sh --arch aarch64 --python-version 3.11 --images build
 
 # Scanner only, no images:

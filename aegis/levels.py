@@ -42,11 +42,13 @@ def render(text: str, level: str) -> str:
     subs = [
         # ML-DSA spellings: Python module, Rust type, Go package, prose, seed labels, Rust size literal
         (r"ml_dsa_65", f"ml_dsa_{d}"), (r"MlDsa65", f"MlDsa{d}"), (r"mldsa65", f"mldsa{d}"),
-        (r"ML-DSA-65", f"ML-DSA-{d}"), (r"ml-dsa-65", f"ml-dsa-{d}"), (r"MLDSA65", f"MLDSA{d}"),
-        (rf"\b{src['dsa_sig']}\b", str(dst["dsa_sig"])),
+        (r"ML-DSA-65", f"ML-DSA-{d}"), (r"ML_DSA_65", f"ML_DSA_{d}"), (r"ml-dsa-65", f"ml-dsa-{d}"), (r"MLDSA65", f"MLDSA{d}"),
+        (rf"\b{src['dsa_sig']}\b", str(dst["dsa_sig"])), (rf"\b{src['dsa_pk']}\b", str(dst["dsa_pk"])),
         # ML-KEM spellings and the ciphertext length
         (r"ml_kem_768", f"ml_kem_{k}"), (r"ML-KEM-768", f"ML-KEM-{k}"), (r"MLKEM768", f"MLKEM{k}"),
-        (rf"\b{src['kem_ct']}\b", str(dst["kem_ct"])),
+        (rf"\b{src['kem_ct']}\b", str(dst["kem_ct"])), (rf"\b{src['kem_pk']}\b", str(dst["kem_pk"])),
+        # Go crypto/mlkem suffixes: GenerateKey768, DecapsulationKey768, CiphertextSize768
+        (r"(?<=Key)768\b|(?<=Size)768\b", k),
         # X-Wing is defined for ML-KEM-768 + X25519 only
         (r"X-Wing ordering", "X-Wing-style ordering"),
     ]

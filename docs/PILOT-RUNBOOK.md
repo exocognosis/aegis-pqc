@@ -47,7 +47,19 @@ Read it first. It takes five minutes.
 - About 3 GB of disk: the sandbox image, the dependency cache (capped at 20 GiB by default, see
   `--deps-cache-max-gib`) and the run outputs.
 
-### Install from the signed release
+### Install from the repository
+
+There is no tagged release, PyPI package or published container image yet, so install from a commit you have chosen:
+
+```bash
+python3.12 -m venv ~/aegis-venv && . ~/aegis-venv/bin/activate
+pip install "aegis-pqc[agents] @ git+https://github.com/exocognosis/aegis-pqc@<full-commit-sha>"
+aegis keygen --show || true     # smoke test: prints "no keys under ..." on a fresh install
+```
+
+Pin the full commit SHA and record it with your pilot results. A commit install has no Sigstore signature to check.
+
+### Install from the signed release (once one is published)
 
 ```bash
 python3.12 -m venv ~/aegis-venv && . ~/aegis-venv/bin/activate
@@ -57,21 +69,26 @@ pip install "dist/aegis_pqc-X.Y.Z-py3-none-any.whl[agents]"  # 3. install the fi
 aegis keygen --show || true     # smoke test: prints "no keys under ..." on a fresh install
 ```
 
+For either install:
+
 - `X.Y.Z` is the release you are evaluating.
 - `[agents]` adds the model SDK and `jsonschema`, which `aegis remediate` needs.
 - Signature verification steps: [RELEASING.md](RELEASING.md#verifying-a-release-users).
 - Without `[agents]`, `aegis scan` works but `aegis remediate` fails on the first model call.
 - For Amazon Bedrock also run `pip install 'anthropic[bedrock]'`; for Google Vertex AI, `pip install 'anthropic[vertex]'`.
-- For KMS signing also run `pip install 'aegis-pqc[kms]'`.
+- For KMS signing also run `pip install 'boto3>=1.34'` (the `kms` extra).
 
-The standalone verifier, `tools/aegis-verify.py`, is one file that needs only `pqcrypto`. It is attached, with
-its Sigstore signature, to every GitHub release, so relying parties can verify bundles without installing Aegis.
+The standalone verifier, `tools/aegis-verify.py`, is one file that needs only `pqcrypto`. Take it from the
+repository for now; the release workflow attaches it, with its Sigstore signature, to each GitHub release. Relying
+parties can verify bundles without installing Aegis.
 
 The sandbox image:
 
-By default `aegis remediate` and `aegis qualify` use the signed image published for your Aegis version,
-`ghcr.io/exocognosis/aegis-sandbox-python:<version>` (`aegis sandbox show` prints it). Verify it with cosign as in
-docs/OFFLINE-INSTALL.md. To use a mirror instead, set `AEGIS_SANDBOX_IMAGE` (or pass `--image`), ideally pinned
+No image is published yet, so build it locally with the commands below (or run `aegis setup <repo>`).
+
+By default `aegis remediate` and `aegis qualify` look for the signed image for your Aegis version,
+`ghcr.io/exocognosis/aegis-sandbox-python:<version>` (`aegis sandbox show` prints it). Once it is
+published, verify it with cosign as in docs/OFFLINE-INSTALL.md. To use a mirror instead, set `AEGIS_SANDBOX_IMAGE` (or pass `--image`), ideally pinned
 by digest. To build the image yourself from the Dockerfile shipped in the package:
 
 ```bash
@@ -132,7 +149,7 @@ anyone who holds it can sign bundles as you.
 **AWS KMS** (recommended once a run moves past a single laptop):
 
 ```bash
-pip install 'aegis-pqc[kms]'
+pip install 'boto3>=1.34'                       # the kms extra
 export AEGIS_SIGNER=kms
 export AEGIS_KMS_KEY_ID=arn:aws:kms:eu-west-1:111122223333:key/...   # key spec ML_DSA_65, usage SIGN_VERIFY
 # export AEGIS_KMS_ALGORITHM=ML_DSA_SHAKE_256                        # default
@@ -149,6 +166,53 @@ python -c "import hashlib; from aegis.kms_signer import spki_to_raw; print(hashl
 
 `aegis export-dsse` refuses to run with `AEGIS_SIGNER=kms`, because KMS signs messages of at most 4096 bytes. Bundles
 signed through KMS verify as usual.
+
+### Compliance policy: `--policy nist-default` or `--policy cnsa-2.0`
+
+`aegis scan`, `aegis plan`, `aegis remediate`, `aegis preflight` and the `aegis migrate*` commands take `--policy`. It
+fixes the FIPS 203/204/205 parameter sets that Aegis plans, emits, signs with and accepts:
+
+| | `nist-default` (default) | `cnsa-2.0` |
+|---|---|---|
+| Key establishment (FIPS 203) | ML-KEM-768 | ML-KEM-1024 |
+| Signatures (FIPS 204) | ML-DSA-65 | ML-DSA-87 |
+| Long-lived signing (FIPS 205) | SLH-DSA-SHA2-128f | SLH-DSA-SHA2-256f (256s accepted) |
+| Bundle and run-record signer | ML-DSA-65 | ML-DSA-87 (a separate key) |
+
+```bash
+aegis keygen cnsa-2.0                                          # once: the ML-DSA-87 bundle key; publish its fingerprint
+aegis scan path/to/repo --out scan --policy cnsa-2.0           # REPORT.md marks ML-KEM-768 / ML-DSA-65 NON-COMPLIANT
+aegis plan path/to/repo --policy cnsa-2.0 --out plan.json      # the migration plan alone, as JSON
+aegis remediate path/to/repo --out out/run --policy cnsa-2.0 --agent-loop --provider anthropic
+python3 tools/aegis-verify.py bundle <record.json> --trust <ML-DSA-87 fingerprint> --require-policy cnsa-2.0
+aegis verify-run out/run/remediation-run.json --trust <ML-DSA-87 fingerprint> --require-policy cnsa-2.0
+```
+
+Under `cnsa-2.0` an item whose shipped files name any other post-quantum parameter set HOLDs
+(`HOLD - policy cnsa-2.0: ML-DSA-65`), and `--security-level L1` or `L3` is refused as a contradiction. With
+`AEGIS_SIGNER=kms`, `AEGIS_KMS_KEY_ID` must name an `ML_DSA_87` key.
+
+**What `cnsa-2.0` does not claim.** It enforces parameter sets. It does not make a system CNSA 2.0 compliant:
+
+- **SLH-DSA is not in NSA's CNSA 2.0 suite.** It is a FIPS 205 standard, accepted here at category 5. For firmware and
+  software signing in a National Security System, use ML-DSA-87 or LMS/XMSS (SP 800-208). Aegis does not emit LMS/XMSS.
+- **Output is hybrid.** The Ed25519, X25519, RSA or ECDSA half is not a CNSA 2.0 algorithm. The signed bundle says so
+  (`policy_parameters.hybrid: true`). The Core's stricter `cnsa2` profile (`aegis-core equiv`) rejects hybrids.
+- **Aegis's own evidence** is hashed with SHA3-256, where CNSA 2.0 names SHA-384 and SHA-512. `aegis reanchor` still
+  uses ML-DSA-65 and SLH-DSA-SHA2-128f under either policy.
+- The check reads parameter-set names in non-test source code. A set chosen at run time, in a dependency or by a
+  library default is not seen. Policy violations are in the inventory, plan and report, not in the SARIF file.
+
+### Crypto library of the output
+
+`aegis remediate --crypto-backend NAME[,NAME]` picks the library, at most one per language: `pyca` for Python, `circl`
+for Go, `aws-lc-rs` for Rust. The defaults are `pqcrypto`, `stdlib` and `rustcrypto`. The README's project status says
+what each one needs to run on a FIPS 140-3 module.
+
+The Go default needs Go 1.27. Aegis raises the `go` directive in `go.mod` itself and records it in
+`items[].dependency_change`. An older sandbox image then HOLDs with `go.mod requires go >= 1.27.0`: rebuild it with
+`aegis sandbox build --go`, or pass `--crypto-backend circl`. Raising the directive also moves the module to the Go 1.27
+`GODEBUG` defaults, so review it like any toolchain upgrade.
 
 ### Model provider
 
@@ -361,6 +425,7 @@ The verifier needs Python 3 and `pqcrypto`, and nothing else from Aegis. It prin
 | policy hash, scope hash, `--require-scope` | The run used a different policy or scope document, or is not format 1.2 or later under exactly `aegis-pilot@3`. |
 | scope override | Someone ran with `--scope-override`. Verifiers reject this unless you pass `--allow-scope-override`. |
 | `--require-rollout staged\|cutover\|any` | The bundle has no signed `rollout` record (older than format 1.3), or its strategy differs (`any`: the strategy is neither `staged` nor `cutover`). Go, Rust and key-exchange items are always `cutover`, so `staged` rejects them. |
+| `--require-policy nist-default\|cnsa-2.0` | The signed `policy_profile` is absent or different, a signed parameter set or the signer's own key is not allowed by the profile, or the run record's policy definition carries another security level. An ML-DSA-65 bundle fails `cnsa-2.0` whatever its label says. |
 | `--min-mutation-score F` | Fewer than F of the judged mutants were killed. Use 1.0 for an evaluation run. |
 | `--min-mutants N` | The gate judged fewer than N mutants. A patch with almost nothing to mutate proves little. |
 | `--max-equivalent N` | More than N mutants were marked equivalent by a human. |
@@ -435,6 +500,7 @@ when you will hand the repository to an external agent (`aegis_preflight` in MCP
 | `budget: N patch attempts failed` | No proposed patch applied and passed the existing tests within the budget. | See `transitions` for the failures. Raise `--attempts` once; if it still fails, send the run record. |
 | `dependency add failed: ...` | The patch needed a dependency that is not allowed or could not be added to the manifest or lockfile. | Check `items[].dependency_change`. Only the approved PQC library may be added. |
 | `post-patch re-scan: classical ... has no PQC companion in the same code path` | The patch left a classical sign or verify path without its PQC half. | A correct HOLD: shipping would leave a downgrade path. Send the run record. |
+| `policy cnsa-2.0: ...` | The migrated files name a parameter set outside the chosen `--policy`, or none. | Revise the patch to the profile's parameter sets. |
 | `wire contract: ... side-channel hybrid ...` | The patch added the PQC signature in a new field and left the original field classical-only, so existing verifiers would still accept classical-only. | A correct HOLD that needs human design: the existing field must carry the hybrid encoding. |
 | `signing mode: ... randomized-output site(s) hashed, keyed or compared ...` | After the patch, a hedged ML-DSA signature or an ML-KEM ciphertext in the item's files is still used as a map key, hashed, or byte-compared; those bytes differ on every call (Layer 1, `aegis/mode_equivalence.py`). | Retry: key, hash or compare the canonical payload and signer key id. Deterministic ML-DSA needs a verified backend and a recorded trade-off note in `.aegis/mode-equivalence.json`; the pinned pqcrypto has none. |
 | `key exchange shape: ... non-isomorphic pattern(s) ...` | Before any model call: the key-agreement item uses static-static (EC)DH, multi-DH authentication (3DH/X3DH) or a static Noise pattern, which has no 1:1 ML-KEM form. | A correct HOLD that needs protocol design (ephemeral encapsulation, transcript binding, explicit authentication). |
@@ -449,7 +515,7 @@ when you will hand the repository to an external agent (`aegis_preflight` in MCP
 | `budget: N patch attempts failed`, with `the rollout helper is provided by Aegis and may not be changed: <path>` in `transitions` | The proposed diff touched the helper file, or a path whose name shadows it. The guard rejects each such diff and the model retries. | Raise `--attempts` once. If it still fails, send the run record. |
 | `no mutants: the gate cannot judge this patch` | No mutants could be derived from the patch. | Send the run record. |
 | `mutation gate: N mutant(s) do not build` / `mutation gate: N surviving mutant(s) after 3 test attempts` / `budget: N test attempts failed` | The proposed tests did not kill every mutant, or did not pass on the migrated code and fail on the original. | Look at `survivors` in the run record (each mutant's file, line and description). Raise `--test-attempts` once; if it still fails, send the run record. |
-| `bundle unsigned (...)` | Every gate passed, but signing failed: no key, `pqcrypto` missing, or `boto3` missing for KMS. No signature means no SHIP. | Fix what the hint names (`aegis keygen`, `pip install 'aegis-pqc[kms]'`, `aegis kms-check`) and rerun. |
+| `bundle unsigned (...)` | Every gate passed, but signing failed: no key, `pqcrypto` missing, or `boto3` missing for KMS. No signature means no SHIP. | Fix what the hint names (`aegis keygen`, `pip install 'boto3>=1.34'`, `aegis kms-check`) and rerun. |
 
 ## Day 5: verification and the evaluation report
 

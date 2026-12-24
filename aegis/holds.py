@@ -37,6 +37,8 @@ HOLD_KINDS = (
      "reaches a byte-equality, hash or size sink (taint_sinks_clean), the suite failed under seeded or unseeded "
      "entropy (state_equivalence_fuzz_runs), or a wire object exceeds a transport cap (transport_boundary_check). "
      "The signed bundle names the gate; its run record carries the evidence. A human must review."),
+    ("policy", "patch", "The migrated files name a parameter set the --policy profile does not allow, or no "
+     "post-quantum parameter set at all. The reason lists them; revise the patch to the profile's parameter sets."),
     ("size budget", "architecture", "The hybrid artifact cannot fit a size limit the code declares (a column width, "
      "a header or datagram size). Tagged for architectural review: a schema migration, protocol limit or transport "
      "change is needed, which no patch to the crypto call site makes."),

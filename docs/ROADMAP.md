@@ -49,7 +49,7 @@ re-anchors, explicit key management, CI and packaging.
 - [x] TNFL re-anchor of customer artifacts under FIPS 204 + FIPS 205 (anchor format 3)
 - [ ] RFC 3161 or transparency-log timestamps for re-anchors
 - [ ] IETF composite-signature and hybrid-KEM drafts as they stabilize
-- [ ] validated-module backend option (AWS-LC / OpenSSL 3.5 FIPS provider)
+- [x] FIPS-capable backend option (`--crypto-backend`: Go standard library, pyca/cryptography, aws-lc-rs)
 - [ ] independent cryptographic review
 
 ## Release engineering

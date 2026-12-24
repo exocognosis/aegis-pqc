@@ -13,6 +13,7 @@ from .scanner import scan_path
 COMMANDS = {
     "bench": "_bench_cmd",
     "bench-scanner": "aegis.scanner_bench:main",
+    "cbom": "_cbom_cmd",
     "dashboard": "_dashboard_cmd",
     "export-dsse": "_export_dsse_cmd",
     "fleet": "aegis.fleet.cli:main",
@@ -25,6 +26,7 @@ COMMANDS = {
     "migrate-go": "migrate_go_cmd",
     "migrate-kex": "migrate_kex_cmd",
     "migrate-rs": "migrate_rs_cmd",
+    "plan": "_plan_cmd",
     "preflight": "preflight_cmd",
     "qualify": "qualify_cmd",
     "reanchor": "reanchor_cmd",
@@ -55,19 +57,21 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence] [--policy nist-default|cnsa-2.0]\n  python -m aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE]\n  python -m aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
     if "--out" in argv: out=argv[argv.index("--out")+1]
     os.makedirs(out,exist_ok=True)
     opt=lambda k: argv[argv.index(k)+1] if k in argv else None
-    inv=scan_path(root, suppressions=opt("--suppressions"), baseline=opt("--baseline"))
+    policy=_policy_opt(argv)
+    if policy is None: return 2
+    inv=scan_path(root, suppressions=opt("--suppressions"), baseline=opt("--baseline"), policy=policy)
     me=None
     if "--mode-equivalence" in argv:
         from . import mode_equivalence
         me=mode_equivalence.evaluate(root)
-    pl=plan(inv, mode_equivalence=me); b=bundle(inv,pl)
+    pl=plan(inv, mode_equivalence=me); b=_inventory_bundle(inv,pl,policy)
     if opt("--write-baseline"):
         from .suppress import baseline_document
         open(opt("--write-baseline"),"w").write(json.dumps(baseline_document(inv),indent=2)+"\n")
@@ -87,17 +91,68 @@ def main(argv=None):
     pq=inv.get("pqc_present") or {}
     if pq.get("algorithms"):
         md+=["","## Post-quantum already in use",f"Non-test code already uses {', '.join(pq['algorithms'])} in {len(pq['files'])} file(s): "+", ".join(f"`{x}`" for x in pq["files"][:10])+(" ..." if len(pq["files"])>10 else "")]
+    md+=_policy_section(inv)
     md+=["","## Migration plan"]
     for s in pl["steps"]:
         md.append(f"- [{s['priority']}] {s['algorithm']} x{s['sites']} -> {s['replacement']}")
         if s.get("pqc_note"): md.append(f"  - Post-quantum present: {s['pqc_note']}")
         if s.get("tnfl_action"): md.append(f"  - TNFL: {s['tnfl_action']}")
+        for n in s.get("policy_notes",()): md.append(f"  - Policy: {n}")
+        if s.get("policy_violation"): md.append(f"  - Sites: {', '.join(s['locations'][:10])}"+(" ..." if len(s["locations"])>10 else ""))
         if s.get("tls_first_flight"): md.append(f"  - TLS budget: {s['tls_first_flight']['note']}")
     md+=["","## Attestation bundle (inventory only: a scan executes no migration and no mutation gate)",f"Merkle root: `{b['merkle_root']}`  |  Verdict: **{b['verdict']}**  |  Signature: {b['signature']['status']}"]
     open(os.path.join(out,"REPORT.md"),"w").write("\n".join(md)+"\n")
     print("\n".join(md)); print(f"\nArtifacts written to {out}/")
     return 0
 if __name__=="__main__": raise SystemExit(main())
+
+
+def _policy_opt(args):
+    """--policy NAME (default nist-default), or None after printing a usage error."""
+    from . import policy_profile
+    if "--policy" not in args: return policy_profile.DEFAULT
+    i=args.index("--policy")
+    try: return policy_profile.check(args[i+1] if i+1<len(args) else "")
+    except ValueError as e: print(e, file=sys.stderr); return None
+
+
+def _inventory_bundle(inv, pl, policy):
+    """An inventory-only bundle records which parameter sets the scanned code names when a policy asked for them."""
+    from . import policy_profile
+    used=(inv.get("policy") or {}).get("parameter_sets")
+    return bundle(inv, pl, policy=policy,
+                  policy_parameters=policy_profile.record(used, policy, False) if used is not None else None)
+
+
+def _policy_section(inv):
+    pol=inv.get("policy")
+    if not pol: return []
+    r=pol["required"]
+    md=["",f"## Policy: {pol['profile']}",f"Required parameter sets: {r['key_establishment']} (key establishment), {r['signature']} (signatures), {r['long_lived']} (long-lived signing)."]
+    if not pol["violations"]: md.append("No post-quantum parameter set below the policy was found in non-test code. Classical findings are listed under the migration plan.")
+    for v in pol["violations"]:
+        md.append(f"- **NON-COMPLIANT** {v['algorithm']} x{len(v['sites'])}: {pol['profile']} requires {v['required']} (first site `{v['sites'][0]}`)")
+    from . import policy_profile
+    return md+[f"- Note: {policy_profile.SLH_NOTE}.", f"- Note: {policy_profile.HYBRID_NOTE}. This report checks parameter sets; it is not a CNSA 2.0 compliance statement."]
+
+
+def _plan_cmd(args):
+    """aegis plan <repo> [--policy P] [--out FILE]: the migration plan alone, as JSON."""
+    try: opts, pos = _value_flags(args, ("--policy", "--out", "--suppressions", "--baseline"))
+    except ValueError as e: print(e); return 2
+    policy=_policy_opt(args)
+    if policy is None: return 2
+    if len(pos)!=1: print("usage: aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--suppressions FILE] [--baseline FILE]"); return 2
+    if not os.path.isdir(pos[0]): print(f"not a directory: {pos[0]}"); return 2
+    last=lambda k: (opts[k] or [None])[-1]
+    pl=plan(scan_path(pos[0], suppressions=last("--suppressions"), baseline=last("--baseline"), policy=policy))
+    pl={**pl, "policy_profile": policy}
+    text=json.dumps(pl, indent=2)
+    if last("--out"):
+        with open(last("--out"),"w") as f: f.write(text+"\n")
+        print(f"Plan: {len(pl['steps'])} step(s) under {policy} -> {last('--out')}")
+    else: print(text)
+    return 0
 
 
 def _bench_cmd(args):
@@ -123,8 +178,27 @@ def _map_cmd(args):
     return 0
 
 
+def _cbom_cmd(args):
+    """aegis cbom <repo> [--policy P] [--out FILE] [--name NAME] [--for dependency-track]: the CycloneDX 1.6 CBOM alone."""
+    from .cbom import build_cbom, for_dependency_track, summary
+    try: opts, pos = _value_flags(args, ("--policy", "--out", "--name", "--for", "--suppressions", "--baseline"))
+    except ValueError as e: print(e); return 2
+    policy=_policy_opt(args)
+    if policy is None: return 2
+    if len(pos)!=1 or (opts["--for"] or ["dependency-track"])[-1]!="dependency-track" or not os.path.isdir(pos[0]):
+        print("usage: aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME] [--for dependency-track] [--suppressions FILE] [--baseline FILE]"); return 2
+    last=lambda k: (opts[k] or [None])[-1]
+    out=last("--out") or "cbom.json"
+    inv=scan_path(pos[0], suppressions=last("--suppressions"), baseline=last("--baseline"), policy=policy)
+    cb=build_cbom(inv, last("--name") or os.path.basename(os.path.abspath(pos[0]))); s=summary(cb)
+    if last("--for"): cb=for_dependency_track(cb)
+    with open(out,"w",encoding="utf-8") as f: json.dump(cb, f, indent=2); f.write("\n")
+    print(f"CBOM: {out} | {s['assets']} assets in {s['locations']} locations | HNDL {s['hndl_assets']} | TNFL {s['tnfl_assets']} | CycloneDX 1.6")
+    return 0
+
+
 def _dashboard_cmd(args):
-    from .cbom import build_cbom
+    from .cbom import build_cbom, summary
     from .dashboard import build_dashboard
     target=args[0]; name=args[args.index("--name")+1] if "--name" in args else os.path.basename(os.path.abspath(target))
     out=args[args.index("--out")+1] if "--out" in args else "aegis-dashboard.html"
@@ -132,7 +206,7 @@ def _dashboard_cmd(args):
     inv=scan_path(target); cb=build_cbom(inv, name)
     open(out.replace(".html","-cbom.json"),"w").write(json.dumps(cb,indent=2))
     open(out,"w").write(build_dashboard(inv, plan(inv)["steps"], cb, target, name, fleet_status=fs))
-    print(f"Dashboard: {out} | CBOM: {out.replace('.html','-cbom.json')} | assets={cb['summary']['assets']} progress steps={len(plan(inv)['steps'])}")
+    print(f"Dashboard: {out} | CBOM: {out.replace('.html','-cbom.json')} | assets={summary(cb)['assets']} progress steps={len(plan(inv)['steps'])}")
     return 0
 
 
@@ -179,7 +253,7 @@ def _export_dsse_cmd(args):
     with open(args[0]) as f: env=envelope(json.load(f))
     out=args[args.index("--out")+1] if "--out" in args else args[0].rsplit(".json",1)[0]+".dsse.json"
     with open(out,"w") as f: json.dump(env,f,indent=2)
-    print(f"DSSE envelope (in-toto Statement v1, ML-DSA-65): {out}  keyid {env['signatures'][0]['keyid'][:16]}..."); return 0
+    print(f"DSSE envelope (in-toto Statement v1): {out}  keyid {env['signatures'][0]['keyid'][:16]}..."); return 0
 
 
 def _baseline_cap(args):
@@ -208,110 +282,50 @@ def _verify_dsse_cmd(args):
 
 def _verify_bundle_cmd(args):
     from .signing import trusted_from_env, verify_bundle
-    if not args: print("usage: aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N] [--require-system-gates]"); return 2
+    if not args: print("usage: aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N] [--require-system-gates] [--require-policy nist-default|cnsa-2.0]"); return 2
+    want=_require_policy(args[1:])
+    if want is False: return 2
     try: cap=_baseline_cap(args[1:])
     except ValueError as e: print(e); return 2
     trusted=_trust_args(args[1:]) or trusted_from_env()
     with open(args[0]) as f: data=json.load(f)
     ok,msg=verify_bundle(data.get("bundle", data), trusted, cap, require_system_gates="--require-system-gates" in args[1:])
+    if ok and want:
+        from .policy_profile import rejection
+        why=rejection(data.get("bundle", data), want)
+        ok,msg=(False,why) if why else (True,f"{msg}; policy {want} parameter sets enforced")
     print(msg); return 0 if ok else 1
+
+
+def _require_policy(args):
+    """--require-policy NAME: the name, None when absent, False after printing a usage error."""
+    from . import policy_profile
+    if "--require-policy" not in args: return None
+    i=args.index("--require-policy")
+    try: return policy_profile.check(args[i+1] if i+1<len(args) else "")
+    except ValueError as e: print(f"--require-policy: {e}"); return False
 
 
 def migrate_cmd(argv):
     """scan -> map -> refactor (PY-ED25519-001) -> differential tests -> real mutation gate -> signed bundle"""
-    import json as _json
+    from .migrate import main as run
+    return run("py-ed25519", argv)
 
-    from .mapper import map_dependencies
-    from .mutate_run import run_mutation_gate
-    from .refactor import refactor_py_ed25519
-    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated"
-    inv=scan_path(src); depmap=map_dependencies(inv)
-    ref=refactor_py_ed25519(src, out_dir)
-    mg=run_mutation_gate(out_dir)
-    pl=plan(inv)
-    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
-                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
-    b=bundle(inv, pl, gate_summary)
-    os.makedirs("reports", exist_ok=True)
-    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
-               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
-    print(f"Refactor: {ref['pattern']} -> {out_dir}")
-    print(f"Dependency map order: {depmap['migration_order']}")
-    print(f"Baseline tests pass: {mg['baseline_tests_pass']}")
-    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
-    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
-    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
-    print(f"Full run record: {out_dir}/aegis-run.json")
-    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
 
 def migrate_rs_cmd(argv):
-    import json as _json
+    from .migrate import main as run
+    return run("rs-ed25519", argv)
 
-    from .mapper import map_dependencies
-    from .mutate_run import RS_MUTANTS, run_mutation_gate_cmd
-    from .refactor_rs import refactor_rs_ed25519
-    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-rs"
-    inv=scan_path(src); depmap=map_dependencies(inv)
-    ref=refactor_rs_ed25519(src, out_dir)
-    mg=run_mutation_gate_cmd(out_dir, RS_MUTANTS, ["cargo","test","--quiet"])
-    pl=plan(inv)
-    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
-                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
-    b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
-               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
-    print(f"Refactor: {ref['pattern']} -> {out_dir}")
-    print(f"Baseline cargo tests pass: {mg['baseline_tests_pass']}")
-    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
-    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
-    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
-    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
 
 def migrate_kex_cmd(argv):
-    import json as _json
+    from .migrate import main as run
+    return run("py-x25519", argv)
 
-    from .mapper import map_dependencies
-    from .mutate_run import KEX_MUTANTS, run_mutation_gate_cmd
-    from .refactor_kex import refactor_py_x25519
-    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-kex"
-    inv=scan_path(src); depmap=map_dependencies(inv)
-    ref=refactor_py_x25519(src, out_dir)
-    mg=run_mutation_gate_cmd(out_dir, KEX_MUTANTS, [sys.executable,"-m","pytest","-q","tests/"])
-    pl=plan(inv)
-    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
-                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
-    b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
-               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
-    print(f"Refactor: {ref['pattern']} -> {out_dir}")
-    print(f"Baseline tests pass: {mg['baseline_tests_pass']}")
-    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
-    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
-    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
-    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
 
 def migrate_go_cmd(argv):
-    import json as _json
+    from .migrate import main as run
+    return run("go", argv)
 
-    from .mapper import map_dependencies
-    from .mutate_run import GO_MUTANTS, run_mutation_gate_cmd
-    from .refactor_go import refactor_go_ed25519
-    src=argv[0]; out_dir=argv[1] if len(argv)>1 else "reports/migrated-go"
-    inv=scan_path(src); depmap=map_dependencies(inv)
-    ref=refactor_go_ed25519(src, out_dir)
-    mg=run_mutation_gate_cmd(out_dir, GO_MUTANTS, ["go","test","./..."])
-    pl=plan(inv)
-    gate_summary={"total_mutants":mg["applicable"],"killed":mg["killed"],"kill_rate":mg["kill_rate"],
-                  "required_kill_rate":1.0,"passed":mg["passed"],"detail":mg}
-    b=bundle(inv, pl, gate_summary)
-    _json.dump({"inventory":inv,"plan":pl,"dependency_map":depmap,"refactor":ref,"mutation_gate":mg,"bundle":b},
-               open(os.path.join(out_dir,"aegis-run.json"),"w"), indent=2, default=str)
-    print(f"Refactor: {ref['pattern']} -> {out_dir}")
-    print(f"Baseline go tests pass: {mg['baseline_tests_pass']}")
-    for m in mg["mutants"]: print(f"  mutant {m['mutant']}: {m['status']}")
-    print(f"Mutation gate: {'PASSED' if mg['passed'] else 'FAILED'} ({mg['killed']}/{mg['applicable']})")
-    print(f"Bundle: verdict {b['verdict']} | signature {b['signature']['status']} | merkle {b['merkle_root'][:16]}...")
-    return 0 if mg["passed"] and b["verdict"]=="SHIP" else 1
 
 def fuzz_cmd(argv):
     import json as _json
@@ -399,6 +413,11 @@ def keygen_cmd(argv):
     which=argv[0] if argv else "all"
     if which=="--show":
         return keygen_show()
+    if which=="cnsa-2.0":
+        # Not part of "all": bundles under --policy cnsa-2.0 are signed with ML-DSA-87, a separate key and pin.
+        try: print(f"bundle key (ML-DSA-87, --policy cnsa-2.0) fingerprint: {bundle_keygen('ML-DSA-87')}")
+        except FileExistsError as e: print(f"refusing to overwrite existing key: {e.filename}"); keygen_show(); return 1
+        print(f"key stored under {keystore.home()} (mode 0600)."); return 0
     if which=="operator":
         # Not part of "all": it needs a person at a terminal to choose the passphrase.
         from .fleet import operator_key
@@ -428,6 +447,7 @@ def keygen_show():
     from . import keystore
     found=False
     for name,fields in (("aegis.key.json",[("bundle key (ML-DSA-65)","public_key")]),
+                        ("aegis-mldsa87.key.json",[("bundle key (ML-DSA-87, --policy cnsa-2.0)","public_key")]),
                         ("anchor.key.json",[("anchor key ML-DSA-65","ml_pk"),("anchor key SLH-DSA","slh_pk")])):
         try: d=keystore.load(name)
         except keystore.KeyMissing: continue
@@ -489,6 +509,19 @@ def _provider_args(ap):
     ap.add_argument("--token-ceiling", type=int, default=None, metavar="N")
     ap.add_argument("--agent-transcript", metavar="FILE",
                     help='replay a recorded agent transcript ({"model", "turns"}); implies --agent-loop, ignores --provider/--model')
+
+
+def _crypto_backend(text):
+    import argparse
+    from .providers import check
+    try: return check(text)
+    except ValueError as e: raise argparse.ArgumentTypeError(str(e)) from None
+def _policy_arg(ap):
+    from .policy_profile import DEFAULT, PROFILES
+    ap.add_argument("--policy", choices=list(PROFILES), default=DEFAULT,
+                    help="compliance profile: nist-default (ML-KEM-768, ML-DSA-65) or cnsa-2.0 (ML-KEM-1024, "
+                         "ML-DSA-87; bundles signed with ML-DSA-87, see `aegis keygen cnsa-2.0`). Recorded in the "
+                         "signed bundle; verifiers enforce it with --require-policy")
 
 
 def _non_negative_int(v):
@@ -574,18 +607,23 @@ def _deps_opts(a):
 
 
 def _verify_run_cmd(argv):
-    """aegis verify-run <remediation-run.json> [--trust <fingerprint>...]"""
+    """aegis verify-run <remediation-run.json> [--trust <fingerprint>...] [--require-policy <profile>]"""
     import json as _json
 
     from . import runrecord
-    try: opts, pos = _value_flags(argv, ("--trust",))
+    try: opts, pos = _value_flags(argv, ("--trust", "--require-policy"))
     except ValueError as e: print(e); return 2
-    if len(pos)!=1: print("Usage: python -m aegis verify-run <remediation-run.json> [--trust <fingerprint>...]"); return 2
+    if len(pos)!=1: print("Usage: python -m aegis verify-run <remediation-run.json> [--trust <fingerprint>...] [--require-policy <profile>]"); return 2
+    want=_require_policy(argv)
+    if want is False: return 2
     try:
         with open(pos[0], encoding="utf-8") as f: rec=_json.load(f)
     except (OSError, ValueError) as e:
         print(f"cannot read run record: {type(e).__name__}"); return 2
     ok, msg = runrecord.verify(rec, [t.lower() for t in opts["--trust"]] or None)
+    if ok and want:
+        why = runrecord.policy_rejection(rec, want)
+        ok, msg = (False, why) if why else (True, msg)
     print(("VALID: " if ok else "INVALID: ") + msg)
     if ok:
         for it in rec.get("items", []):
@@ -603,13 +641,17 @@ def remediate_cmd(argv):
                     help="rollout strategy for Python signature items (Ed25519, RSA, ECDSA) (default: the scope's "
                          "rollout, staged for Python signature policies in pilot-v6); Go, Rust and key-exchange "
                          "items are always cutover")
-    ap.add_argument("--security-level", choices=["L1", "L3", "L5"], default="L3",
-                    help="NIST security level of the migration output: L1 = ML-DSA-44 / ML-KEM-512, L3 (default) = "
+    _policy_arg(ap)
+    ap.add_argument("--security-level", choices=["L1", "L3", "L5"], default=None,
+                    help="NIST security level of the migration output (default: the --policy profile's; cnsa-2.0 "
+                         "accepts only L5): L1 = ML-DSA-44 / ML-KEM-512, L3 (nist-default) = "
                          "ML-DSA-65 / ML-KEM-768, L5 = ML-DSA-87 / ML-KEM-1024 (NIST category 5 parameter sets)")
-    ap.add_argument("--crypto-provider", choices=["pqcrypto", "openssl"], default="pqcrypto",
-                    help="library for ML-DSA / ML-KEM in Python output: pqcrypto (default) or openssl, which "
-                         "uses pyca/cryptography on the deployment's OpenSSL (a FIPS 140-3 provider where one is "
-                         "configured; Aegis does not check). Go and Rust output is unaffected")
+    ap.add_argument("--crypto-backend", "--crypto-provider", dest="crypto_provider", type=_crypto_backend,
+                    default="pqcrypto", metavar="NAME[,NAME]",
+                    help="library for ML-DSA / ML-KEM in the output, at most one per language: Python pqcrypto "
+                         "(default) or pyca (= openssl: pyca/cryptography >= 48); Go stdlib (default: crypto/mldsa, Go "
+                         "1.27+) or circl; Rust rustcrypto (default) or aws-lc-rs. Aegis does not check whether the "
+                         "deployment runs a FIPS 140-3 validated module")
     ap.add_argument("--scope-override", metavar="REASON",
                     help="let out-of-scope items proceed (never failed policy preconditions); the reason is "
                          "logged in the run record and signed into each bundle, and verifiers reject it by default")
@@ -628,6 +670,9 @@ def remediate_cmd(argv):
                          "duplicated across runs. Off by default; every HOLD is always written to "
                          "<out>/escalations.jsonl")
     a=ap.parse_args(argv)
+    from . import policy_profile
+    try: a.security_level=policy_profile.resolve_level(a.policy, a.security_level)
+    except ValueError as e: print(e); return 2
     from . import scope as scopes
     from .remediate.orchestrator import Budgets, Orchestrator
     from .sandbox import SandboxRunner
@@ -654,7 +699,7 @@ def remediate_cmd(argv):
         pre=Orchestrator(None, runner, Budgets(), allow_unsandboxed=a.allow_unsandboxed, scope=sc,
                          scope_override=a.scope_override,
                          rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
-                         security_level=a.security_level, crypto_provider=a.crypto_provider,
+                         security_level=a.security_level, crypto_provider=a.crypto_provider, policy=a.policy,
                          **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
         ready=[i for i in (pre.get("ready") or []) if not a.only or i in a.only]
         if not ready:
@@ -670,7 +715,7 @@ def remediate_cmd(argv):
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
                    max_baseline_failures=a.max_baseline_failures, security_level=a.security_level,
-                   crypto_provider=a.crypto_provider, **_deps_opts(a))
+                   crypto_provider=a.crypto_provider, policy=a.policy, **_deps_opts(a))
     if a.escalate_issues:
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
@@ -752,7 +797,7 @@ def preflight_cmd(argv):
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
     ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v6.json)")
-    ap.add_argument("--rollout", choices=["staged", "cutover"])
+    ap.add_argument("--rollout", choices=["staged", "cutover"]); _policy_arg(ap)
     ap.add_argument("--scope-override", metavar="REASON")
     a=ap.parse_args(argv)
     from . import scope as scopes
@@ -763,7 +808,7 @@ def preflight_cmd(argv):
     except scopes.ScopeError as e:
         print(f"invalid scope: {e}"); return 2
     o=Orchestrator(None, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)), allow_unsandboxed=a.allow_unsandboxed,
-                   scope=sc, scope_override=a.scope_override, rollout=a.rollout,
+                   scope=sc, scope_override=a.scope_override, rollout=a.rollout, policy=a.policy,
                    max_baseline_failures=a.max_baseline_failures, **_deps_opts(a))
     rep=o.preflight(a.repo, a.out)
     print(f"Signer: {'ready' if rep['signer']['ready'] else 'NOT READY: ' + rep['signer'].get('hint', '')}")

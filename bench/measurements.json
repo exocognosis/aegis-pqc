@@ -219,13 +219,13 @@
  "scanner": {
   "confirmed": {
    "overall": {
-    "findings": 343,
-    "fn": 45,
-    "fp": 33,
+    "findings": 333,
+    "fn": 46,
+    "fp": 24,
     "positives": 355,
-    "precision": 0.9038,
-    "recall": 0.8732,
-    "tp": 310
+    "precision": 0.9279,
+    "recall": 0.8704,
+    "tp": 309
    },
    "per_rule": {
     "AES_WEAK_ECB": {
@@ -269,12 +269,12 @@
      "tp": 27
     },
     "JWT_CLASSICAL": {
-     "findings": 37,
-     "fn": 4,
+     "findings": 36,
+     "fn": 5,
      "fp": 3,
-     "precision": 0.9189,
-     "recall": 0.8947,
-     "tp": 34
+     "precision": 0.9167,
+     "recall": 0.8684,
+     "tp": 33
     },
     "RSA_KEYGEN": {
      "findings": 56,
@@ -293,18 +293,18 @@
      "tp": 38
     },
     "TLS_CLASSICAL": {
-     "findings": 57,
+     "findings": 49,
      "fn": 9,
-     "fp": 16,
-     "precision": 0.7193,
+     "fp": 8,
+     "precision": 0.8367,
      "recall": 0.82,
      "tp": 41
     },
     "X509": {
-     "findings": 30,
+     "findings": 29,
      "fn": 5,
-     "fp": 2,
-     "precision": 0.9333,
+     "fp": 1,
+     "precision": 0.9655,
      "recall": 0.8485,
      "tp": 28
     }
@@ -313,21 +313,21 @@
   "corpus_digest": "ca1a24c8e75f4cee160c43e7a1c638b9351c1c37b1b80b021d346153be74ff3e",
   "heldout": {
    "confirmed": {
-    "findings": 297,
-    "fn": 57,
-    "fp": 17,
-    "ignored": 45,
+    "findings": 291,
+    "fn": 59,
+    "fp": 13,
+    "ignored": 40,
     "positives": 337,
-    "precision": 0.9428,
-    "recall": 0.8309,
-    "tp": 280
+    "precision": 0.9553,
+    "recall": 0.8249,
+    "tp": 278
    },
    "corpus_digest": "b2fc3bc1889d76cfde53cf0e2518dac56e1a79d54881497c72042352474755cd",
    "inventory": {
     "findings": 327,
     "fn": 53,
     "fp": 43,
-    "ignored": 55,
+    "ignored": 54,
     "positives": 337,
     "precision": 0.8685,
     "recall": 0.8427,

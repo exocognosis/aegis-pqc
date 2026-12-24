@@ -1,0 +1,1 @@
+- Add `tools/oss_benchmark.py`, `bench/oss-targets.json` and `docs/OSS-PQC-BENCHMARK.md`: a scan of 46 pinned open source repositories under both policy profiles, with a second, freshly drawn, AI-labelled false-positive triage that no person has reviewed yet.

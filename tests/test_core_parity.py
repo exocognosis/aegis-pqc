@@ -20,7 +20,7 @@ from aegis.scanner import _winning_rule
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_RULES = os.path.join(ROOT, "core", "rules", "rules.json")
-REWRITES = {"JWT_CLASSICAL": ("ES256(?![0-9])", "ES256(?:[^0-9]|$)")}
+REWRITES = {"RSA_KEYGEN": (r"(?!\d)", "(?:[^0-9]|$)"), "JWT_CLASSICAL": ("ES256(?![0-9])", "ES256(?:[^0-9]|$)")}
 CORPORA = ["bench/scanner-corpus", "bench/scanner-heldout", "examples", "tests/fixtures", "aegis"]
 
 

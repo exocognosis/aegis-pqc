@@ -13,7 +13,7 @@ TNFL_LONG_LIVED = ["cert", "checkpoint", "audit", "attest", "notar", "timestamp"
   "codesign", "code_sign", "code-sign", "firmware", "release", "provenance",
   "history", "record"]
 RULES = [
- ("RSA_KEYGEN", r"\bRSA\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1|pkcs1", "RSA", "signature/encryption", 9, True, "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "FIPS 204/203"),
+ ("RSA_KEYGEN", r"\bRSA\b|rsa::|RsaKeyPair|generate.*rsa|PKCS1(?!\d)|pkcs1(?!\d)", "RSA", "signature/encryption", 9, True, "ML-DSA-65 (sign) / ML-KEM-768 (enc)", "FIPS 204/203"),
  ("ECDSA", r"\becdsa\b|ECDSA|P256|P384|secp256k1|secp256r1|nist256p1", "ECDSA/ECDH", "signature/key-agreement", 9, True, "ML-DSA-65 / ML-KEM-768 hybrid", "FIPS 204/203"),
  ("ED25519", r"[Ee]d25519|ED25519|ed25519", "Ed25519", "signature", 8, False, "ML-DSA-65 (hybrid Ed25519+ML-DSA during transition)", "FIPS 204"),
  ("ECDH_X25519", r"\bX25519\b|\bECDH\b|Curve25519|curve25519|x25519", "X25519/ECDH", "key-agreement", 10, True, "Hybrid X25519 + ML-KEM-768", "FIPS 203"),

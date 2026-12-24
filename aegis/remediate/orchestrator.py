@@ -35,7 +35,7 @@ from . import test_outcome
 from .. import deps as depres
 from .. import rollout_helper
 from .. import scope as scopes
-from .. import mode_equivalence, size_budget, system_gates
+from .. import mode_equivalence, policy_profile, size_budget, system_gates
 from ..inference import PatchRequest, PRRequest, TestRequest
 from ..inference.port import CodeFile, call_or_hold_with_leaves, staged_test_api
 from ..planner import plan as make_plan
@@ -105,6 +105,7 @@ class ItemRun:
     rollout_shape: dict | None = None  # staged items: helper routing check (Python); see rollout_shape.py
     mode_equivalence: dict | None = None  # Layer 1 signing-mode check; left out of the run record when None
     usage: dict = field(default_factory=lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0, "latency_ms": 0})
+    policy_parameters: dict | None = None  # parameter sets measured in the shipped files (aegis/policy_profile.py)
     agent: dict | None = None  # agent loop only: port.summary(work item); left out of the run record when None
 
     def to(self, state: str, note: str = ""):
@@ -226,7 +227,7 @@ class Orchestrator:
                  deps_cache_max_bytes: int = depres.DEFAULT_CACHE_MAX_BYTES, egress_hosts=(),
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0,
                  ci_feedback: str | None = None, security_level: str = "L3", crypto_provider: str = "pqcrypto",
-                 entropy_seeds: tuple = (0,), entropy_unseeded: int = 1):
+                 entropy_seeds: tuple = (0,), entropy_unseeded: int = 1, policy: str = policy_profile.DEFAULT):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
         scope: pilot allow-list (default: aegis/scope/pilot-v6.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
@@ -253,7 +254,10 @@ class Orchestrator:
         if rollout is not None and rollout not in scopes.ROLLOUTS:
             raise ValueError(f"rollout must be one of {list(scopes.ROLLOUTS)}")
         self.rollout = rollout
-        self.security_level = levels.check(security_level)
+        # Compliance profile: signed into the run record and each bundle; cnsa-2.0 fixes the level to L5.
+        self.policy = policy_profile.check(policy)
+        self.security_level = (levels.check(security_level) if policy == policy_profile.DEFAULT
+                               else policy_profile.PROFILES[policy]["security_level"])
         self.crypto_provider = providers.check(crypto_provider)
         self.port, self.sandbox = port, sandbox
         self.equivalent = dict(equivalent_mutants or {})
@@ -490,12 +494,12 @@ class Orchestrator:
         # SHIPped items changed, never files the test suite writes while Aegis runs it (logs, transcripts).
         self.source_files = tree_files(tree)
         self.repo_ref, self.base_commit = _repo_ref(repo)
-        inv = scan_path(tree)
+        inv = scan_path(tree, policy=self.policy)
         planned, unplanned = plan_items(inv, self.security_level, self.crypto_provider)
         items = [ItemRun(w.id, w.policy.id, w.language, w.directory, list(w.files), findings=list(w.findings))
                  for w in planned]
         works = {w.id: w for w in planned}
-        record = {"tool": "aegis-pqc", "kind": "remediation-run", "started_utc": _now(),
+        record = {"tool": "aegis-pqc", "kind": "remediation-run", "policy_profile": self.policy, "started_utc": _now(),
                   "model": asdict(self.port.describe()) if self.port is not None else None, "sandbox": self.sandbox.backend, "items": items,
                   "scope": self.scope.ref(bool(self.scope_override), self.scope_override),
                   "finding_ids": sorted(f["id"] for f in inv["findings"]), "unplanned": unplanned}
@@ -564,7 +568,7 @@ class Orchestrator:
         self._denied = frozenset()
         tree, inv, items, works, record, live, cmd, reason = self._prepare(repo, out_dir, None)
         self._release_deps()
-        hint = signer_ready()
+        hint = signer_ready(policy_profile.PROFILES[self.policy]["signer"])
         signer_hold = f"HOLD - signer unavailable: {hint}" if hint else None
         rows = []
         for it in items:
@@ -710,7 +714,9 @@ class Orchestrator:
         if used is not None:
             subject["dependencies"] = used.subject()
         b = attest.bundle(item_inv, item_plan, gate, inference=it.inference, subject=subject, eligibility=eligibility,
-                          rollout=it.rollout, baseline_failures=attest.baseline_failures(self.known), system_gates=sg)
+                          rollout=it.rollout, baseline_failures=attest.baseline_failures(self.known), system_gates=sg,
+                          policy=self.policy, policy_parameters=self._policy_parameters(tree, w, it))
+        it.policy_parameters = b.get("policy_parameters")
         it.bundle = b
         it.verdict = b["verdict"]
         it.to("ATTESTED" if b["verdict"] == "SHIP" else "HOLD", b["verdict"])
@@ -726,6 +732,11 @@ class Orchestrator:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(dst, "w") as fh:
             json.dump(record, fh, indent=2)
+
+    def _policy_parameters(self, tree: str, w: WorkItem, it: ItemRun) -> dict:
+        """Parameter sets measured in the item's shipped files. The rollout helper is left out: it is installed byte
+        for byte at every level, imports no crypto library, and only names ML-DSA-65 in messages."""
+        return policy_profile.output_record(tree, (set(w.files) | _item_changed(it)) - {it.rollout_helper}, self.policy)
 
     def _helper_modified(self, tree: str, it: ItemRun) -> bool:
         """HOLD when the installed rollout helper no longer matches the shipped source (staged items only)."""
@@ -1004,8 +1015,11 @@ class Orchestrator:
             missing = depres.missing_dependencies(w.language, scratch, proposal.get("new_dependencies", []))
         except depres.ManifestError as e:
             return "", str(e)
+        added_go = "\n".join(_added_lines(proposal["diff"], ".go"))
+        raised = (depres.raise_go_directive(scratch, providers.go_minimum([added_go]))
+                  if w.language == "Go" else None)
         if not missing:
-            return "", None
+            return self._raise_go(scratch, it, proposal, paths, raised) if raised else ("", None)
         names = ", ".join(d["name"] for d in missing)
         edited = sorted(p for p in paths if p in files)
         if edited:
@@ -1013,17 +1027,16 @@ class Orchestrator:
                         "dependencies in new_dependencies only and leave the manifest to Aegis")
         if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
             return "", "dependency step was not isolated; pass allow_unsandboxed=True to accept"
-        imports = re.findall(r'"([A-Za-z0-9._~/-]+)"', "\n".join(
-            ln for ln in _added_lines(proposal["diff"], ".go")))
+        imports = re.findall(r'"([A-Za-z0-9._~/-]+)"', added_go)
         try:
             change = depres.add_dependencies(w.language, scratch, missing, self.sandbox,
                                              ALLOWED_DEPS.get(w.language, ()), imports, self.egress_hosts)
         except (depres.ManifestError, depres.ResolveError) as e:
             return "", f"{names}: {e}"
-        diff = "".join(
-            "".join(difflib.unified_diff((before or "").splitlines(True), after.splitlines(True),
-                                         f"a/{name}" if before is not None else "/dev/null", f"b/{name}"))
-            for name, (before, after) in sorted(change.files.items()))
+        if raised:
+            before, after = change.files["go.mod"]
+            change.files["go.mod"] = (before, depres.raise_go_directive_text(after, raised[2]) or after)
+        diff = _manifest_diff(change.files)
         # The model's diff passed the strict rules when it was applied; a go directive change here is Aegis's own `go get`.
         errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language, go_raise=w.language == "Go")
         if errs:
@@ -1052,6 +1065,26 @@ class Orchestrator:
             self._go_caches[depres.go_manifest_key(scratch)] = m
             it.dependency_change["modcache"] = m.record()
         it.to("DEPENDENCIES_ADDED", f"{names} via {' '.join(change.argv[:2])}")
+        return diff, None
+
+    def _raise_go(self, scratch: str, it: ItemRun, proposal: dict, paths, raised) -> tuple[str, str | None]:
+        """The patch imports a post-quantum standard library package that go.mod's `go` directive predates. Aegis
+        raises that one directive (a model may not); nothing is downloaded and the required modules do not change."""
+        before, after, version = raised
+        if "go.mod" in paths:
+            return "", (f"the patch edits go.mod, and its code needs `go {version}`; leave the manifest to Aegis")
+        files = {"go.mod": (before, after)}
+        diff = _manifest_diff(files)
+        errs = patcher._check_manifest(proposal["diff"] + diff, "go.mod", "Go", go_raise=True)
+        if errs:
+            return "", "raising the go directive changed go.mod in a way the patch rules refuse: " + "; ".join(errs)
+        with open(os.path.join(scratch, "go.mod"), "w", encoding="utf-8") as fh:
+            fh.write(after)
+        rec = depres.DependencyChange("Go", [], [], [], files, getattr(self.sandbox, "backend", "?")).record()
+        it.dependency_change = {**rec, "go_directive": version, "manifest_diff": diff}
+        if isinstance(self.deps, depres.GoModules):
+            self._go_caches[depres.go_manifest_key(scratch)] = self.deps  # same modules, so the same cache
+        it.to("GO_DIRECTIVE_RAISED", f"go {version}")
         return diff, None
 
     def _check_test_files(self, tree: str, w: WorkItem, files: list) -> list[str]:
@@ -1191,6 +1224,8 @@ def _item_record(it: ItemRun) -> dict:
         del d["mode_equivalence"]
     if d["agent"] is None:
         del d["agent"]
+    if d["policy_parameters"] is None:
+        del d["policy_parameters"]
     return d
 
 
@@ -1368,8 +1403,19 @@ def _write_files(root: str, files: list):
 def _item_inventory(inv: dict, w: WorkItem) -> dict:
     findings = [f for f in inv["findings"] if f["file"] in w.files]
     algs = sorted({f["algorithm"] for f in findings})
+    if inv.get("policy"):  # the item's bundle speaks for its own files only
+        pol, own = inv["policy"], lambda sites: [s for s in sites if s.rsplit(":", 1)[0] in w.files]
+        sets = {a: own(s) for a, s in pol["parameter_sets"].items() if own(s)}
+        inv = {**inv, "policy": policy_profile.evaluate(sets, pol["profile"])}
     return {**inv, "findings": findings, "finding_count": len(findings),
             "by_algorithm": {a: sum(1 for f in findings if f["algorithm"] == a) for a in algs}}
+
+
+def _manifest_diff(files: dict) -> str:
+    """git-style diff of {manifest name: (before or None, after)}."""
+    return "".join("".join(difflib.unified_diff((before or "").splitlines(True), after.splitlines(True),
+                                                f"a/{name}" if before is not None else "/dev/null", f"b/{name}"))
+                   for name, (before, after) in sorted(files.items()))
 
 
 def _added_lines(diff: str, ext: str):

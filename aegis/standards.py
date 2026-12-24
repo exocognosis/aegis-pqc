@@ -21,8 +21,20 @@ STANDARDS = {
    "public_key_bytes":32,"signature_bytes":17088,
    "use":"Conservative long-lived signatures: firmware, root/offline CA, code signing, and TNFL re-anchors of finalized history."},
 }
-def select(surface, horizon="standard"):
+# `--policy cnsa-2.0` (aegis/policy_profile.py): the category 5 parameter sets. SLH-DSA is FIPS 205, not CNSA 2.0.
+STANDARDS_CNSA2 = {
+ "FIPS 203": {**STANDARDS["FIPS 203"],"algorithm":"ML-KEM-1024","parameter_set":"ML-KEM-1024",
+   "public_key_bytes":1568,"ciphertext_bytes":1568,"use":"Hybrid key establishment (X25519 + ML-KEM-1024), the HNDL fix."},
+ "FIPS 204": {**STANDARDS["FIPS 204"],"algorithm":"ML-DSA-87","parameter_set":"ML-DSA-87",
+   "public_key_bytes":2592,"signature_bytes":4627},
+ "FIPS 205": {**STANDARDS["FIPS 205"],"algorithm":"SLH-DSA-SHA2-256f","parameter_set":"SLH-DSA-SHA2-256f",
+   "public_key_bytes":64,"signature_bytes":49856},
+}
+def registry(profile="nist-default"):
+    return STANDARDS_CNSA2 if profile=="cnsa-2.0" else STANDARDS
+def select(surface, horizon="standard", profile="nist-default"):
     """surface: 'key-agreement' or 'signature'. horizon: 'standard' or 'long-lived'."""
+    STANDARDS=registry(profile)
     if surface=="key-agreement": return STANDARDS["FIPS 203"]
     if surface=="signature" and horizon=="long-lived": return STANDARDS["FIPS 205"]
     return STANDARDS["FIPS 204"]

@@ -30,6 +30,9 @@ Sigstore by the same workflow identity.
 
 ## Verifying a release (users)
 
+No release has been published yet. These steps apply from the first `vX.Y.Z` tag; until then, install from a pinned
+commit ([PILOT-RUNBOOK.md](PILOT-RUNBOOK.md#install-from-the-repository)).
+
 ```bash
 pip download aegis-pqc==X.Y.Z --no-deps -d dist/
 python -m pip install sigstore

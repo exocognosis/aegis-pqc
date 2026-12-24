@@ -1,6 +1,6 @@
 # AI-assisted remediation
 
-`aegis remediate` migrates code that the four template patterns don't fit. A language model **proposes** a patch and
+`aegis remediate` migrates code that the template patterns don't fit. A language model **proposes** a patch and
 its tests; deterministic code **decides**. Nothing a model writes reaches a SHIP verdict without passing the same
 guards, sandboxed tests and mutation gate as everything else, and every model call is recorded in the signed
 bundle.
@@ -38,7 +38,7 @@ flowchart LR
 ## Running it
 
 ```bash
-pip install 'aegis-pqc[agents]'            # the Anthropic SDK, for the Claude providers
+pip install "aegis-pqc[agents] @ git+https://github.com/exocognosis/aegis-pqc"   # [agents]: the Anthropic SDK, for the Claude providers
 aegis keygen                               # bundle signing key; prints its fingerprint
 aegis sandbox show                         # the sandbox image remediate will use
 

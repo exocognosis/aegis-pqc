@@ -61,7 +61,23 @@ message = "AEGIS-BUNDLE-v1\n" || hex(SHA3-256(canonical_json(body)))
 
 The signature object holds `algorithm`, `status` (`SIGNED` or `UNSIGNED - <reason>`), `backend`
 (`local-key-file`, `aws-kms` or `kms-simulated-transport`), `key_id`, `public_key_b64` (the raw 1,952-byte
-ML-DSA-65 public key) and `signature_b64` (an ML-DSA-65 signature, FIPS 204).
+ML-DSA-65 public key) and `signature_b64` (an ML-DSA-65 signature, FIPS 204). Bundles made under
+`--policy cnsa-2.0` are signed with ML-DSA-87 instead (2,592-byte key). A verifier picks the algorithm from the length
+of the pinned public key, never from the unsigned `algorithm` text. A verifier that knows only ML-DSA-65 fails such a
+bundle; it does not misread it.
+
+### Policy profile (additive, every format)
+
+Bundles carry two more signed fields. They are additive: `bundle_version` is unchanged, and older bundles without them
+verify as before.
+
+| Field | Meaning |
+|---|---|
+| `policy_profile` | `"nist-default"` or `"cnsa-2.0"`: the profile the run used |
+| `policy_parameters` | `used`: post-quantum parameter sets measured in the migrated files, sorted. `violations`: those the profile rejects. `hybrid`: whether the files also use a classical algorithm. Absent on a default inventory-only scan |
+
+Under a profile other than `nist-default`, a bundle with an empty `used` or any violation is never `SHIP`. Signed
+`remediation-run.json` records carry `policy_profile`, and `policy_parameters` per item.
 
 ### Verification
 
@@ -538,6 +554,7 @@ verifier evaluates these over **signed** fields only, after the signature and pi
 | `--max-equivalent N` | human-marked equivalent mutants `<= N` | `mutation_gate.equivalent_mutants` |
 | `--base-commit SHA` | `subject.base.git_commit` starts with SHA (at least 7 hex characters) | `subject` (1.1+) |
 | `--max-baseline-failures N` | `baseline_failures.count <= N`; default 0, always checked on 1.4; older bundles count as 0 | `baseline_failures` (1.4) |
+| `--require-policy P` | `policy_profile` is P; every `policy_parameters.used` entry (at least one) and the signer's algorithm are in the verifier's own table for P; `policy_definition.security_level`, when the record has one, fits P | `policy_profile`, `policy_parameters` |
 | `--require-system-gates` | bundle format 1.5, every system gate `passed` (no `not_applicable`) | `system_gates` (1.5) |
 
 Flag values are validated before any record is read; a malformed value is a usage error (exit 2):

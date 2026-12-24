@@ -92,7 +92,9 @@ def render(m: dict) -> str:
         out += ["", f"**Held-out corpus** `bench/scanner-heldout` (digest `{hd['corpus_digest'][:16]}`), "
                 f"{hd['inventory']['positives']} labelled positives, written by a separate agent without access to the "
                 "development corpus or the scanner source (see its README). The development corpus above is the one "
-                "detectors are tuned against; the held-out numbers are the independent ones.", "",
+                "detectors are tuned against; the held-out numbers were independent up to 0.94 / 0.83 (2026-12-20). "
+                "The `name_only` check added on 2026-12-21 was written after its author had seen held-out lines and labels, and they "
+                "informed its rules, so the current held-out numbers are not independent for that step. A new unseen corpus is needed.", "",
                 "| View | Findings | TP | FP | FN | Precision | Recall |", "|---|---|---|---|---|---|---|"]
         for view in ("inventory", "confirmed"):
             o = hd[view]
