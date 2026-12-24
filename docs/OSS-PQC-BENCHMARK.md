@@ -17,7 +17,7 @@ What `aegis scan` reports on 46 well-known open source repositories, each at a p
 | Repositories with at least one ranked finding | 41 |
 | Repositories that already name ML-KEM, ML-DSA or SLH-DSA | 15 |
 | Repositories naming a parameter set `cnsa-2.0` does not allow | 14 |
-| Median scan time | 3.4 s |
+| Median scan time | 5.2 s |
 
 Ranked findings by language:
 
@@ -32,56 +32,56 @@ Ranked findings by language:
 
 ## Results
 
-Ranked findings under `nist-default`. Time is one `aegis scan`, including Python start-up. Not scanned counts source files Aegis could not read.
+Ranked findings under `nist-default`. Time is one `aegis scan`, including Python start-up. Not scanned counts source files in languages Aegis does not read, or that it could not open or examine.
 
 | Repository | Language | Lines | Scan (s) | All | Ranked | HNDL | TNFL | RSA | ECDSA | Ed25519 | X25519 | CBOM assets / locations | PQC named | Not scanned |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| [caddyserver/caddy](https://github.com/caddyserver/caddy/tree/5e8b49ad6fd12e6509f48b92b66b8c1416917f09) | Go | 142,481 | 47.4 | 2,395 | 439 | 286 | 156 | 3 | 19 | 6 | 3 | 7 / 439 | ML-KEM | 7 |
-| [cert-manager/cert-manager](https://github.com/cert-manager/cert-manager/tree/815909b00f064044c586defecefcddd34019e5f9) | Go | 283,560 | 28.7 | 5,347 | 799 | 257 | 640 | 26 | 71 | 25 | 0 | 7 / 799 | ML-DSA | 22 |
-| [cli/cli](https://github.com/cli/cli/tree/6fa5b58fbc9b54cb7fd57e63ad6315864467598b) | Go | 373,418 | 98.8 | 161 | 32 | 19 | 16 | 0 | 4 | 0 | 2 | 5 / 32 | – | 37 |
-| [containerd/containerd](https://github.com/containerd/containerd/tree/8f7d548cb917374025d081a24fb5043faea5965f) | Go | 317,270 | 23.1 | 433 | 90 | 81 | 9 | 0 | 0 | 0 | 0 | 2 / 90 | – | 49 |
-| [coreos/go-oidc](https://github.com/coreos/go-oidc/tree/6b5e2102c9c183910b7647644a6a8c9780a42fc7) | Go | 5,152 | 0.5 | 162 | 29 | 3 | 28 | 1 | 2 | 2 | 0 | 4 / 29 | ML-DSA | 0 |
-| [dexidp/dex](https://github.com/dexidp/dex/tree/47354b0f788fc46b6c5fd8b80e760f12362cccad) | Go | 140,303 | 8.6 | 838 | 297 | 210 | 139 | 21 | 34 | 8 | 1 | 8 / 297 | ML-KEM, ML-DSA | 7 |
-| [etcd-io/etcd](https://github.com/etcd-io/etcd/tree/a859bf2eb4d58866d6f49ed07351cea9bfd41cc0) | Go | 225,657 | 15.4 | 1,669 | 219 | 165 | 61 | 2 | 12 | 10 | 0 | 7 / 219 | – | 60 |
-| [FiloSottile/age](https://github.com/FiloSottile/age/tree/27282b6f4feedd127d810e21e119d1ca61fcbadb) | Go | 12,505 | 1.1 | 239 | 95 | 53 | 56 | 9 | 5 | 42 | 39 | 4 / 95 | ML-KEM | 0 |
-| [go-jose/go-jose](https://github.com/go-jose/go-jose/tree/2ab6dbb21f4ebf48406dea58e5a06a681c3f3ea6) | Go | 21,034 | 4.6 | 1,068 | 265 | 121 | 250 | 44 | 68 | 51 | 4 | 8 / 265 | ML-DSA | 0 |
-| [go-resty/resty](https://github.com/go-resty/resty/tree/884689b629453cb9d5d279663c70303ed98aa8cc) | Go | 31,922 | 4.0 | 232 | 47 | 40 | 3 | 0 | 0 | 0 | 0 | 3 / 47 | – | 0 |
-| [golang-jwt/jwt](https://github.com/golang-jwt/jwt/tree/fbcecfe98dc2c57aade2cf21eea0ff1e757ae201) | Go | 7,066 | 1.2 | 495 | 101 | 48 | 101 | 19 | 29 | 24 | 0 | 5 / 101 | ML-DSA | 0 |
-| [helm/helm](https://github.com/helm/helm/tree/271f54b908259b3d20a242bba8b42be140c40f96) | Go | 126,821 | 9.4 | 481 | 51 | 47 | 4 | 0 | 0 | 0 | 0 | 2 / 51 | – | 26 |
-| [notaryproject/notation](https://github.com/notaryproject/notation/tree/16f4777bf28d7daa480f3b67353caa5b0b785e58) | Go | 21,503 | 2.4 | 233 | 25 | 7 | 25 | 7 | 0 | 0 | 0 | 2 / 25 | – | 6 |
-| [sigstore/cosign](https://github.com/sigstore/cosign/tree/f3f035b91096657a55e06b250a0c60218b92c76d) | Go | 55,667 | 7.0 | 787 | 219 | 90 | 171 | 16 | 36 | 14 | 3 | 7 / 219 | – | 9 |
-| [spiffe/spire](https://github.com/spiffe/spire/tree/245f1ace00601509c94ddf2506aa60ba930e326c) | Go | 338,422 | 25.8 | 12,619 | 2,330 | 559 | 1,931 | 58 | 197 | 0 | 1 | 8 / 2,330 | ML-KEM, ML-DSA | 432 |
-| [aio-libs/aiohttp](https://github.com/aio-libs/aiohttp/tree/77936b093ee8734c3670c4cc57c1f2ea7fc596d7) | Python | 110,772 | 10.9 | 211 | 19 | 14 | 0 | 0 | 0 | 0 | 0 | 2 / 19 | – | 2 |
-| [certbot/certbot](https://github.com/certbot/certbot/tree/95e7f398fffdfdbe606501255fb605d418e8a19d) | Python | 92,523 | 9.8 | 854 | 160 | 44 | 132 | 11 | 11 | 0 | 0 | 6 / 160 | ML-KEM | 22 |
-| [encode/httpx](https://github.com/encode/httpx/tree/e347fb5e93b91f7cf63a575f595f33db8d90fe20) | Python | 18,074 | 1.5 | 16 | 8 | 6 | 0 | 0 | 0 | 0 | 0 | 2 / 8 | – | 10 |
-| [jpadilla/pyjwt](https://github.com/jpadilla/pyjwt/tree/0d231bfe088fc9af9a102ad04533daa50cbb2ac5) | Python | 10,001 | 1.9 | 804 | 64 | 41 | 63 | 19 | 21 | 20 | 0 | 6 / 64 | – | 0 |
-| [lepture/authlib](https://github.com/lepture/authlib/tree/fad2222c193c8efdbb39bc9c78dc2fbcc76b13f8) | Python | 83,217 | 12.2 | 1,469 | 215 | 58 | 180 | 30 | 23 | 8 | 5 | 7 / 215 | – | 0 |
-| [mpdavis/python-jose](https://github.com/mpdavis/python-jose/tree/018b310ddb8b50dcfd09a0c152117835a21dd656) | Python | 6,644 | 2.0 | 496 | 95 | 79 | 92 | 48 | 31 | 0 | 0 | 5 / 95 | – | 0 |
-| [oauthlib/oauthlib](https://github.com/oauthlib/oauthlib/tree/179287a5f9067aac7b1c0d71c4c5e083ccbf58f2) | Python | 24,631 | 2.7 | 157 | 22 | 0 | 8 | 0 | 0 | 0 | 0 | 2 / 22 | – | 1 |
-| [pallets/itsdangerous](https://github.com/pallets/itsdangerous/tree/672971d66a2ef9f85151e53283113f33d642dabd) | Python | 2,106 | 0.2 | 4 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 1 / 2 | – | 1 |
-| [paramiko/paramiko](https://github.com/paramiko/paramiko/tree/e93073265bd7d3347ccf9f04fc1d37708edf5ea2) | Python | 28,474 | 3.4 | 482 | 103 | 80 | 69 | 14 | 42 | 14 | 24 | 5 / 103 | ML-KEM | 0 |
-| [psf/requests](https://github.com/psf/requests/tree/76dfda3dbbe33933fa68700320ad889a3b97aa6a) | Python | 12,928 | 1.3 | 75 | 8 | 5 | 0 | 0 | 0 | 0 | 0 | 2 / 8 | – | 0 |
-| [sigstore/sigstore-python](https://github.com/sigstore/sigstore-python/tree/ded0b08b8b1c159704adf1adcade8f025e0879e3) | Python | 15,615 | 1.4 | 353 | 134 | 41 | 132 | 15 | 26 | 14 | 0 | 5 / 134 | – | 1 |
-| [urllib3/urllib3](https://github.com/urllib3/urllib3/tree/2cb4be9effbdb919d95b20b7142d71826f5d103b) | Python | 36,786 | 3.7 | 445 | 109 | 80 | 24 | 2 | 0 | 0 | 0 | 3 / 109 | – | 1 |
-| [briansmith/ring](https://github.com/briansmith/ring/tree/2fe4f13d6e5139b946982759e9fe29644f0b67ef) | Rust | 62,267 | 5.3 | 1,082 | 375 | 360 | 284 | 46 | 233 | 5 | 81 | 5 / 375 | – | 54 |
-| [BurntSushi/ripgrep](https://github.com/BurntSushi/ripgrep/tree/3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f) | Rust | 59,819 | 3.2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 8 |
-| [dalek-cryptography/curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek/tree/0040d7b05578ea801be17184cf0017e4bc365f54) | Rust | 44,361 | 3.5 | 845 | 181 | 74 | 106 | 0 | 0 | 107 | 74 | 2 / 181 | – | 3 |
-| [hyperium/hyper](https://github.com/hyperium/hyper/tree/c8161f4358fd8f09949785c93d57fca852491bdf) | Rust | 38,856 | 2.0 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 1 |
-| [Keats/jsonwebtoken](https://github.com/Keats/jsonwebtoken/tree/086698c51620fb4fe113e3e1c0e7825b52108b25) | Rust | 7,107 | 0.8 | 628 | 160 | 125 | 155 | 78 | 47 | 23 | 0 | 4 / 160 | ML-DSA | 0 |
-| [linkerd/linkerd2-proxy](https://github.com/linkerd/linkerd2-proxy/tree/e84aebfaca085d53d5ca88879fc69b562895e1c5) | Rust | 107,770 | 6.0 | 1,503 | 588 | 558 | 56 | 10 | 26 | 3 | 1 | 6 / 588 | ML-KEM, ML-DSA | 7 |
-| [rustls/rustls](https://github.com/rustls/rustls/tree/b99155a4332a0fe7da78661da8b1c1a18d4130bb) | Rust | 91,732 | 10.1 | 6,123 | 797 | 685 | 401 | 91 | 215 | 29 | 19 | 8 / 797 | ML-KEM, ML-DSA | 9 |
-| [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest/tree/963798d8293fd3036017d015bdb264c868070a7a) | Rust | 29,116 | 2.0 | 1,126 | 304 | 298 | 12 | 4 | 4 | 1 | 0 | 5 / 304 | – | 0 |
-| [sharkdp/bat](https://github.com/sharkdp/bat/tree/e5d61eed0c8a64b1a865a7df4903753fdae84c28) | Rust | 45,339 | 3.2 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 86 |
-| [auth0/node-jsonwebtoken](https://github.com/auth0/node-jsonwebtoken/tree/b924272f29192e12926b5414546f7c5bfcc9579d) | TypeScript | 5,124 | 0.7 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 1 |
-| [axios/axios](https://github.com/axios/axios/tree/c044b62edc4eca49a19928a12cd480d706054e9f) | TypeScript | 59,551 | 3.9 | 79 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 1 / 2 | – | 8 |
-| [jaredhanson/passport](https://github.com/jaredhanson/passport/tree/217018dbc46dcd4118dd6f2c60c8d97010c587f8) | TypeScript | 9,400 | 0.6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 0 |
-| [mscdex/ssh2](https://github.com/mscdex/ssh2/tree/5b50c54565fd3363d7f62a00a94107b0fd234dea) | TypeScript | 30,420 | 2.7 | 222 | 86 | 73 | 39 | 3 | 16 | 3 | 35 | 8 / 86 | ML-KEM | 0 |
-| [nextauthjs/next-auth](https://github.com/nextauthjs/next-auth/tree/a1a16a5a7780488c7449feece410033f445d0b31) | TypeScript | 80,119 | 3.1 | 27 | 9 | 0 | 7 | 0 | 0 | 0 | 0 | 1 / 9 | – | 38 |
-| [nodejs/undici](https://github.com/nodejs/undici/tree/3f77db5273662f2e50796c5cb58f8352e2d8ad98) | TypeScript | 192,010 | 11.2 | 306 | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 1 / 6 | – | 5 |
-| [panva/jose](https://github.com/panva/jose/tree/58bb92ae61193d83eb6cb7dc4a538b435d9eb822) | TypeScript | 27,680 | 2.1 | 724 | 10 | 4 | 9 | 3 | 0 | 1 | 1 | 4 / 10 | ML-DSA | 10 |
-| [panva/openid-client](https://github.com/panva/openid-client/tree/0aff2a7d24eaa83c85ce71cfc3c343fd5ed0fc97) | TypeScript | 16,399 | 1.1 | 256 | 27 | 4 | 26 | 4 | 0 | 0 | 0 | 2 / 27 | – | 13 |
-| [paulmillr/noble-curves](https://github.com/paulmillr/noble-curves/tree/e42fb67255ac0bccfa051276b9b7c00e9bfa7037) | TypeScript | 40,437 | 4.1 | 1,144 | 53 | 6 | 47 | 0 | 0 | 47 | 6 | 2 / 53 | – | 0 |
-| [sindresorhus/got](https://github.com/sindresorhus/got/tree/4167819633e1f340d1279e35a9996676dcbbc35f) | TypeScript | 83,382 | 5.8 | 211 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 1 / 12 | – | 0 |
+| [caddyserver/caddy](https://github.com/caddyserver/caddy/tree/5e8b49ad6fd12e6509f48b92b66b8c1416917f09) | Go | 142,481 | 62.8 | 2,395 | 439 | 286 | 156 | 3 | 19 | 6 | 3 | 7 / 439 | ML-KEM | 7 |
+| [cert-manager/cert-manager](https://github.com/cert-manager/cert-manager/tree/815909b00f064044c586defecefcddd34019e5f9) | Go | 283,560 | 38.6 | 5,347 | 799 | 257 | 640 | 26 | 71 | 25 | 0 | 7 / 799 | ML-DSA | 23 |
+| [cli/cli](https://github.com/cli/cli/tree/6fa5b58fbc9b54cb7fd57e63ad6315864467598b) | Go | 373,418 | 129.2 | 161 | 32 | 19 | 16 | 0 | 4 | 0 | 2 | 5 / 32 | – | 38 |
+| [containerd/containerd](https://github.com/containerd/containerd/tree/8f7d548cb917374025d081a24fb5043faea5965f) | Go | 317,270 | 26.7 | 433 | 90 | 81 | 9 | 0 | 0 | 0 | 0 | 2 / 90 | – | 49 |
+| [coreos/go-oidc](https://github.com/coreos/go-oidc/tree/6b5e2102c9c183910b7647644a6a8c9780a42fc7) | Go | 5,152 | 0.8 | 162 | 29 | 3 | 28 | 1 | 2 | 2 | 0 | 4 / 29 | ML-DSA | 0 |
+| [dexidp/dex](https://github.com/dexidp/dex/tree/47354b0f788fc46b6c5fd8b80e760f12362cccad) | Go | 140,303 | 15.3 | 838 | 297 | 210 | 139 | 21 | 34 | 8 | 1 | 8 / 297 | ML-KEM, ML-DSA | 7 |
+| [etcd-io/etcd](https://github.com/etcd-io/etcd/tree/a859bf2eb4d58866d6f49ed07351cea9bfd41cc0) | Go | 225,657 | 22.8 | 1,669 | 219 | 165 | 61 | 2 | 12 | 10 | 0 | 7 / 219 | – | 60 |
+| [FiloSottile/age](https://github.com/FiloSottile/age/tree/27282b6f4feedd127d810e21e119d1ca61fcbadb) | Go | 12,505 | 1.9 | 239 | 95 | 53 | 56 | 9 | 5 | 42 | 39 | 4 / 95 | ML-KEM | 0 |
+| [go-jose/go-jose](https://github.com/go-jose/go-jose/tree/2ab6dbb21f4ebf48406dea58e5a06a681c3f3ea6) | Go | 21,034 | 5.3 | 1,068 | 265 | 121 | 250 | 44 | 68 | 51 | 4 | 8 / 265 | ML-DSA | 0 |
+| [go-resty/resty](https://github.com/go-resty/resty/tree/884689b629453cb9d5d279663c70303ed98aa8cc) | Go | 31,922 | 4.4 | 232 | 47 | 40 | 3 | 0 | 0 | 0 | 0 | 3 / 47 | – | 0 |
+| [golang-jwt/jwt](https://github.com/golang-jwt/jwt/tree/fbcecfe98dc2c57aade2cf21eea0ff1e757ae201) | Go | 7,066 | 1.3 | 495 | 101 | 48 | 101 | 19 | 29 | 24 | 0 | 5 / 101 | ML-DSA | 0 |
+| [helm/helm](https://github.com/helm/helm/tree/271f54b908259b3d20a242bba8b42be140c40f96) | Go | 126,821 | 10.2 | 481 | 51 | 47 | 4 | 0 | 0 | 0 | 0 | 2 / 51 | – | 30 |
+| [notaryproject/notation](https://github.com/notaryproject/notation/tree/16f4777bf28d7daa480f3b67353caa5b0b785e58) | Go | 21,503 | 2.6 | 233 | 25 | 7 | 25 | 7 | 0 | 0 | 0 | 2 / 25 | – | 9 |
+| [sigstore/cosign](https://github.com/sigstore/cosign/tree/f3f035b91096657a55e06b250a0c60218b92c76d) | Go | 55,667 | 7.3 | 787 | 219 | 90 | 171 | 16 | 36 | 14 | 3 | 7 / 219 | – | 9 |
+| [spiffe/spire](https://github.com/spiffe/spire/tree/245f1ace00601509c94ddf2506aa60ba930e326c) | Go | 338,422 | 50.3 | 12,619 | 2,330 | 559 | 1,931 | 58 | 197 | 0 | 1 | 8 / 2,330 | ML-KEM, ML-DSA | 432 |
+| [aio-libs/aiohttp](https://github.com/aio-libs/aiohttp/tree/77936b093ee8734c3670c4cc57c1f2ea7fc596d7) | Python | 110,772 | 21.1 | 211 | 19 | 14 | 0 | 0 | 0 | 0 | 0 | 2 / 19 | – | 6 |
+| [certbot/certbot](https://github.com/certbot/certbot/tree/95e7f398fffdfdbe606501255fb605d418e8a19d) | Python | 92,523 | 20.8 | 854 | 160 | 44 | 132 | 11 | 11 | 0 | 0 | 6 / 160 | ML-KEM | 37 |
+| [encode/httpx](https://github.com/encode/httpx/tree/e347fb5e93b91f7cf63a575f595f33db8d90fe20) | Python | 18,074 | 3.2 | 16 | 8 | 6 | 0 | 0 | 0 | 0 | 0 | 2 / 8 | – | 10 |
+| [jpadilla/pyjwt](https://github.com/jpadilla/pyjwt/tree/0d231bfe088fc9af9a102ad04533daa50cbb2ac5) | Python | 10,001 | 4.7 | 804 | 64 | 41 | 63 | 19 | 21 | 20 | 0 | 6 / 64 | – | 0 |
+| [lepture/authlib](https://github.com/lepture/authlib/tree/fad2222c193c8efdbb39bc9c78dc2fbcc76b13f8) | Python | 83,217 | 18.9 | 1,469 | 215 | 58 | 180 | 30 | 23 | 8 | 5 | 7 / 215 | – | 0 |
+| [mpdavis/python-jose](https://github.com/mpdavis/python-jose/tree/018b310ddb8b50dcfd09a0c152117835a21dd656) | Python | 6,644 | 3.0 | 496 | 95 | 79 | 92 | 48 | 31 | 0 | 0 | 5 / 95 | – | 1 |
+| [oauthlib/oauthlib](https://github.com/oauthlib/oauthlib/tree/179287a5f9067aac7b1c0d71c4c5e083ccbf58f2) | Python | 24,631 | 4.4 | 157 | 22 | 0 | 8 | 0 | 0 | 0 | 0 | 2 / 22 | – | 2 |
+| [pallets/itsdangerous](https://github.com/pallets/itsdangerous/tree/672971d66a2ef9f85151e53283113f33d642dabd) | Python | 2,106 | 0.5 | 4 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 1 / 2 | – | 2 |
+| [paramiko/paramiko](https://github.com/paramiko/paramiko/tree/e93073265bd7d3347ccf9f04fc1d37708edf5ea2) | Python | 28,474 | 7.3 | 482 | 103 | 80 | 69 | 14 | 42 | 14 | 24 | 5 / 103 | ML-KEM | 0 |
+| [psf/requests](https://github.com/psf/requests/tree/76dfda3dbbe33933fa68700320ad889a3b97aa6a) | Python | 12,928 | 2.9 | 75 | 8 | 5 | 0 | 0 | 0 | 0 | 0 | 2 / 8 | – | 1 |
+| [sigstore/sigstore-python](https://github.com/sigstore/sigstore-python/tree/ded0b08b8b1c159704adf1adcade8f025e0879e3) | Python | 15,615 | 3.1 | 353 | 134 | 41 | 132 | 15 | 26 | 14 | 0 | 5 / 134 | – | 1 |
+| [urllib3/urllib3](https://github.com/urllib3/urllib3/tree/2cb4be9effbdb919d95b20b7142d71826f5d103b) | Python | 36,786 | 6.3 | 445 | 109 | 80 | 24 | 2 | 0 | 0 | 0 | 3 / 109 | – | 2 |
+| [briansmith/ring](https://github.com/briansmith/ring/tree/2fe4f13d6e5139b946982759e9fe29644f0b67ef) | Rust | 62,267 | 8.3 | 1,082 | 375 | 360 | 284 | 46 | 233 | 5 | 81 | 5 / 375 | – | 56 |
+| [BurntSushi/ripgrep](https://github.com/BurntSushi/ripgrep/tree/3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f) | Rust | 59,819 | 5.1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 9 |
+| [dalek-cryptography/curve25519-dalek](https://github.com/dalek-cryptography/curve25519-dalek/tree/0040d7b05578ea801be17184cf0017e4bc365f54) | Rust | 44,361 | 5.7 | 845 | 181 | 74 | 106 | 0 | 0 | 107 | 74 | 2 / 181 | – | 3 |
+| [hyperium/hyper](https://github.com/hyperium/hyper/tree/c8161f4358fd8f09949785c93d57fca852491bdf) | Rust | 38,856 | 3.3 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 1 |
+| [Keats/jsonwebtoken](https://github.com/Keats/jsonwebtoken/tree/086698c51620fb4fe113e3e1c0e7825b52108b25) | Rust | 7,107 | 1.4 | 628 | 160 | 125 | 155 | 78 | 47 | 23 | 0 | 4 / 160 | ML-DSA | 0 |
+| [linkerd/linkerd2-proxy](https://github.com/linkerd/linkerd2-proxy/tree/e84aebfaca085d53d5ca88879fc69b562895e1c5) | Rust | 107,770 | 11.3 | 1,503 | 588 | 558 | 56 | 10 | 26 | 3 | 1 | 6 / 588 | ML-KEM, ML-DSA | 7 |
+| [rustls/rustls](https://github.com/rustls/rustls/tree/b99155a4332a0fe7da78661da8b1c1a18d4130bb) | Rust | 91,732 | 17.8 | 6,123 | 797 | 685 | 401 | 91 | 215 | 29 | 19 | 8 / 797 | ML-KEM, ML-DSA | 9 |
+| [seanmonstar/reqwest](https://github.com/seanmonstar/reqwest/tree/963798d8293fd3036017d015bdb264c868070a7a) | Rust | 29,116 | 4.0 | 1,126 | 304 | 298 | 12 | 4 | 4 | 1 | 0 | 5 / 304 | – | 2 |
+| [sharkdp/bat](https://github.com/sharkdp/bat/tree/e5d61eed0c8a64b1a865a7df4903753fdae84c28) | Rust | 45,339 | 5.3 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 97 |
+| [auth0/node-jsonwebtoken](https://github.com/auth0/node-jsonwebtoken/tree/b924272f29192e12926b5414546f7c5bfcc9579d) | TypeScript | 5,124 | 1.0 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 1 |
+| [axios/axios](https://github.com/axios/axios/tree/c044b62edc4eca49a19928a12cd480d706054e9f) | TypeScript | 59,551 | 5.2 | 79 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 1 / 2 | – | 8 |
+| [jaredhanson/passport](https://github.com/jaredhanson/passport/tree/217018dbc46dcd4118dd6f2c60c8d97010c587f8) | TypeScript | 9,400 | 0.8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | – | 0 |
+| [mscdex/ssh2](https://github.com/mscdex/ssh2/tree/5b50c54565fd3363d7f62a00a94107b0fd234dea) | TypeScript | 30,420 | 3.5 | 222 | 86 | 73 | 39 | 3 | 16 | 3 | 35 | 8 / 86 | ML-KEM | 1 |
+| [nextauthjs/next-auth](https://github.com/nextauthjs/next-auth/tree/a1a16a5a7780488c7449feece410033f445d0b31) | TypeScript | 80,119 | 4.5 | 27 | 9 | 0 | 7 | 0 | 0 | 0 | 0 | 1 / 9 | – | 46 |
+| [nodejs/undici](https://github.com/nodejs/undici/tree/3f77db5273662f2e50796c5cb58f8352e2d8ad98) | TypeScript | 192,010 | 16.2 | 306 | 6 | 6 | 0 | 0 | 0 | 0 | 0 | 1 / 6 | – | 5 |
+| [panva/jose](https://github.com/panva/jose/tree/58bb92ae61193d83eb6cb7dc4a538b435d9eb822) | TypeScript | 27,680 | 3.2 | 724 | 10 | 4 | 9 | 3 | 0 | 1 | 1 | 4 / 10 | ML-DSA | 10 |
+| [panva/openid-client](https://github.com/panva/openid-client/tree/0aff2a7d24eaa83c85ce71cfc3c343fd5ed0fc97) | TypeScript | 16,399 | 1.5 | 256 | 27 | 4 | 26 | 4 | 0 | 0 | 0 | 2 / 27 | – | 13 |
+| [paulmillr/noble-curves](https://github.com/paulmillr/noble-curves/tree/e42fb67255ac0bccfa051276b9b7c00e9bfa7037) | TypeScript | 40,437 | 5.6 | 1,144 | 53 | 6 | 47 | 0 | 0 | 47 | 6 | 2 / 53 | – | 0 |
+| [sindresorhus/got](https://github.com/sindresorhus/got/tree/4167819633e1f340d1279e35a9996676dcbbc35f) | TypeScript | 83,382 | 8.2 | 211 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 1 / 12 | – | 0 |
 
 ## Under `--policy cnsa-2.0`
 
@@ -108,7 +108,7 @@ The profile changes the target parameter sets (ML-KEM-1024, ML-DSA-87), not what
 
 160 ranked findings, up to 4 per repository and picked by hash rather than by eye, were read one by one. Where the line alone was unclear, the surrounding code was opened. Labelled by: Claude (an AI model); no person has reviewed the labels. Labels and lines: [bench/oss-triage.json](../bench/oss-triage.json).
 
-Labelled on 2026-12-21, before .tsx, .jsx, .mjs, .cjs and C++ header files were read, so the sample has no findings from them.
+Labelled on 2026-12-21, before .tsx, .jsx, .mjs, .cjs, .mts, .cts, .cxx and C++ header files (.hpp, .hh, .hxx) were read, so the sample has no findings from them.
 
 | Verdict | Count | Share |
 |---|---|---|
@@ -168,7 +168,7 @@ Known gaps:
 
 ## Method and limits
 
-- **Reproduce:** `python tools/oss_benchmark.py` (network, about 5 minutes with `--jobs 3`). Findings are deterministic for a commit and an Aegis version; timings are not.
+- **Reproduce:** `python tools/oss_benchmark.py` (network, about 7 minutes with `--jobs 3`). Findings are deterministic for a commit and an Aegis version; timings are not.
 - **Environment:** Aegis 1.0.0 development tree (not a release), Python 3.12.8, Darwin arm64, 3 scans in parallel. Parallel scans make each time longer than a single scan would be.
 - **Selection:** chosen by hand for being well known and for using cryptography, networking or neither. It is not a random sample, so do not read percentages as facts about open source.
 - **Coverage:** source text only. Cryptography inside dependencies, generated code or C libraries is not counted. Submodules and Git LFS files are not fetched.
