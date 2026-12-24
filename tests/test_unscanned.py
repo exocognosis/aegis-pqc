@@ -1,8 +1,10 @@
 """Source files Aegis cannot read are counted and reported (aegis/unscanned.py)."""
+import errno
 import os
 
 import pytest
 
+from aegis import unscanned
 from aegis.cli import main
 from aegis.scanner import scan_path
 
@@ -149,3 +151,25 @@ def test_folder_that_cannot_be_entered_is_counted(tmp_path, mode, key):
         for name in ("locked", "node_modules"):
             (tmp_path / name).chmod(0o755)
     assert block == {"total": 1, "by_extension": {key: 1}}
+
+
+def test_file_that_fails_to_open_for_any_reason_is_counted(tmp_path, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise OSError(errno.EIO, "Input/output error")
+
+    (tmp_path / "MEMBER").write_text("x\n")
+    monkeypatch.setattr(unscanned, "open", fail, raising=False)
+    assert unscanned.looks_like_source(str(tmp_path / "MEMBER")) is True
+
+
+def test_dangling_and_looping_links_are_not_counted(tmp_path):
+    os.symlink(tmp_path / "gone", tmp_path / "DANGLING")
+    os.symlink(tmp_path / "LOOP", tmp_path / "LOOP")
+    assert unscanned.looks_like_source(str(tmp_path / "DANGLING")) is False
+    assert unscanned.looks_like_source(str(tmp_path / "LOOP")) is False
+
+
+@pytest.mark.parametrize("options", ["REENTRANT,MAIN", "FETCHABLE(X), MAIN", "MAIN, REENTRANT"])
+def test_pli_main_anywhere_in_options(tmp_path, options):
+    (tmp_path / "MEMBER").write_text(f"PAY: PROC OPTIONS({options});\n")
+    assert scan_path(str(tmp_path))["files_not_scanned"]["total"] == 1

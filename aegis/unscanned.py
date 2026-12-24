@@ -8,6 +8,7 @@ never names: it is hashed into the signed bundle. Folders in SKIP_DIRS are not w
 counted."""
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
@@ -30,7 +31,7 @@ _MAINFRAME = [re.compile(p, flags) for p, flags in (
     ("^" + _SEQ + r"[ \t]*(?:0?[1-9]|[1-4][0-9]|66|77|88)[ \t]+[A-Z0-9][A-Z0-9-]*[ \t]+(?:REDEFINES[ \t]+[A-Z0-9-]+"
      r"[ \t]+)?PIC(?:TURE)?[ \t]+(?:IS[ \t]+)?[SXAVZ9$+*(][SXAVZBP0-9()$+*,./-]*(?![^ \t.\n])",
      re.MULTILINE | re.IGNORECASE),
-    (r"\bPROC(?:EDURE)?[ \t]*(?:\([^)\n]*\)[ \t]*)?OPTIONS[ \t]*\([ \t]*MAIN\b", re.IGNORECASE),  # PL/I
+    (r"\bPROC(?:EDURE)?[ \t]*(?:\([^)\n]*\)[ \t]*)?OPTIONS[ \t]*\((?:[^()\n]|\([^()\n]*\))*?\bMAIN\b", re.IGNORECASE),  # PL/I
     ("^" + _SEQ + r"(?:[A-Z$#@_][A-Z0-9$#@_]*)?[ \t]+[CD]SECT(?![^ \t\n])", re.MULTILINE),  # assembler
 )]
 
@@ -52,10 +53,9 @@ def looks_like_source(path: str) -> bool:
             return False
         with open(path, "rb") as fh:
             head = fh.read(_SNIFF_BYTES)
-    except PermissionError:
-        return True
-    except OSError:  # a dangling or looping link: there is no file to have missed
-        return False
+    except OSError as e:
+        # A dangling or looping link has no file behind it. Anything else (permission, I/O, timeout) is a file missed.
+        return not (isinstance(e, FileNotFoundError) or e.errno == errno.ELOOP)
     if head.startswith(b"#!"):
         return True
     return any(pattern.search(text)
