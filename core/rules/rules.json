@@ -14,7 +14,7 @@
     {"id": "X509", "pattern": "x509|X509|Certificate::|asn1|ASN\\.1", "algorithm": "X.509 / ASN.1", "category": "certificate", "severity": 7, "hndl": false, "tnfl": true, "replacement": "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)", "standard": "FIPS 204"}
   ],
   "tnfl_long_lived": ["cert", "checkpoint", "audit", "attest", "notar", "timestamp", "archive", "ledger", "evidence", "finality", "finalized", "block", "root", "codesign", "code_sign", "code-sign", "firmware", "release", "provenance", "history", "record"],
-  "languages": {".rs": "Rust", ".go": "Go", ".py": "Python", ".ts": "TypeScript", ".js": "JavaScript", ".java": "Java", ".cpp": "C++", ".cc": "C++", ".c": "C", ".h": "C/C++ header", ".rb": "Ruby", ".cs": "C#"},
+  "languages": {".rs": "Rust", ".go": "Go", ".py": "Python", ".ts": "TypeScript", ".js": "JavaScript", ".java": "Java", ".cpp": "C++", ".cc": "C++", ".c": "C", ".h": "C/C++ header", ".rb": "Ruby", ".cs": "C#", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript", ".cxx": "C++", ".hpp": "C/C++ header", ".hh": "C/C++ header", ".hxx": "C/C++ header"},
   "skip_dirs": [".git", "node_modules", "target", "vendor", "__pycache__", ".venv", "dist", "build", ".aegis"],
   "max_line_chars": 2000
 }

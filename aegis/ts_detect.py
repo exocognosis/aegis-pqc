@@ -31,7 +31,9 @@ import re
 
 LANG_OF_EXT = {".py": "Python", ".go": "Go", ".rs": "Rust", ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript",
                ".mjs": "JavaScript", ".cjs": "JavaScript", ".java": "Java", ".c": "C", ".h": "C/C++ header",
-               ".cpp": "C++", ".cc": "C++", ".cs": "C#"}
+               ".cpp": "C++", ".cc": "C++", ".cs": "C#",
+               ".mts": "TypeScript", ".cts": "TypeScript", ".jsx": "JavaScript", ".cxx": "C++", ".hpp": "C/C++ header",
+               ".hh": "C/C++ header", ".hxx": "C/C++ header"}
 MAX_BYTES = 1_000_000
 
 

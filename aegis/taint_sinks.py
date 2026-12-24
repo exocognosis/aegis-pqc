@@ -58,7 +58,9 @@ ARTIFACTS = ("signature", "ciphertext", "public_key")
 RECOMMENDED_CAPS = {"cookie": 4096, "header": 8192, "token": 8192, "datagram": UDP_PAYLOAD_MTU}
 SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", "target", ".aegis", ".tox", "build", "dist"}
 NOT_CHECKED_EXT = {".go": "go", ".rs": "rust", ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".hpp": "cpp",
-                   ".ts": "typescript", ".js": "javascript", ".java": "java", ".kt": "kotlin", ".swift": "swift"}
+                   ".ts": "typescript", ".js": "javascript", ".java": "java", ".kt": "kotlin", ".swift": "swift",
+                   ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript", ".jsx": "javascript",
+                   ".mjs": "javascript", ".cjs": "javascript", ".cxx": "cpp", ".hh": "cpp", ".hxx": "cpp"}
 _CRYPTO_IMPORT = re.compile(r"\b(pqcrypto|oqs|cryptography\.hazmat|hybrid)\b")
 _KEMISH = re.compile(r"x25519|x448|ecdh|kem|kex|kyber|encap", re.I)
 _PQCISH = re.compile(r"ml_?dsa|mldsa|dilithium|slh_?dsa|sphincs|falcon|ml_?kem|mlkem|kyber|oqs|pqcrypto", re.I)
