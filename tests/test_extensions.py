@@ -1,6 +1,6 @@
 import pytest
 
-from aegis.findings import ranked
+from aegis.findings import is_test_like_path, is_test_path, ranked
 from aegis.rules import LANGUAGES
 from aegis.scanner import scan_path
 from aegis.ts_detect import LANG_OF_EXT
@@ -32,3 +32,18 @@ def test_call_resolves_through_hpp(tmp_path):
     (tmp_path / "w.hpp").write_text("#include <openssl/rsa.h>\n")
     (tmp_path / "a.cpp").write_text('#include "w.hpp"\nvoid f() { RSA_generate_key_ex(r, 2048, e, 0); }\n')
     assert any(f["file"] == "a.cpp" for f in ranked(scan_path(str(tmp_path))["findings"]))
+
+
+@pytest.mark.parametrize("path", ["src/a.test.mts", "src/a.spec.cts"])
+def test_module_typescript_test_paths(path):
+    assert is_test_path(path)
+
+
+@pytest.mark.parametrize("path", ["src/rsa_test.cxx", "src/a.test-d.mts", "src/a.test-d.cts"])
+def test_new_extensions_are_test_like(path):
+    assert is_test_like_path(path)
+
+
+@pytest.mark.parametrize("path", ["src/latest.mts", "src/attest.cxx"])
+def test_names_ending_in_test_are_production(path):
+    assert not is_test_path(path) and not is_test_like_path(path)

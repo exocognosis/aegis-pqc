@@ -328,15 +328,15 @@ def is_test_path(path: str) -> bool:
     # JS __tests__/; file conventions: test_*.py, *_test.py, *_test.go, *.test.* / *.spec.* (JS/TS).
     return (bool({"tests", "test", "testdata", "__tests__"} & set(parts[:-1])) or name.startswith("test_")
             or name.endswith(("_test.py", "_test.go"))
-            or re.search(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$", name) is not None)
+            or re.search(r"\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$", name) is not None)
 
 
 _TEST_LIKE_DIRS = {"example", "examples", "mock", "mocks", "fake", "fakes", "fixture", "fixtures", "testutil", "testutils",
                    "testing", "testhelpers", "bench", "benches", "benchmark", "benchmarks"}  # not e2e/ (end-to-end encryption) or tap/ (network taps)
 _TEST_LIKE_DIR = re.compile(r"^(?:tests?[-_].+|.+[-_](?:tests?|bench)|.+(?:mock|mocks|testdata))$")
 _GO_TEST_PKG = re.compile(r"^(?!.*(?:at|la|con|pro|grea|de)test$).+test$")  # httptest, caddytest; not attest, latest
-_TEST_LIKE_FILE = re.compile(r"(?:^|[._-])(?:mock|mocks|fake|fakes)\.\w+$|^(?:tests?|conftest)\.\w+$|_tests?\.(?:rs|c|cc|cpp)$|"
-                             r"\.test-d\.ts$")
+_TEST_LIKE_FILE = re.compile(r"(?:^|[._-])(?:mock|mocks|fake|fakes)\.\w+$|^(?:tests?|conftest)\.\w+$|_tests?\.(?:rs|c|cc|cpp|cxx)$|"
+                             r"\.test-d\.[mc]?ts$")
 
 
 def is_test_like_path(path: str) -> bool:
