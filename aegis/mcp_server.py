@@ -232,7 +232,8 @@ class AegisTools:
                 "trust_now_forge_later", "replacement")
         return {"path": self.ws.rel(repo), "finding_count": inv["finding_count"], "confirmed": inv["confirmed_count"],
                 "hndl_exposures": inv["hndl_exposures"], "tnfl_exposures": inv.get("tnfl_exposures", 0),
-                "by_algorithm": inv["by_algorithm"], "plan_steps": len(plan(inv)["steps"]),
+                "by_algorithm": inv["by_algorithm"], "files_not_scanned": inv["files_not_scanned"],
+                "plan_steps": len(plan(inv)["steps"]),
                 "ranked_findings": [{k: f.get(k) for k in keep} for f in rk[:max(1, min(int(limit), 500))]],
                 "ranked_total": len(rk), "inventory": self.ws.rel(os.path.join(out, "inventory.json")),
                 "sarif": self.ws.rel(os.path.join(out, "aegis.sarif"))}

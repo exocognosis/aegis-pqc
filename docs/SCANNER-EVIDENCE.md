@@ -127,21 +127,24 @@ fire on call sites only in Rust, so a certificate library's every enum mention d
 
 ## Files not scanned
 
-The inventory reports the source files the scan passed over, so that "no findings" is not read as "looked and found
-nothing": `"files_not_scanned": {"total": 3, "by_extension": {".kt": 2, ".pli": 1}}`. It holds counts only, never
-file names (the inventory is signed). Extensions are lower case, sorted, with `(none)` for no extension. Counted
-(`aegis/unscanned.py`):
+The inventory reports what the scan passed over, so that "no findings" is not read as "looked and found nothing":
+`"files_not_scanned": {"total": 3, "by_extension": {".kt": 2, ".pli": 1}}`. It holds counts only, never names (the
+inventory is signed). Keys are sorted; extensions are lower case, with `(none)` for no extension and `(folder)` for
+a folder. Counted (`aegis/unscanned.py`):
 
 - a file in a source language Aegis cannot read, by extension (`KNOWN_SOURCE_EXT`);
-- an extensionless file that starts with `#!` or has a COBOL `IDENTIFICATION DIVISION` header (UTF-8 or EBCDIC
-  cp037) in its first 4096 bytes;
-- a code, manifest, TLS configuration or PEM file that cannot be opened;
-- a manifest, TLS configuration or PEM file over 1,000,000 bytes.
+- an extensionless file that, in its first 65,536 bytes read as UTF-8 or EBCDIC cp037, starts with `#!` or holds a
+  COBOL `IDENTIFICATION DIVISION`, a JCL statement (`//NAME JOB`, `EXEC`, `DD`, `PROC`), a first comment naming
+  `REXX`, a copybook data line with a `PIC` clause, PL/I `PROC OPTIONS(MAIN)`, or an assembler `CSECT`/`DSECT`;
+- a file that cannot be opened: code, manifest, TLS configuration, PEM, or extensionless;
+- a manifest, TLS configuration or PEM file over 1,000,000 bytes;
+- a folder that cannot be listed, once, whatever it holds.
 
-Not counted: a file Aegis reads, other data (images, `LICENSE`, `Makefile`), and anything under a `SKIP_DIRS` folder
-(`.git`, `node_modules`, `target`, `vendor`, `__pycache__`, `.venv`, `dist`, `build`, `.aegis`), which is never
-walked. Nor are files in a folder the scan has no permission to list, or unreadable extensionless files (nothing says
-they are source). When the total is not zero, `REPORT.md` and the `aegis scan` output say so directly after the `Repo:` line.
+Not counted: a file Aegis reads; other data (images, `LICENSE`, `Makefile`); a file with an unknown suffix, including
+dataset-style names such as `PROD.PAY.ACME` (by decision: the suffix says nothing, and sniffing every data file would
+not be reliable); and anything under a `SKIP_DIRS` folder (`.git`, `node_modules`, `target`, `vendor`,
+`__pycache__`, `.venv`, `dist`, `build`, `.aegis`), which is never walked. When the total is not zero, `REPORT.md`
+and the `aegis scan` output say so directly after the `Repo:` line, and the MCP `scan` summary carries the block.
 
 ## Measured on the labelled corpus (`bench/scanner-corpus`, 251 positives, 123 labelled negatives)
 

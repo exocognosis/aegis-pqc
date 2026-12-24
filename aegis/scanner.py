@@ -35,7 +35,7 @@ def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFA
     lists post-quantum parameter sets the profile rejects; the default inventory is unchanged."""
     policy_profile.check(policy)
     findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]; skipped=Unscanned()
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=skipped.note_folder):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for fn in filenames:
             ext=os.path.splitext(fn)[1].lower()
