@@ -121,7 +121,7 @@ The system is split into a deterministic plane and an advisory (model-driven) pl
 | [`docs/ATTESTATION-FORMAT.md`](docs/ATTESTATION-FORMAT.md) | An open evidence spec: findings and plan steps committed in an RFC 6962 Merkle tree (SHA3-256), signed with ML-DSA-65, checked by a [single-file verifier](tools/aegis-verify.py). | A valid signature shows which key signed, not who holds it. Pin fingerprints out of band. |
 | [`aegis/dsse.py`](aegis/dsse.py) | [in-toto Statement v1 in a DSSE envelope](#verifying-evidence), for supply-chain policy tooling. | Envelopes are signed with a local key file; the KMS backend does not sign them. |
 | [AWS KMS signing](docs/PILOT-RUNBOOK.md) | Evidence bundles signed by an `ML_DSA_65` key that stays in KMS ([setup](#verifying-evidence)). | Covers bundles, not DSSE envelopes. |
-| [`docs/audit/`](docs/audit/) | [Threat model](docs/audit/THREAT-MODEL.md), [audit checklist](docs/audit/AUDIT-CHECKLIST.md) with a command per claim, and [dependency manifest](docs/audit/DEPENDENCY-MANIFEST.md). | No third-party certification. |
+| [`docs/audit/`](docs/audit/) | [Threat model](docs/audit/THREAT-MODEL.md), [audit checklist](docs/audit/AUDIT-CHECKLIST.md) with a command per claim, and a [dependency manifest generator](scripts/gen-dependency-manifest.py). | No third-party certification. |
 
 **Compliance scope.** Aegis produces evidence for a compliance program; it does not certify compliance, and its default
 crypto library is not CMVP-validated. Default migrations use hybrid ML-KEM-768 and ML-DSA-65, which are **not** CNSA 2.0

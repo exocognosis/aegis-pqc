@@ -27,7 +27,12 @@ def _env(tmp_path, **extra):
     """An environment where `aegis` and `python3` are this checkout and this interpreter."""
     bin_ = tmp_path / "bin"
     bin_.mkdir(exist_ok=True)
-    for name, line in (("aegis", f'exec "{sys.executable}" -m aegis "$@"'), ("python3", f'exec "{sys.executable}" "$@"')):
+    # `python3 -I` ignores PYTHONPATH, so an uninstalled checkout (CI) is appended to sys.path instead; the working
+    # directory stays off it, which is what the guide's `-I` is for.
+    isolated = (f'if [ "$1" = -I ] && [ "$2" = -c ]; then exec "{sys.executable}" -I -c '
+                f'"import sys; sys.path.append(\'{ROOT}\'); $3"; fi\n')
+    for name, line in (("aegis", f'exec "{sys.executable}" -m aegis "$@"'),
+                       ("python3", isolated + f'exec "{sys.executable}" "$@"')):
         (bin_ / name).write_text(f"#!/bin/sh\n{line}\n")
         (bin_ / name).chmod(0o755)
     return {**os.environ, "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "PYTHONPATH": str(ROOT), **extra}
