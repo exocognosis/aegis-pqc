@@ -103,6 +103,7 @@ def measure(inv: dict, seconds: float) -> dict:
             "hndl": sum(bool(f["harvest_now_decrypt_later"]) for f in rk),
             "tnfl": sum(bool(f.get("trust_now_forge_later")) for f in rk),
             "tnfl_long_lived": sum(f.get("tnfl_horizon") == "long-lived" for f in rk),
+            "not_scanned": inv["files_not_scanned"]["total"],
             "algorithms": {"ranked": _count(rk), "all": _count(inv["findings"])},
             "cbom": {**summary(cbom), "bytes": len(json.dumps(cbom))},
             "pqc_present": inv.get("pqc_present", {}).get("algorithms", []),
@@ -184,16 +185,17 @@ def render(results: dict, triage: dict | None) -> str:
             "later. **TNFL** (trust now, forge later) counts signatures. A finding can be both, because RSA does both. "
             "\"Other\" is TLS, X.509, JWT algorithm names, DSA/DH, weak hashes and AES-ECB.", "",
             "## Results", "",
-            "Ranked findings under `nist-default`. Time is one `aegis scan`, including Python start-up.", "",
+            "Ranked findings under `nist-default`. Time is one `aegis scan`, including Python start-up. Not scanned counts "
+            "source files Aegis could not read.", "",
             "| Repository | Language | Lines | Scan (s) | All | Ranked | HNDL | TNFL | " + " | ".join(names)
-            + " | CBOM assets / locations | PQC named |",
-            "|---|---|---|---|---|---|---|---|" + "---|" * len(names) + "---|---|"]
+            + " | CBOM assets / locations | PQC named | Not scanned |",
+            "|---|---|---|---|---|---|---|---|" + "---|" * len(names) + "---|---|---|"]
     for r in sorted(ok, key=lambda r: (r["language"], r["repo"].lower())):
         p = base(r)
         out.append(f"| [{r['repo']}](https://github.com/{r['repo']}/tree/{r['commit']}) | {r['language']} | {r['lines_scanned']:,} | "
                    f"{p['seconds']:.1f} | {p['findings']:,} | {p['ranked']:,} | {p['hndl']:,} | {p['tnfl']:,} | "
                    + " | ".join(f"{p['algorithms']['ranked'][a]:,}" for a in names)
-                   + f" | {p['cbom']['assets']} / {p['cbom']['locations']:,} | {', '.join(p['pqc_present']) or '–'} |")
+                   + f" | {p['cbom']['assets']} / {p['cbom']['locations']:,} | {', '.join(p['pqc_present']) or '–'} | {p['not_scanned']:,} |")
     if bad:
         out += ["", "Not scanned:", "", "| Repository | Status | Reason |", "|---|---|---|"]
         out += [f"| {r['repo']} | {r['status']} | {r['error'].replace('|', '/')} |" for r in bad]
@@ -241,6 +243,8 @@ def _render_triage(triage, ok) -> list[str]:
     out = [f"{n} ranked findings, up to {SAMPLE_PER_TARGET} per repository and picked by hash rather than by eye, were read one by "
            "one. Where the line alone was unclear, the surrounding code was opened. "
            f"Labelled by: {triage['labelled_by']}. Labels and lines: [bench/oss-triage.json](../bench/oss-triage.json).", "",
+           f"Labelled on {triage['labelled_on']}, before .tsx, .jsx, .mjs, .cjs and C++ header files were read, so the sample "
+           "has no findings from them.", "",
            "| Verdict | Count | Share |", "|---|---|---|",
            f"| **Real**: quantum-vulnerable cryptography | {v['real']} | {_pct(v['real'], n)} |",
            f"| **Depends**: TLS, X.509 or JWT code whose algorithm is chosen elsewhere | {v['depends']} | {_pct(v['depends'], n)} |",
