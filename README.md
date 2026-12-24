@@ -22,6 +22,20 @@ When you choose to remediate, a change ships only after your tests and a 100% mu
 
 ---
 
+## Why I built Aegis-PQC
+
+I believe the move to post-quantum cryptography is the largest technical challenge in history. Public-key cryptography is
+built into almost everything that computes, and the kinds in wide use today, such as RSA and elliptic curves, have to be
+found and replaced before a large quantum computer can break them.
+
+- **Trillions of lines of code.** COBOL alone is estimated at [775 to 850 billion lines in daily use](https://www.itwire.com/business-software/cobol-is-still-going-strong-survey.html), and it is one language among many.
+- **Billions of devices.** There were about [21 billion active IoT connections in 2025](https://iot-analytics.com/number-connected-iot-devices/), before counting phones, PCs and servers.
+- **A fixed deadline.** NIST deprecates the vulnerable algorithms after 2030 and [disallows them after 2035](https://csrc.nist.gov/pubs/ir/8547/final).
+- **Too few people.** In a 2023 survey of 1,426 IT practitioners, the biggest challenges were [not enough time, money and expertise](https://digicert.com/news/digicert-global-study-preparing-for-a-safe-post-quantum-computing-future).
+
+There are simply not enough human engineers to do this by hand in the time required. That is why I made Aegis-PQC: machines do
+the searching and propose the changes, deterministic checks decide what is safe to ship, and people review the evidence.
+
 <a id="fig-1"></a>
 
 <div align="center">
