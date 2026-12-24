@@ -91,4 +91,15 @@ def test_not_scanned_column_and_triage_date_are_rendered(monkeypatch):
     header, sep, line = [t for t in table.splitlines() if t.startswith("|")][:3]
     assert header.count("|") == sep.count("|") == line.count("|")
     assert dict(zip(header.split("|"), line.split("|")))[" Not scanned "] == " 2 "
-    assert "Labelled on 2026-12-21, before .tsx, .jsx, .mjs, .cjs and C++ header files were read" in doc
+    assert ("Labelled on 2026-12-21, before .tsx, .jsx, .mjs, .cjs, .mts, .cts, .cxx and C++ header files (.hpp, .hh, "
+            ".hxx) were read") in doc
+    assert "source files in languages Aegis does not read, or that it could not open or examine" in doc
+
+
+def test_triage_sentence_is_tied_to_its_date_and_failed_targets_are_named():
+    row = {"repo": "a/b", "status": "error", "error": "boom"}
+    doc = ob.render({"pinned_on": "x", "wall_seconds": 1, "targets": [row],
+                     "environment": {"aegis": "1", "python": "3", "platform": "p", "jobs": 1}},
+                    {**ob._load(ob.TRIAGE), "labelled_on": "2027-01-02"})
+    assert "Labelled on 2027-01-02" not in doc and "files were read" not in doc
+    assert "Failed targets:" in doc and "Not scanned:" not in doc

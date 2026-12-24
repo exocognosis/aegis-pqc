@@ -5,6 +5,7 @@ import sys
 from .attest import bundle
 from .planner import plan
 from .scanner import scan_path
+from . import unscanned
 
 
 # Subcommands: one line each, kept in alphabetical order so parallel PRs that add a command touch different lines.
@@ -118,12 +119,9 @@ def _policy_opt(args):
 
 
 def _unscanned_lines(inv):
-    """The report's warning about source files the scan could not read; no line when there were none."""
-    skipped=inv["files_not_scanned"]
-    if not skipped["total"]: return []
-    top=sorted(skipped["by_extension"].items(), key=lambda kv:(-kv[1],kv[0]))
-    shown=", ".join(f"{ext} {n}" for ext,n in top[:8])+(" ..." if len(top)>8 else "")
-    return [f"**Not scanned: {skipped['total']} source file(s)** Aegis cannot read ({shown}). No findings there does not mean no cryptography."]
+    """The report's warnings about source that was not looked at, each its own paragraph; nothing when there is none."""
+    out=[x for head, rest in unscanned.warnings(inv) for x in ("", f"**{head}** {rest}")]
+    return out+[""] if out else []
 
 
 def _inventory_bundle(inv, pl, policy):

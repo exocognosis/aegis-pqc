@@ -186,7 +186,7 @@ def render(results: dict, triage: dict | None) -> str:
             "\"Other\" is TLS, X.509, JWT algorithm names, DSA/DH, weak hashes and AES-ECB.", "",
             "## Results", "",
             "Ranked findings under `nist-default`. Time is one `aegis scan`, including Python start-up. Not scanned counts "
-            "source files Aegis could not read.", "",
+            "source files in languages Aegis does not read, or that it could not open or examine.", "",
             "| Repository | Language | Lines | Scan (s) | All | Ranked | HNDL | TNFL | " + " | ".join(names)
             + " | CBOM assets / locations | PQC named | Not scanned |",
             "|---|---|---|---|---|---|---|---|" + "---|" * len(names) + "---|---|---|"]
@@ -197,7 +197,7 @@ def render(results: dict, triage: dict | None) -> str:
                    + " | ".join(f"{p['algorithms']['ranked'][a]:,}" for a in names)
                    + f" | {p['cbom']['assets']} / {p['cbom']['locations']:,} | {', '.join(p['pqc_present']) or '–'} | {p['not_scanned']:,} |")
     if bad:
-        out += ["", "Not scanned:", "", "| Repository | Status | Reason |", "|---|---|---|"]
+        out += ["", "Failed targets:", "", "| Repository | Status | Reason |", "|---|---|---|"]
         out += [f"| {r['repo']} | {r['status']} | {r['error'].replace('|', '/')} |" for r in bad]
     viol = [(r["repo"], cnsa(r)["disallowed_parameter_sets"]) for r in ok if cnsa(r)["disallowed_parameter_sets"]]
     out += ["", "## Under `--policy cnsa-2.0`", "",
@@ -240,11 +240,14 @@ def _render_triage(triage, ok) -> list[str]:
     corpus = v["real"] + v["depends"] + sum(r["rule"] == "SHA1_MD5" and r["label"] == "hash-or-symmetric" for r in rows)
     with open(os.path.join(ROOT, "bench", "measurements.json"), encoding="utf-8") as f:
         held = f"{json.load(f)['scanner']['heldout']['confirmed']['precision']:.0%}"
+    # True of the one labelled sample that predates these extensions, and of no later one.
+    dated = ([f"Labelled on {triage['labelled_on']}, before .tsx, .jsx, .mjs, .cjs, .mts, .cts, .cxx and C++ header files "
+              "(.hpp, .hh, .hxx) were read, so the sample has no findings from them.", ""]
+             if triage["labelled_on"] == "2026-12-21" else [])
     out = [f"{n} ranked findings, up to {SAMPLE_PER_TARGET} per repository and picked by hash rather than by eye, were read one by "
            "one. Where the line alone was unclear, the surrounding code was opened. "
            f"Labelled by: {triage['labelled_by']}. Labels and lines: [bench/oss-triage.json](../bench/oss-triage.json).", "",
-           f"Labelled on {triage['labelled_on']}, before .tsx, .jsx, .mjs, .cjs and C++ header files were read, so the sample "
-           "has no findings from them.", "",
+           *dated,
            "| Verdict | Count | Share |", "|---|---|---|",
            f"| **Real**: quantum-vulnerable cryptography | {v['real']} | {_pct(v['real'], n)} |",
            f"| **Depends**: TLS, X.509 or JWT code whose algorithm is chosen elsewhere | {v['depends']} | {_pct(v['depends'], n)} |",

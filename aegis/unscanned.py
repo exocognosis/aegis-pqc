@@ -2,10 +2,12 @@
 
 Counted: a source file in a language Aegis cannot read; an extensionless file that looks like source (a script, or
 mainframe source: COBOL, copybook, JCL, REXX, PL/I, assembler) or that cannot be opened; a file Aegis would read
-but could not (permission error, or over the non-code size limit); and a folder that cannot be listed. A file with
-an unknown suffix (a dataset-style name such as PROD.PAY.ACME) is not counted. The inventory holds counts only,
-never names: it is hashed into the signed bundle. Folders in SKIP_DIRS are not walked, so their files are not
-counted."""
+but could not (permission error, or over the non-code size limit); and a folder that cannot be listed. Also counted
+is a file that was read but not examined: one with a UTF-16 byte order mark or NUL bytes, and one over the parser's
+size limit that has a line the pattern pass skips. It is still scanned as before, so it appears in files_scanned and
+here. A file with an unknown suffix (a dataset-style name such as PROD.PAY.ACME) and anything that is not a regular
+file (a named pipe) is not counted. The inventory holds counts only, never names: it is hashed into the signed
+bundle. Folders in SKIP_DIRS are not walked, so their files are not counted."""
 from __future__ import annotations
 
 import errno
@@ -14,10 +16,13 @@ import re
 import stat
 from collections import Counter
 
+from .rules import SKIP_DIRS
+
 KNOWN_SOURCE_EXT = frozenset(
     ".kt .kts .scala .swift .php .m .mm .pl .pm .ps1 .vb .fs .dart .lua .r .jl .ex .exs .erl .hs .clj .groovy .sol "
     ".zig .nim .vue .svelte .sh .bash .f .f90 .ada .adb .pas .cbl .cob .cobol .cpy .pli .pl1 .asm .s .hlasm .jcl "
-    ".rexx .rex .pco .sqb".split())
+    ".rexx .rex .pco .sqb .ipynb .pyw .pyx .jsp .ksh .zsh .psm1 .bat .cmd .sql .cshtml .phtml .erb .gradle .vbs .fsx "
+    ".tcl .f95 .for .inl .ipp .c++ .cu .sqc .pc .clist .bms".split())
 
 _SNIFF_BYTES = 65_536
 # Columns 1-6 of a mainframe line may hold a sequence number or tag; the patterns that anchor on a line allow one.
@@ -31,7 +36,7 @@ _MAINFRAME = [re.compile(p, flags) for p, flags in (
     ("^" + _SEQ + r"[ \t]*(?:0?[1-9]|[1-4][0-9]|66|77|88)[ \t]+[A-Z0-9][A-Z0-9-]*[ \t]+(?:REDEFINES[ \t]+[A-Z0-9-]+"
      r"[ \t]+)?PIC(?:TURE)?[ \t]+(?:IS[ \t]+)?[SXAVZ9$+*(][SXAVZBP0-9()$+*,./-]*(?![^ \t.\n])",
      re.MULTILINE | re.IGNORECASE),
-    (r"\bPROC(?:EDURE)?[ \t]*(?:\([^)\n]*\)[ \t]*)?OPTIONS[ \t]*\((?:[^()\n]|\([^()\n]*\))*?\bMAIN\b", re.IGNORECASE),  # PL/I
+    (r"\bPROC(?:EDURE)?[ \t]*(?:\([^()\n]*\)[ \t]*)?OPTIONS[ \t]*\((?:[^()\n]|\([^()\n]*\))*?\bMAIN\b", re.IGNORECASE),  # PL/I
     ("^" + _SEQ + r"(?:[A-Z$#@_][A-Z0-9$#@_]*)?[ \t]+[CD]SECT(?![^ \t\n])", re.MULTILINE),  # assembler
 )]
 
@@ -79,3 +84,20 @@ class Unscanned:
     def block(self) -> dict:
         """The inventory's `files_not_scanned` block."""
         return {"total": sum(self._by_ext.values()), "by_extension": dict(sorted(self._by_ext.items()))}
+
+
+def warnings(inventory: dict) -> list[tuple[str, str]]:
+    """What a person must be told about source that was not looked at, as (headline, rest). Nothing is said about
+    the count of an inventory written before there was one."""
+    out = []
+    if inventory.get("files_scanned") == 0:
+        out.append(("No source file was read.", "No findings here does not mean no cryptography. Folders the line pass "
+                    "never enters (the Python AST pass still reads .py files in them): "
+                    + ", ".join(sorted(SKIP_DIRS)) + "."))
+    skipped = inventory.get("files_not_scanned")
+    if skipped and skipped["total"]:
+        top = sorted(skipped["by_extension"].items(), key=lambda kv: (-kv[1], kv[0]))
+        shown = ", ".join(f"{ext} {n}" for ext, n in top[:8]) + (" ..." if len(top) > 8 else "")
+        out.append((f"Not scanned: {skipped['total']} file(s) or folder(s)",
+                    f"Aegis could not read or fully examine ({shown}). No findings there does not mean no cryptography."))
+    return out

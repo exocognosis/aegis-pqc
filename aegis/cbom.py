@@ -53,11 +53,16 @@ def build_cbom(inventory, name="estate"):
             {"name":"aegis:risk-axes","value":",".join(axes) or "none"},
             {"name":"aegis:status","value":"classical - migration required"}],
           "evidence":{"occurrences":[_split(x) for x in g["locations"]]}})
+    skipped=inventory.get("files_not_scanned")  # absent from older inventories: say nothing rather than zero
+    unread=[] if skipped is None else [{"name":"aegis:files-not-scanned","value":str(skipped["total"])}]
+    if skipped and skipped["by_extension"]:
+        unread.append({"name":"aegis:files-not-scanned-extensions",
+                       "value":",".join(f"{ext}={n}" for ext,n in skipped["by_extension"].items())})
     return {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
       "metadata":{"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   "tools":{"components":[{"type":"application","name":"aegis-pqc","version":__version__}]},
                   "component":{"type":"application","name":name,"bom-ref":"root"},
-                  "properties":[{"name":"aegis:policy-profile","value":profile}]},
+                  "properties":[{"name":"aegis:policy-profile","value":profile},*unread]},
       "components":components}
 DT_GROUP="aegis-crypto-asset"
 def for_dependency_track(cbom):

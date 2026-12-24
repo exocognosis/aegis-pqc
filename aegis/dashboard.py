@@ -6,6 +6,7 @@ ranked by window logic, not by finding count."""
 import os, json, datetime, html as H
 from .planner import risk_rank
 from .standards import coverage_line
+from .unscanned import warnings
 def _progress(root, steps):
     """Progress from recorded migrations: <root>/.aegis/progress.json
     {"completed_algorithms": [...]} written by migration runs."""
@@ -77,6 +78,7 @@ def build_dashboard(inventory, plan_steps, cbom, root, name, fleet_status=None):
         d = 100 if s["algorithm"] in done else 0
         bars+=f'<div class="bar-row"><span>{H.escape(s["algorithm"])}</span><div class="bar"><div style="width:{d}%"></div></div><span>{d}%</span></div>'
     fleet_html=_fleet_section(fleet_status) if fleet_status else ""
+    unread="".join(f'<div class="panel"><b>{H.escape(h)}</b> {H.escape(r)}</div>' for h,r in warnings(inv))
     ts=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Aegis-PQC Client Dashboard - {H.escape(name)}</title>
 <style>body{{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:28px}}
@@ -100,6 +102,7 @@ td,th{{padding:9px 11px;border-bottom:1px solid #21262d;font-size:13px;vertical-
 {card("P0 items", sum(1 for s in plan_steps if s['priority'].startswith('P0')), "act before the 2030 deprecation")}
 {card("Migration progress", f"{pct}%", f"{done_steps} of {total_steps} plan steps complete")}
 </div>
+{unread}
 {fleet_html}
 <h2>Sunk vs remediable risk (PQC Topology model)</h2>
 <div class="panel"><b>HNDL:</b> traffic already recorded under classical key exchange is <b>sunk</b>: migration cannot recover it, and the sunk share grows every day the estate stays classical. What remains <b>remediable</b> is all future traffic, which is why key exchange ranks near the top.<br>
