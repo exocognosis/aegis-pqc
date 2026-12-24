@@ -84,7 +84,7 @@ def test_call_resolves_through_hpp(tmp_path):
 **Interfaces:**
 - Produces: `KNOWN_SOURCE_EXT: frozenset[str]`; `looks_like_source(path: str) -> bool`; `class Unscanned` with `note(filename: str) -> None` and `block() -> dict`. Inventory key `files_not_scanned`. Phase 1 stops calling `note` for COBOL files it reads.
 
-`KNOWN_SOURCE_EXT` is exactly: `.kt .kts .scala .swift .php .m .mm .pl .pm .ps1 .vb .fs .dart .lua .r .jl .ex .exs .erl .hs .clj .groovy .sol .zig .nim .vue .svelte .sh .bash .f .f90 .ada .adb .pas .cbl .cob .cobol .cpy .pli .pl1 .asm .s .hlasm .jcl .rexx .rex`.
+`KNOWN_SOURCE_EXT` is exactly: `.kt .kts .scala .swift .php .m .mm .pl .pm .ps1 .vb .fs .dart .lua .r .jl .ex .exs .erl .hs .clj .groovy .sol .zig .nim .vue .svelte .sh .bash .f .f90 .ada .adb .pas .cbl .cob .cobol .cpy .pli .pl1 .asm .s .hlasm .jcl .rexx .rex .pco .sqb`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -115,8 +115,8 @@ def test_cli_and_report_say_so(tmp_path, capsys):
 ```
 
 - [ ] **Step 2: Run them.** `python -m pytest tests/test_unscanned.py -q`. Expected: FAIL, `KeyError: 'files_not_scanned'`.
-- [ ] **Step 3: Implement `aegis/unscanned.py`.** `looks_like_source` reads the first 4096 bytes and is true for a `#!` start, or for `ID DIVISION` / `IDENTIFICATION DIVISION` in the text decoded as UTF-8 or cp037. `by_extension` is sorted by key, lower case, with `(none)` for no extension.
-- [ ] **Step 4: Call it from `scan_path`** in each place a file is passed over: a known source extension, an extensionless file that looks like source, an `OSError` on open, and a config or manifest over 1,000,000 bytes.
+- [ ] **Step 3: Implement `aegis/unscanned.py`.** `looks_like_source` reads the first 65,536 bytes and is true for a `#!` start or, in the text decoded as UTF-8 or cp037, any of: a COBOL `ID DIVISION` / `IDENTIFICATION DIVISION`; a JCL statement (`//NAME JOB`, `EXEC`, `DD` or `PROC`); a first comment containing `REXX`; a copybook data line (level number, name, `PIC`); PL/I `PROC OPTIONS(MAIN)`; an assembler `CSECT` or `DSECT`. It is also true for a regular file that cannot be opened. `by_extension` is sorted by key, lower case, with `(none)` for no extension.
+- [ ] **Step 4: Call it from `scan_path`** in each place a file is passed over: a known source extension, an extensionless file that looks like source, an `OSError` on open, a config or manifest over 1,000,000 bytes, and a folder that cannot be listed (key `(folder)`). The MCP `scan` summary carries the block too.
 - [ ] **Step 5: Print the line** in `REPORT.md` directly after the `Repo:` line, only when the total is not zero. List at most 8 extensions, largest count first, then `...`.
 - [ ] **Step 6: Run** `python -m pytest -q`. Expected: suite passes.
 - [ ] **Step 7: Document** the block in `docs/SCANNER-EVIDENCE.md`, including that `SKIP_DIRS` folders are not counted. Write both fragments; run `python tools/changelog.py check`.
