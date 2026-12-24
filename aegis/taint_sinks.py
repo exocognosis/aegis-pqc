@@ -844,7 +844,7 @@ def scan(root: str, caps: dict | None = None) -> dict:
                 lang = NOT_CHECKED_EXT[ext]
                 not_checked[lang] = not_checked.get(lang, 0) + 1
                 continue
-            if ext != ".py":
+            if ext != ".py" or (os.path.exists(path) and not os.path.isfile(path)):  # a named pipe would block
                 continue
             try:
                 with open(path, encoding="utf-8-sig") as fh:  # a UTF-8 BOM is valid Python source

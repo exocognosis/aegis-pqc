@@ -305,3 +305,13 @@ def test_code_file_in_a_folder_without_search_permission_is_counted(tmp_path):
     finally:
         (tmp_path / "locked").chmod(0o755)
     assert block == {"total": 1, "by_extension": {".js": 1}}
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes")
+@pytest.mark.parametrize("name", ["a.mjs", "a.py", "x.yaml"])
+def test_named_pipe_does_not_block_the_mode_equivalence_check(tmp_path, name):
+    os.mkfifo(tmp_path / name)
+    top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = "import sys; from aegis import mode_equivalence as me; me.evaluate(sys.argv[1])"
+    run = subprocess.run([sys.executable, "-c", code, str(tmp_path)], cwd=top, capture_output=True, text=True, timeout=30)
+    assert run.returncode == 0, run.stderr

@@ -478,6 +478,8 @@ def _files(root: str, directory: str = "", only: list[str] | None = None):
 
 
 def _read(path: str) -> str | None:
+    if os.path.exists(path) and not os.path.isfile(path):  # a named pipe would block
+        return None
     try:
         with open(path, encoding="utf-8-sig") as fh:  # a UTF-8 BOM is valid Python source
             return fh.read()
