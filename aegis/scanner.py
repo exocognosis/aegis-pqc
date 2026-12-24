@@ -3,6 +3,7 @@ from . import __version__, noncode, policy_profile, suppress
 from .context import attach_call_context
 from .findings import CONFIDENCE_THRESHOLD, annotate, call_arg_mask, classify, pqc_present, ranked
 from .rules import RULES, LANGUAGES, SKIP_DIRS, TNFL_BASE, TNFL_LONG_LIVED
+from .unscanned import KNOWN_SOURCE_EXT, Unscanned, looks_like_source
 META = {r[0]: r for r in RULES}
 COMPILED = [(rid, re.compile(pat), alg, cat, sev, hndl, rep, fips) for rid,pat,alg,cat,sev,hndl,rep,fips in RULES]
 
@@ -33,7 +34,7 @@ def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFA
     policy: compliance profile (aegis/policy_profile.py). Off the default the inventory gains a `policy` block that
     lists post-quantum parameter sets the profile rejects; the default inventory is unchanged."""
     policy_profile.check(policy)
-    findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]
+    findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]; skipped=Unscanned()
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for fn in filenames:
@@ -43,15 +44,17 @@ def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFA
                 if kind:
                     p=os.path.join(dirpath,fn)
                     try:
-                        if os.path.getsize(p) > 1_000_000: continue
+                        if os.path.getsize(p) > 1_000_000: skipped.note(fn); continue
                         text=open(p,encoding="utf-8",errors="ignore").read()
-                    except OSError: continue
+                    except OSError: skipped.note(fn); continue
                     files_scanned+=1; loc+=text.count("\n")+1
                     noncode_found.extend(noncode.scan_file(os.path.relpath(p,root), text, kind, META))
+                elif ext in KNOWN_SOURCE_EXT or (not ext and looks_like_source(os.path.join(dirpath,fn))):
+                    skipped.note(fn)
                 continue
             p=os.path.join(dirpath,fn)
             try: text=open(p,encoding="utf-8",errors="ignore").read()
-            except OSError: continue
+            except OSError: skipped.note(fn); continue
             files_scanned+=1; lines=text.splitlines(); loc+=len(lines)
             rel=os.path.relpath(p,root)
             cls=classify(text, LANGUAGES[ext]); cache[rel]=(text, cls)
@@ -115,7 +118,7 @@ def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFA
         pol={"policy":policy_profile.evaluate(policy_profile.usage(cache), policy)}
         for f in findings: f["replacement"]=policy_profile.render(f["replacement"], policy)
     return {"tool":"aegis-pqc","version":__version__,"root":".",**pol,
-      "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),
+      "files_scanned":files_scanned,"files_not_scanned":skipped.block(),"lines_scanned":loc,"finding_count":len(findings),
       "confirmed_count":confirmed,"needs_review_count":len(findings)-confirmed,"ranked_count":len(rk),
       "confidence_threshold":CONFIDENCE_THRESHOLD,"ast_pass":ast_status,"tree_sitter_pass":ts_status,
       "suppressions":sup_rec,"baseline":base_rec,

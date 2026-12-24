@@ -1,0 +1,1 @@
+- The scanner now reads `.tsx`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.cxx`, `.hpp`, `.hh` and `.hxx` files, which it passed over without a word, and recognises `.mts`, `.cts` and `.cxx` test files. A rescan of a repository with such files can report new findings.

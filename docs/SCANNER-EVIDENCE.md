@@ -125,6 +125,24 @@ fire on call sites only in Rust, so a certificate library's every enum mention d
 - The inventory also reports `confirmed_count`, `needs_review_count`, `ranked_count`, `confidence_threshold` and
   `ast_pass` (`status` `ok` or `error` with the exception; the CLI warns on `error`).
 
+## Files not scanned
+
+The inventory reports the source files the scan passed over, so that "no findings" is not read as "looked and found
+nothing": `"files_not_scanned": {"total": 3, "by_extension": {".kt": 2, ".pli": 1}}`. It holds counts only, never
+file names (the inventory is signed). Extensions are lower case, sorted, with `(none)` for no extension. Counted
+(`aegis/unscanned.py`):
+
+- a file in a source language Aegis cannot read, by extension (`KNOWN_SOURCE_EXT`);
+- an extensionless file that starts with `#!` or has a COBOL `IDENTIFICATION DIVISION` header (UTF-8 or EBCDIC
+  cp037) in its first 4096 bytes;
+- a code, manifest, TLS configuration or PEM file that cannot be opened;
+- a manifest, TLS configuration or PEM file over 1,000,000 bytes.
+
+Not counted: a file Aegis reads, other data (images, `LICENSE`, `Makefile`), and anything under a `SKIP_DIRS` folder
+(`.git`, `node_modules`, `target`, `vendor`, `__pycache__`, `.venv`, `dist`, `build`, `.aegis`), which is never
+walked. Nor are files in a folder the scan has no permission to list, or unreadable extensionless files (nothing says
+they are source). When the total is not zero, `REPORT.md` and the `aegis scan` output say so directly after the `Repo:` line.
+
 ## Measured on the labelled corpus (`bench/scanner-corpus`, 251 positives, 123 labelled negatives)
 
 | Scanner | Findings | TP | FP | Precision | Recall |
