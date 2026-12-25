@@ -1,4 +1,6 @@
 # Pinned ProVerif for formal/*.pv (ADR 0001 Phase 2). Online step: building this image (opam).
 FROM ocaml/opam:debian-12-ocaml-4.14@sha256:9ceb54941ff0e056914441bf26252915627b42549857c7e3d1e33b313270444c
-RUN opam install -y proverif.2.05 && opam clean -a -c
+# ProVerif's GUI dependency (lablgtk) needs Debian packages, and the pinned image's package lists are frozen: once a
+# security update replaces a listed version, its download returns 404 and opam exits 10. Refresh the lists first.
+RUN sudo apt-get update && opam install -y proverif.2.05 && opam clean -a -c
 ENTRYPOINT ["opam", "exec", "--", "proverif"]
