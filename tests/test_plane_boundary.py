@@ -19,7 +19,7 @@ aegis.scanner_bench aegis.planner aegis.remediate.patch aegis.remediate.rule_fir
 aegis.remediate.eligibility aegis.remediate.workitems aegis.remediate.wire_contract aegis.remediate.rollout_shape
 aegis.remediate.mutants aegis.remediate.mutants_ts aegis.fleet.config_edit aegis.fleet.discover aegis.fleet.forge
 aegis.fleet.operator_key aegis.fleet.state aegis.mode_equivalence aegis.system_gates aegis.taint_sinks aegis.kex_usage
-aegis.candidate
+aegis.candidate aegis.tls_template aegis.remediate.treeutil aegis.remediate.tls_rust aegis.remediate.tls_run
 """.split()
 
 

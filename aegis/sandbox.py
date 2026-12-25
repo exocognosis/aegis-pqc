@@ -80,15 +80,20 @@ def _user() -> list[str]:
 
 
 GO_EXEC_TMP = "/goexec"
+BUILD_MOUNT = "/aegis-build"  # build output of a run that rebuilds one tree many times (SandboxRunner.build_volume)
 
 
 def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, name: str,
-                deps_site: str | None = None, cargo_vendor: str | None = None,
-                go_modcache: str | None = None) -> list[str]:
+                deps_site: str | None = None, cargo_vendor: str | None = None, cargo_home: str | None = None,
+                go_modcache: str | None = None, workdir: str = "", env: dict | None = None,
+                build_volume: str | None = None) -> list[str]:
     """Phase (b): no network. deps_site (host path) is mounted read-only and put on PYTHONPATH; cargo_vendor (host
     path) is mounted read-only at /deps/vendor with a fresh CARGO_HOME in /tmp (the caller adds --offline);
     go_modcache (host path) is mounted read-only at /deps/gomod with GOPROXY=off and -mod=readonly (Go's caches
-    live in the /tmp tmpfs, so `go test` never needs to write into the module cache)."""
+    live in the /tmp tmpfs, so `go test` never needs to write into the module cache). workdir: a directory inside the
+    tree to run in; env: extra variables for the command; build_volume: a Docker volume mounted at BUILD_MOUNT."""
+    if workdir and (os.path.isabs(workdir) or ".." in workdir.replace("\\", "/").split("/")):
+        raise ValueError(f"workdir must be inside the tree: {workdir!r}")
     tree = os.path.abspath(tree)
     argv = ["docker", "run", "--rm", "--name", name,
             "--network", "none",
@@ -98,19 +103,23 @@ def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, na
     if deps_site:
         argv += ["-v", f"{os.path.abspath(deps_site)}:/deps/site:ro",
                  "-e", "PYTHONPATH=/deps/site", "-e", "PYTHONNOUSERSITE=1", "-e", "PYTHONDONTWRITEBYTECODE=1"]
-    if cargo_vendor:
-        argv += ["-v", f"{os.path.abspath(cargo_vendor)}:/deps/vendor:ro",
-                 "-e", "CARGO_HOME=/tmp/cargo-home", "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never"]
+    if cargo_vendor or cargo_home:  # cargo_home: cargo's own filled cache instead of a vendored directory
+        argv += [*(["-v", f"{os.path.abspath(cargo_home)}:/deps/cargo:ro", "-e", "CARGO_HOME=/deps/cargo"] if cargo_home else
+                   ["-v", f"{os.path.abspath(cargo_vendor)}:/deps/vendor:ro", "-e", "CARGO_HOME=/tmp/cargo-home"]),
+                 "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never"]
     if go_modcache:
         from .deps import GoModules, go_offline_env
-        env = go_offline_env(GoModules.CACHE_MOUNT, "/tmp")
+        goenv = go_offline_env(GoModules.CACHE_MOUNT, "/tmp")
         # `go test` executes the test binary it builds, and Docker mounts every --tmpfs noexec: the binaries get their
         # own exec-enabled tmpfs (GOTMPDIR). Same size cap, still nosuid, caps dropped, no network, read-only root;
         # /work is already an exec-able mount, so this grants nothing new.
         argv += ["-v", f"{os.path.abspath(go_modcache)}:{GoModules.CACHE_MOUNT}:ro",
                  "--tmpfs", f"{GO_EXEC_TMP}:rw,nosuid,exec,size={limits.tmp_size}", "-e", f"GOTMPDIR={GO_EXEC_TMP}",
-                 *[a for k, v in sorted(env.items()) if k != "HOME" for a in ("-e", f"{k}={v}")]]
-    argv += ["-w", "/work"]
+                 *[a for k, v in sorted(goenv.items()) if k != "HOME" for a in ("-e", f"{k}={v}")]]
+    if build_volume:
+        argv += ["-v", f"{build_volume}:{BUILD_MOUNT}:rw"]
+    argv += [a for k, v in sorted((env or {}).items()) for a in ("-e", f"{k}={v}")]
+    argv += ["-w", f"/work/{workdir}" if workdir else "/work"]
     return argv + _user() + [image, *cmd]
 
 
@@ -269,22 +278,45 @@ class SandboxRunner:
         name = f"aegis-dep-{secrets.token_hex(6)}"
         return self._exec(argv, staging, full, self.limits.resolve_timeout_s, name)
 
-    def run(self, tree: str, cmd: list[str], deps=None) -> SandboxResult:
-        """Phase (b). deps: a deps.ResolvedDeps (or None), mounted read-only; the network stays off."""
+    @contextlib.contextmanager
+    def build_volume(self):
+        """A Docker volume for build output, removed at the end: it keeps gigabytes of artifacts off the host file
+        system and lets runs share compiled dependencies. None on other backends (the tree is used)."""
+        if self.backend != "docker":
+            yield None
+            return
+        name = f"aegis-build-{secrets.token_hex(6)}"
+
+        def docker(*args):
+            subprocess.run(["docker", *args], capture_output=True, timeout=120, check=True)
+        docker("volume", "create", name)
+        try:
+            # A new volume belongs to root; the command runs as the caller's uid. Nothing from the repository runs here.
+            docker("run", "--rm", "--network", "none", "--user", "0:0", "--entrypoint", "install", "-v",
+                   f"{name}:{BUILD_MOUNT}", self.image, "-d", "-m", "1777", BUILD_MOUNT, f"{BUILD_MOUNT}/tmp")
+            yield name
+        finally:
+            subprocess.run(["docker", "volume", "rm", "-f", name], capture_output=True, timeout=120, check=False)
+
+    def run(self, tree: str, cmd: list[str], deps=None, workdir: str = "", extra_env: dict | None = None,
+            build_volume: str | None = None) -> SandboxResult:
+        """Phase (b). deps: a deps.ResolvedDeps (or None), mounted read-only; the network stays off. workdir: a
+        directory inside the tree to run in; extra_env: variables added for this command."""
         if isinstance(cmd, str) or not cmd:
             raise TypeError("cmd must be a non-empty argv list")
         name = f"aegis-sbx-{secrets.token_hex(6)}"
         site = getattr(deps, "site_dir", None)
-        vendor = getattr(deps, "vendor_dir", None)
+        vendor, home = getattr(deps, "vendor_dir", None), getattr(deps, "cargo_home", None)
         if vendor and os.path.basename(cmd[0]) == "cargo":
             cmd = [cmd[0], *deps.cargo_args(self.backend == "docker"), *cmd[1:]]
         gomod = getattr(deps, "cache_dir", None) if os.path.basename(cmd[0]) == "go" else None
         env = None
         if self.backend == "docker":
             argv, cwd = docker_argv(tree, self.image, cmd, self.limits, name, deps_site=site,
-                                    cargo_vendor=vendor, go_modcache=gomod), None
+                                    cargo_vendor=vendor, cargo_home=home, go_modcache=gomod, workdir=workdir, env=extra_env,
+                                    build_volume=build_volume), None
         else:
-            argv, cwd = cmd, tree
+            argv, cwd = cmd, os.path.join(tree, workdir) if workdir else tree
             if gomod:
                 from .deps import go_offline_env
                 goenv = go_offline_env(os.path.abspath(gomod), os.path.join(tempfile.gettempdir(), "aegis-go"))
@@ -293,6 +325,10 @@ class SandboxRunner:
             if site:
                 env = {**os.environ, "PYTHONPATH": os.pathsep.join(x for x in (site, os.environ.get("PYTHONPATH")) if x),
                        "PYTHONDONTWRITEBYTECODE": "1"}
+            if home:
+                env = {**(env or os.environ), "CARGO_HOME": os.path.abspath(home)}
+            if extra_env:
+                env = {**(env or os.environ), **extra_env}
         return self._exec(argv, cwd, env, self.limits.timeout_s, name)
 
     def _kill(self, proc, name):

@@ -10,6 +10,7 @@ sync) and has no COPY, so it builds without a context directory."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 from . import __version__
@@ -103,9 +104,10 @@ def dockerfile_text(python: str | None = None) -> str:
     return "".join(lines)
 
 
-def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False, go: bool = False) -> int:
+def build(tag: str = LOCAL_TAG, python: str | None = None, rust: bool = False, go: bool = False,
+          toolchain: str | None = None, native_libs: bool = False) -> int:
     """docker build from the packaged Dockerfile (stdin, no context). Returns the docker exit code."""
-    text = go_dockerfile_text() if go else rust_dockerfile_text() if rust else dockerfile_text(python)
+    text = go_dockerfile_text() if go else rust_dockerfile_text(toolchain, native_libs) if rust else dockerfile_text(python)
     r = subprocess.run(["docker", "build", "--label", f"{VERSION_LABEL}={__version__}", "-t", tag, "-"],
                        input=text, text=True, check=False)
     return r.returncode
@@ -116,9 +118,50 @@ RUST_LOCAL_TAG = "aegis-sandbox-rust:local"
 RUST_DOCKERFILE_REL = "docker/sandbox-rust.Dockerfile"
 
 
-def rust_dockerfile_text() -> str:
+# What crates with C code commonly need at build time, plus the trust store TLS clients read at run time.
+RUST_NATIVE_PACKAGES = ("ca-certificates", "clang", "cmake", "libclang-dev", "libssl-dev", "pkg-config",
+                        "protobuf-compiler")
+
+
+def rust_dockerfile_text(toolchain: str | None = None, native_libs: bool = False) -> str:
+    """toolchain: the version a project pins in rust-toolchain(.toml), installed at build time and always used (test
+    runs have no network, so rustup could not fetch it). native_libs: also install RUST_NATIVE_PACKAGES."""
     from importlib.resources import files
-    return files("aegis").joinpath("data/sandbox-rust.Dockerfile").read_text(encoding="utf-8")
+    text = files("aegis").joinpath("data/sandbox-rust.Dockerfile").read_text(encoding="utf-8")
+    if native_libs:
+        assert text.count("--no-install-recommends python3 ") == 1
+        text = text.replace("--no-install-recommends python3 ",
+                            f"--no-install-recommends python3 {' '.join(RUST_NATIVE_PACKAGES)} ")
+    if toolchain is not None:
+        if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", toolchain):
+            raise ValueError(f"not a stable Rust version: {toolchain!r}")
+        text = text.replace("RUN useradd", f"RUN rustup toolchain install {toolchain} --profile minimal --component rustfmt\n"
+                            f"ENV RUSTUP_TOOLCHAIN={toolchain}\nRUN useradd", 1)
+    return text
+
+
+def rust_tag(toolchain: str | None = None, native_libs: bool = False) -> str:
+    return "aegis-sandbox-rust" + (toolchain or "") + ("-native" if native_libs else "") + ":local"
+
+
+def pinned_toolchain(repo: str, project: str = "") -> str | None:
+    """The stable version the nearest rust-toolchain(.toml) between the project and the repository root pins."""
+    import tomllib
+    d = os.path.normpath(os.path.join(repo, project))
+    while True:
+        for name in ("rust-toolchain.toml", "rust-toolchain"):
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    text = f.read()
+                try:
+                    text = str(tomllib.loads(text).get("toolchain", {}).get("channel", ""))
+                except tomllib.TOMLDecodeError:
+                    pass  # the old one-line form
+                return text.strip() if re.fullmatch(r"\d+\.\d+(?:\.\d+)?", text.strip()) else None
+        if d == os.path.normpath(repo):
+            return None
+        d = os.path.dirname(d)
 
 
 # Go: no published image yet; build it locally with `aegis sandbox build --go`.

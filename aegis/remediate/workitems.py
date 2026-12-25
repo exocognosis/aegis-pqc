@@ -25,6 +25,7 @@ from ..hybrid_template import HYBRID_SIGNER
 from ..kex_template import HYBRID_KEX
 from ..rs_template import HYBRID_RS
 from ..sig_templates import HYBRID_ECDSA, HYBRID_RSA
+from ..tls_template import HELPER as TLS_HELPER, HELPER_PATH
 
 # Approved dependencies per ecosystem (spec §11 decision 3, tiers 1 and 2).
 ALLOWED_DEPS = {
@@ -75,6 +76,8 @@ class Policy:
     security_level: str = levels.DEFAULT
     # Crypto backends of the output off the per-language defaults (aegis/providers.py).
     crypto_provider: str = providers.DEFAULT
+    # Dependencies a patch may add, when the policy has its own list; None means ALLOWED_DEPS for the language.
+    dependencies: tuple | None = None
 
     def at_level(self, level: str, provider: str = providers.DEFAULT) -> "Policy":
         provider = providers.check(provider)
@@ -173,8 +176,29 @@ POLICIES = (
 )
 
 
+# Policies carried out by a fixed template without a model (aegis/remediate/tls_run.py). They are not in POLICIES, so
+# `plan` and `aegis remediate` keep listing TLS findings as inventoried only.
+TLS_POLICY = Policy(
+    "TLS-KEX -> HYBRID-X25519MLKEM768 (Rust rustls)", "TLS_CLASSICAL",
+    "Make the crate's outgoing TLS prefer the hybrid X25519MLKEM768 key exchange (FIPS 203) through rustls and "
+    "aws-lc-rs, keep classical groups as fallback, and keep certificate checking against the system trust store. "
+    "Server and client authentication stay classical.",
+    {"Rust": ("src/" + HELPER_PATH, TLS_HELPER)},
+    patterns=(
+        Pattern("RS-TLS-PREFER-001", "Rust",
+                "rustls with aws-lc-rs and without prefer-post-quantum: the hybrid group is listed last and no key share is "
+                "sent for it", r"^rustls\s*="),
+        Pattern("RS-TLS-WEBSOCKET-001", "Rust",
+                "tokio-tungstenite with native-tls or rustls-tls-native-roots, used through connect_async",
+                r"^tokio-tungstenite\s*="),
+    ),
+    required_evidence=(), anchor_evidence=("manifest_tls_feature",),
+    dependencies=("rustls", "rustls-native-certs", "tokio-tungstenite"))
+TEMPLATE_POLICIES = (TLS_POLICY,)
+
+
 def policy_by_id(pid: str) -> Policy | None:
-    return next((p for p in POLICIES if p.id == pid), None)
+    return next((p for p in POLICIES + TEMPLATE_POLICIES if p.id == pid), None)
 
 
 def policy_definition(p: Policy, language: str, rollout: str = "cutover") -> dict:
@@ -197,7 +221,7 @@ def policy_definition(p: Policy, language: str, rollout: str = "cutover") -> dic
         "example": ({"path": p.examples[language][0],
                      "sha3": hashlib.sha3_256(p.examples[language][1].encode()).hexdigest()}
                     if language in p.examples else None),
-        "allowed_dependencies": list(ALLOWED_DEPS.get(language, ())),
+        "allowed_dependencies": list(ALLOWED_DEPS.get(language, ()) if p.dependencies is None else p.dependencies),
         "rollout": rollout,
         # Only off the default, so every L3 policy hash (and signed record) is unchanged.
         **({"security_level": p.security_level} if p.security_level != levels.DEFAULT else {}),

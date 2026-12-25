@@ -38,6 +38,7 @@ COMMANDS = {
     "supervisor": "aegis.supervisor:main",
     "tls-budget": "aegis.tls_budget:cli_main",
     "tls-config": "aegis.tls_config:cli_main",
+    "tls-hybrid": "aegis.remediate.tls_run:cli_main",
     "verify-bundle": "_verify_bundle_cmd",
     "verify-dsse": "_verify_dsse_cmd",
     "verify-run": "_verify_run_cmd",
@@ -57,7 +58,7 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence] [--policy nist-default|cnsa-2.0]\n  python -m aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE]\n  python -m aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence] [--policy nist-default|cnsa-2.0]\n  python -m aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE]\n  python -m aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis tls-hybrid <repo> --out <dir> (--package CRATE | --go-package ./PATH) [--project DIR] [--driver FILE]   (docs/TLS-HYBRID.md)\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -224,13 +225,18 @@ def _sandbox_cmd(args):
         rust="--rust" in args; go="--go" in args
         if rust+go+(py is not None)>1:
             print("--rust, --go and --python are exclusive"); return 2
-        tag=args[args.index("--tag")+1] if "--tag" in args else (si.GO_LOCAL_TAG if go else si.RUST_LOCAL_TAG if rust else si.local_tag(py))
-        rc=si.build(tag, py, rust=rust, go=go)
+        native="--native-libs" in args
+        tc=args[args.index("--toolchain")+1] if "--toolchain" in args and args.index("--toolchain")+1<len(args) else None
+        if (native or "--toolchain" in args) and not rust:
+            print("--toolchain and --native-libs apply to --rust only"); return 2
+        tag=args[args.index("--tag")+1] if "--tag" in args else (si.GO_LOCAL_TAG if go else si.rust_tag(tc, native) if rust else si.local_tag(py))
+        try: rc=si.build(tag, py, rust=rust, go=go, toolchain=tc, native_libs=native)
+        except ValueError as e: print(f"--toolchain: {e}"); return 2
         if rc==0: print(f"built {tag}. Use it with: --image {tag}  (or export AEGIS_SANDBOX_IMAGE={tag})")
         return rc
     if args[0:1]==["show"]:
         print(si.default_image()); return 0
-    print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust | --go] | aegis sandbox show"); return 2
+    print("usage: aegis sandbox build [--tag TAG] [--python 3.13 | --rust [--toolchain 1.90.0] [--native-libs] | --go] | aegis sandbox show"); return 2
 
 
 def _sign_pae_cmd(args):

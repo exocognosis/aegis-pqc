@@ -29,6 +29,7 @@ patch protection (`lost_findings`) need every finding.
 - `import_resolved`: the file imports a module bound to this rule (aegis/rules.py RULE_IMPORTS)
 - `call_argument`: the match is in a string literal passed to a call (an algorithm selector such as KeyFactory.getInstance("Ed25519") or algorithm="RS256"), not to a log/print/error call, or in the module path of an import statement
 - `manifest_dependency`: a dependency manifest declares a package whose purpose is this primitive (aegis/noncode.py)
+- `manifest_tls_feature`: a Cargo.toml dependency has TLS switched on through its features, so the build contains a TLS stack (aegis/noncode.py)
 - `code_corroborated`: a confirmed code finding of the same rule exists in the manifest's language
 - `pem_parsed`: a PEM certificate or key, parsed to name its key algorithm (header only when unparseable)
 - `config_key`: a TLS configuration directive (nginx/Apache, HAProxy, Envoy, Kubernetes Ingress)
@@ -38,7 +39,11 @@ Non-code findings (`aegis/noncode.py`): manifests matched by exact file name (`C
 purpose is a quantum-vulnerable primitive (general-purpose libraries such as `cryptography` or `ring` are found through
 their use in code); TLS directives in `.conf`/`.cfg`/`.yaml`/`.yml` files; PEM certificates and keys in `.pem`, `.crt`,
 `.cer`, `.cert`, `.pub`, `.key` files and PEM blocks embedded in source (embedded blocks must parse). A dependency alone
-scores 0.5 (needs review); it is confirmed only when code corroborates it. All carry the `non_code` flag, so the planner
+scores 0.5 (needs review); it is confirmed only when code corroborates it. In `Cargo.toml`, a dependency of any crate
+with a TLS feature switched on (`tokio-tungstenite` with `native-tls`, `sqlx` with `tls-rustls`) is confirmed on its
+own, and so are `reqwest` and `ureq` unless `default-features = false`: the feature compiles a TLS stack in. The same
+in a dev- or build-dependency, or behind a `[features]` entry, needs review. Not covered: other crates whose default
+features include TLS (such as the AWS SDK), and TLS that arrives only through a transitive dependency. All carry the `non_code` flag, so the planner
 lists them as unplanned: they are inventoried and ranked, never patched.
 
 Import binding: a finding is `import_resolved` when the file imports a module matching the rule's `RULE_IMPORTS`
@@ -55,7 +60,7 @@ pattern (Python imports, Go/JS/TS import and require paths, Java imports, Rust `
 - `string_literal`: no match in code and at least one in a string literal
 - `unlexed`: the file could not be lexed for this language; code evidence unknown
 - `unresolved_import`: the file imports no module bound to this rule: a bare-name match (demoted, not dropped)
-- `already_hybrid`: an Ed25519/X25519 finding whose enclosing function or, failing that, file also uses ML-KEM/ML-DSA (or names a hybrid construction such as mlkem768x25519): already hybrid
+- `already_hybrid`: an Ed25519/X25519 finding whose enclosing function or, failing that, file also uses ML-KEM/ML-DSA (or names a hybrid construction such as mlkem768x25519), or a rustls dependency with prefer-post-quantum enabled: already hybrid
 - `wire_identifier`: a matched string literal is a protocol or algorithm identifier (SSH key type or KEX name, JOSE crv/alg value); rewriting it breaks interoperability
 - `non_code`: dependency manifest, TLS configuration or PEM object: inventoried and ranked, never a remediation target
 
@@ -71,6 +76,7 @@ Confidence is the sum of the points of the evidence a finding carries, capped at
 | `import_resolved` | 0.3 |
 | `ast_call_resolved` | 0.2 |
 | `manifest_dependency` | 0.5 |
+| `manifest_tls_feature` | 0.8 |
 | `code_corroborated` | 0.3 |
 | `pem_parsed` | 0.9 |
 | `config_key` | 0.8 |

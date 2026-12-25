@@ -23,6 +23,8 @@ DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v6.json")
 PILOT_V5 = os.path.join(os.path.dirname(__file__), "pilot-v5.json")
 PILOT_V4 = os.path.join(os.path.dirname(__file__), "pilot-v4.json")
 PILOT_V1 = os.path.join(os.path.dirname(__file__), "pilot-v1.json")
+# Rust TLS key exchange by fixed template (`aegis tls-hybrid`): its own allow-list, so the pilot scope is unchanged.
+RUST_TLS_SCOPE = os.path.join(os.path.dirname(__file__), "rust-tls-v1.json")
 # Model qualification measures capability, not the pilot allow-list: every policy, language and pattern, companions on.
 # v2 adds the staged rollout for the Ed25519 policy; v1 (cutover everywhere) stays loadable for replaying old books.
 QUALIFICATION_SCOPE = os.path.join(os.path.dirname(__file__), "qualification-v2.json")
