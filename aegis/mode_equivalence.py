@@ -72,6 +72,7 @@ import re
 from dataclasses import asdict, dataclass
 
 from . import taint_sinks
+from .rules import LANGUAGES
 
 SCHEMA = "aegis/mode-equivalence/v1"
 DECISIONS_FILE = os.path.join(".aegis", "mode-equivalence.json")
@@ -84,8 +85,8 @@ SIGN_RULES = ("ED25519", "ECDSA", "RSA_KEYGEN", "JWT_CLASSICAL", "X509", "DSA_DH
 MODE_SINKS = ("equality", "map_key", "hash")
 SKIP_DIRS = taint_sinks.SKIP_DIRS
 _NOISE = re.compile(r"Noise_([A-Z0-9]+?)((?:psk\d|hfs|fallback)(?:\+(?:psk\d|hfs|fallback))*)?_[A-Za-z0-9+]+_")
-_TEXT_EXT = (".py", ".go", ".rs", ".ts", ".js", ".c", ".h", ".cc", ".cpp", ".java", ".kt", ".swift", ".toml",
-             ".yaml", ".yml", ".json")
+# Noise names are matched in every file the scanner reads as code, plus a few it does not.
+_TEXT_EXT = (*LANGUAGES, ".kt", ".swift", ".toml", ".yaml", ".yml", ".json")
 _PRIV_LOAD = re.compile(r"(^|\.)(from_private_bytes|load_pem_private_key|load_der_private_key|"
                         r"load_ssh_private_key|derive_private_key|private_key_from_bytes)$")
 _PUB_LOAD = re.compile(r"(^|\.)(load_pem_public_key|load_der_public_key|load_ssh_public_key)$")
@@ -477,6 +478,8 @@ def _files(root: str, directory: str = "", only: list[str] | None = None):
 
 
 def _read(path: str) -> str | None:
+    if os.path.exists(path) and not os.path.isfile(path):  # a named pipe would block
+        return None
     try:
         with open(path, encoding="utf-8-sig") as fh:  # a UTF-8 BOM is valid Python source
             return fh.read()

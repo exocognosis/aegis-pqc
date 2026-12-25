@@ -11,6 +11,7 @@ ALG = {"SHA1_MD5":("SHA-1/MD5","hash",2,False,"SHA-256/512 (no PQC impact)"),
        "RSA_KEYGEN":("RSA","signature/keygen",3,True,"ML-DSA-65 / ML-KEM-768"),
        "JWT_CLASSICAL":("JWT RS256/ES256","signature",2,False,"ML-DSA JWT (alg migration)")}
 def scan_python_file(path, rel):
+    if not os.path.isfile(path): return []  # a named pipe would block
     try: tree=ast.parse(open(path, encoding="utf-8", errors="ignore").read())
     except Exception: return []
     aliases={}; from_imports={}

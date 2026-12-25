@@ -5,6 +5,7 @@ import sys
 from .attest import bundle
 from .planner import plan
 from .scanner import scan_path
+from . import unscanned
 
 
 # Subcommands: one line each, kept in alphabetical order so parallel PRs that add a command touch different lines.
@@ -87,6 +88,7 @@ def main(argv=None):
         f"Suppressed: {len(inv['suppressions']['applied'])} (file sha3 `{(inv['suppressions']['sha3'] or 'none')[:16]}`, {len(inv['suppressions']['expired'])} expired entries not applied)  |  Baseline: {inv['baseline']['known']} known, {inv['baseline']['new']} new, {len(inv['baseline']['resolved'])} resolved","",
         "NIST IR 8547 (final): quantum-vulnerable public-key crypto deprecated after 2030, disallowed after 2035.",
         "Standards coverage: FIPS 203 ML-KEM (key establishment) | FIPS 204 ML-DSA (signatures) | FIPS 205 SLH-DSA (hash-based long-lived signatures)","","## By algorithm"]
+    md[3:3]=_unscanned_lines(inv)  # directly after the Repo: line
     for a,c in inv["by_algorithm"].items(): md.append(f"- {a}: {c}")
     pq=inv.get("pqc_present") or {}
     if pq.get("algorithms"):
@@ -114,6 +116,12 @@ def _policy_opt(args):
     i=args.index("--policy")
     try: return policy_profile.check(args[i+1] if i+1<len(args) else "")
     except ValueError as e: print(e, file=sys.stderr); return None
+
+
+def _unscanned_lines(inv):
+    """The report's warnings about source that was not looked at, each its own paragraph; nothing when there is none."""
+    out=[x for head, rest in unscanned.warnings(inv) for x in ("", f"**{head}** {rest}")]
+    return out+[""] if out else []
 
 
 def _inventory_bundle(inv, pl, policy):

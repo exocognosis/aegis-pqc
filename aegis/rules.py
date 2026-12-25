@@ -24,7 +24,7 @@ RULES = [
  ("TLS_CLASSICAL", r"tls|TLS|openssl|rustls|boringssl", "TLS stack reference", "transport", 7, True, "TLS 1.3 with hybrid ML-KEM key exchange", "FIPS 203"),
  ("X509", r"x509|X509|Certificate::|asn1|ASN\.1", "X.509 / ASN.1", "certificate", 7, False, "Hybrid X.509: ML-DSA-65 end-entity (FIPS 204), SLH-DSA root/offline CA (FIPS 205)", "FIPS 204"),
 ]
-LANGUAGES = {".rs":"Rust",".go":"Go",".py":"Python",".ts":"TypeScript",".js":"JavaScript",".java":"Java",".cpp":"C++",".cc":"C++",".c":"C",".h":"C/C++ header",".rb":"Ruby",".cs":"C#"}
+LANGUAGES = {".rs":"Rust",".go":"Go",".py":"Python",".ts":"TypeScript",".js":"JavaScript",".java":"Java",".cpp":"C++",".cc":"C++",".c":"C",".h":"C/C++ header",".rb":"Ruby",".cs":"C#",".tsx":"TypeScript",".mts":"TypeScript",".cts":"TypeScript",".jsx":"JavaScript",".mjs":"JavaScript",".cjs":"JavaScript",".cxx":"C++",".hpp":"C/C++ header",".hh":"C/C++ header",".hxx":"C/C++ header"}
 SKIP_DIRS = {".git","node_modules","target","vendor","__pycache__",".venv","dist","build",".aegis"}  # .aegis: run artifacts
 
 # Import / module binding required for a finding to be "import_resolved" (scanner P0 item 2). Applied,

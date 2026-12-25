@@ -75,3 +75,31 @@ def test_committed_outputs_match_the_target_list_and_each_other():
     assert {r["repo"]: r["commit"] for r in results["targets"]} == want
     assert Path(ob.DOC).read_text() == ob.render(results, triage)  # rerun with --render after editing the triage file
     assert {f["label"] for f in triage["findings"]} <= set(triage["labels"]) and {f["repo"] for f in triage["findings"]} <= set(want)
+
+
+def test_measure_reports_the_files_not_scanned():
+    inv = {"findings": [], "files_not_scanned": {"total": 3, "by_extension": {".kt": 3}}}
+    assert ob.measure(inv, 1.0)["not_scanned"] == 3
+
+
+def test_not_scanned_column_and_triage_date_are_rendered(monkeypatch):
+    monkeypatch.setattr(ob, "fetch", _fake_fetch({"a.py": "x = 1\n", "A.kt": "", "B.kt": ""}))
+    row, _ = ob.run_target(TARGET, 120)
+    doc = ob.render({"pinned_on": "x", "wall_seconds": 1, "targets": [row],
+                     "environment": {"aegis": "1", "python": "3", "platform": "p", "jobs": 1}}, ob._load(ob.TRIAGE))
+    table = doc.split("## Results")[1].split("## Under")[0]
+    header, sep, line = [t for t in table.splitlines() if t.startswith("|")][:3]
+    assert header.count("|") == sep.count("|") == line.count("|")
+    assert dict(zip(header.split("|"), line.split("|")))[" Not scanned "] == " 2 "
+    assert ("Labelled on 2026-12-21, before .tsx, .jsx, .mjs, .cjs, .mts, .cts, .cxx and C++ header files (.hpp, .hh, "
+            ".hxx) were read") in doc
+    assert "source files in languages Aegis does not read, or that it could not open or examine" in doc
+
+
+def test_triage_sentence_is_tied_to_its_date_and_failed_targets_are_named():
+    row = {"repo": "a/b", "status": "error", "error": "boom"}
+    doc = ob.render({"pinned_on": "x", "wall_seconds": 1, "targets": [row],
+                     "environment": {"aegis": "1", "python": "3", "platform": "p", "jobs": 1}},
+                    {**ob._load(ob.TRIAGE), "labelled_on": "2027-01-02"})
+    assert "Labelled on 2027-01-02" not in doc and "files were read" not in doc
+    assert "Failed targets:" in doc and "Not scanned:" not in doc

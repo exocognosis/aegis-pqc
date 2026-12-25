@@ -125,6 +125,48 @@ fire on call sites only in Rust, so a certificate library's every enum mention d
 - The inventory also reports `confirmed_count`, `needs_review_count`, `ranked_count`, `confidence_threshold` and
   `ast_pass` (`status` `ok` or `error` with the exception; the CLI warns on `error`).
 
+## Files not scanned
+
+The inventory reports what the scan passed over, so that "no findings" is not read as "looked and found nothing":
+`"files_not_scanned": {"total": 3, "by_extension": {".kt": 2, ".pli": 1}}`. It holds counts only, never names (the
+inventory is signed). Keys are sorted; extensions are lower case, with `(none)` for no extension and `(folder)` for
+a folder. Counted (`aegis/unscanned.py`):
+
+- a file in a source language Aegis cannot read, by extension (`KNOWN_SOURCE_EXT`);
+- an extensionless file that, in its first 65,536 bytes read as UTF-8 or EBCDIC cp037, starts with `#!` or holds a
+  COBOL `IDENTIFICATION DIVISION`, a JCL statement (`//NAME JOB`, `EXEC`, `DD`, `PROC`), a first comment naming
+  `REXX`, a copybook data line with a `PIC` clause, PL/I `PROC OPTIONS(MAIN)`, or an assembler `CSECT`/`DSECT`;
+- a file that cannot be opened: code, manifest, TLS configuration, PEM, or extensionless;
+- a manifest, TLS configuration or PEM file over 1,000,000 bytes;
+- a file that was read but not examined: one with a UTF-16 byte order mark or NUL bytes, and one over the parser's
+  size limit (1,000,000 characters) that has a line over 2,000 characters, which the pattern pass skips. It is still
+  scanned as before, so it appears in both `files_scanned` and this count;
+- a folder that cannot be listed, once, whatever it holds.
+
+Not counted:
+
+- a file Aegis reads and examines; other data (images, `LICENSE`, `Makefile`); anything that is not a regular file
+  (a named pipe);
+- a file with an unknown suffix, including dataset-style names such as `PROD.PAY.ACME` (by decision: the suffix says
+  nothing, and sniffing every data file would not be reliable);
+- symlinked folders, which are not followed;
+- EBCDIC text under an extension Aegis reads (for example `.c`): it is read as UTF-8, and nothing is reported unless
+  it also holds NUL bytes;
+- an extensionless COBOL member with neither a division header nor a data line;
+- JavaScript inside `.html`;
+- anything under a `SKIP_DIRS` folder (`.git`, `node_modules`, `target`, `vendor`, `__pycache__`, `.venv`, `dist`,
+  `build`, `.aegis`), which the line pass never enters. The Python AST pass still reads `.py` files there.
+
+`aegis-core check` does not report unsupported languages: it reads only the extensions in its rule table, says nothing
+about other source, and refuses only when a tree has no supported file at all (or a path cannot be read).
+
+When the total is not zero, `REPORT.md` and the `aegis scan` output say so in their own paragraph after the `Repo:`
+line. When no file was read, they say that too and name the folders never entered, whatever the count. The dashboard
+shows the same two lines, the CBOM has `aegis:files-not-scanned` metadata properties and the SARIF run has a
+`files_not_scanned` property, and the MCP `scan` summary carries the block. An inventory written before the count
+existed shows no count anywhere.
+
+
 ## Measured on the labelled corpus (`bench/scanner-corpus`, 251 positives, 123 labelled negatives)
 
 | Scanner | Findings | TP | FP | Precision | Recall |

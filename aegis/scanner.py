@@ -1,8 +1,10 @@
-import os, re, json, hashlib
+import io, os, re, json, hashlib, stat
 from . import __version__, noncode, policy_profile, suppress
 from .context import attach_call_context
 from .findings import CONFIDENCE_THRESHOLD, annotate, call_arg_mask, classify, pqc_present, ranked
 from .rules import RULES, LANGUAGES, SKIP_DIRS, TNFL_BASE, TNFL_LONG_LIVED
+from .ts_detect import LANG_OF_EXT, MAX_BYTES
+from .unscanned import KNOWN_SOURCE_EXT, Unscanned, looks_like_source
 META = {r[0]: r for r in RULES}
 COMPILED = [(rid, re.compile(pat), alg, cat, sev, hndl, rep, fips) for rid,pat,alg,cat,sev,hndl,rep,fips in RULES]
 
@@ -27,32 +29,52 @@ def _winning_rule(line, row, args=frozenset()):
     return None
 
 
+def _read_text(path):
+    """(text, unexamined) from one read. The text is what `open(path, encoding="utf-8", errors="ignore")` gives;
+    unexamined is True for a UTF-16 byte order mark or NUL bytes, which the patterns cannot see through."""
+    with open(path,"rb") as fh: data=fh.read()
+    text=io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="ignore").read()
+    return text, data.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in data
+
+
+def _is_pipe_or_device(path):
+    """True for something that is there but is not a regular file: opening a named pipe blocks. A path that cannot
+    be looked up is left to the read, which counts it."""
+    try: return not stat.S_ISREG(os.stat(path).st_mode)
+    except OSError: return False
+
+
 def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFAULT):
     """suppressions: a suppression file path (default: <root>/.aegis/suppressions.json if present).
     baseline: a previous inventory or baseline file whose findings are accepted known findings.
     policy: compliance profile (aegis/policy_profile.py). Off the default the inventory gains a `policy` block that
     lists post-quantum parameter sets the profile rejects; the default inventory is unchanged."""
     policy_profile.check(policy)
-    findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]
-    for dirpath, dirnames, filenames in os.walk(root):
+    findings=[]; files_scanned=0; loc=0; cache={}; noncode_found=[]; skipped=Unscanned()
+    for dirpath, dirnames, filenames in os.walk(root, onerror=skipped.note_folder):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for fn in filenames:
-            ext=os.path.splitext(fn)[1].lower()
+            ext=os.path.splitext(fn)[1].lower(); p=os.path.join(dirpath,fn)
+            if _is_pipe_or_device(p): continue
             if ext not in LANGUAGES:
                 kind=noncode.candidate(fn)
                 if kind:
-                    p=os.path.join(dirpath,fn)
                     try:
-                        if os.path.getsize(p) > 1_000_000: continue
-                        text=open(p,encoding="utf-8",errors="ignore").read()
-                    except OSError: continue
+                        if os.path.getsize(p) > 1_000_000: skipped.note(fn); continue
+                        text,unexamined=_read_text(p)
+                    except OSError: skipped.note(fn); continue
                     files_scanned+=1; loc+=text.count("\n")+1
+                    if unexamined: skipped.note(fn)
                     noncode_found.extend(noncode.scan_file(os.path.relpath(p,root), text, kind, META))
+                elif ext in KNOWN_SOURCE_EXT or (not ext and looks_like_source(p)):
+                    skipped.note(fn)
                 continue
-            p=os.path.join(dirpath,fn)
-            try: text=open(p,encoding="utf-8",errors="ignore").read()
-            except OSError: continue
+            try: text,unexamined=_read_text(p)
+            except OSError: skipped.note(fn); continue
             files_scanned+=1; lines=text.splitlines(); loc+=len(lines)
+            # Over the parser's size limit, a line the pattern pass skips is read by nothing.
+            if unexamined or (ext in LANG_OF_EXT and len(text)>MAX_BYTES and any(len(x)>2000 for x in lines)):
+                skipped.note(fn)
             rel=os.path.relpath(p,root)
             cls=classify(text, LANGUAGES[ext]); cache[rel]=(text, cls)
             argmask=call_arg_mask(lines, cls) if cls is not None else None
@@ -115,7 +137,7 @@ def scan_path(root, suppressions=None, baseline=None, policy=policy_profile.DEFA
         pol={"policy":policy_profile.evaluate(policy_profile.usage(cache), policy)}
         for f in findings: f["replacement"]=policy_profile.render(f["replacement"], policy)
     return {"tool":"aegis-pqc","version":__version__,"root":".",**pol,
-      "files_scanned":files_scanned,"lines_scanned":loc,"finding_count":len(findings),
+      "files_scanned":files_scanned,"files_not_scanned":skipped.block(),"lines_scanned":loc,"finding_count":len(findings),
       "confirmed_count":confirmed,"needs_review_count":len(findings)-confirmed,"ranked_count":len(rk),
       "confidence_threshold":CONFIDENCE_THRESHOLD,"ast_pass":ast_status,"tree_sitter_pass":ts_status,
       "suppressions":sup_rec,"baseline":base_rec,

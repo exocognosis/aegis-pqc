@@ -55,7 +55,9 @@ def to_sarif(inventory: dict) -> dict:
         if f.get("id"):
             res["partialFingerprints"] = {"aegisFindingId/v1": f["id"]}
         results.append(res)
+    skipped = inventory.get("files_not_scanned")
+    extra = {} if skipped is None else {"properties": {"files_not_scanned": skipped}}
     return {"$schema": SCHEMA, "version": "2.1.0",
             "runs": [{"tool": {"driver": {"name": "Aegis-PQC", "version": __version__, "informationUri": INFO_URI,
                                           "rules": rules}},
-                      "columnKind": "utf16CodeUnits", "results": results}]}
+                      "columnKind": "utf16CodeUnits", "results": results, **extra}]}

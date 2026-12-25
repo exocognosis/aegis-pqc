@@ -73,6 +73,12 @@ def test_symlink_escape_is_rejected(ws, tmp_path):
     assert "outside the workspace" in out["error"]
 
 
+def test_scan_summary_reports_files_not_scanned(ws):
+    (ws / "svc" / "a.kt").write_text("x\n")
+    out = call(AegisTools(str(ws), sandbox="none", allow_unsandboxed=True), "aegis_scan", {"path": "svc"})
+    assert out["files_not_scanned"] == {"total": 1, "by_extension": {".kt": 1}}
+
+
 def _item(tools):
     plan = call(tools, "aegis_plan", {"path": "svc"})
     (wi,) = [w for w in plan["work_items"] if w["eligible"]]

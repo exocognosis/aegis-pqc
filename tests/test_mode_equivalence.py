@@ -475,3 +475,10 @@ def test_post_patch_gate_scans_files_the_patch_wrote(tmp_path):
 def test_utf8_bom_source_is_read(tmp_path):
     (tmp_path / "kex.py").write_bytes(b"\xef\xbb\xbf" + _src(STATIC).encode())
     assert [h.pattern for h in me.key_exchange_check(str(tmp_path))[0]] == ["static_static"]
+
+
+@pytest.mark.parametrize("name", ["noise.mjs", "noise.tsx", "noise.cxx", "noise.hpp"])
+def test_noise_static_check_reads_every_scanned_extension(tmp_path, name):
+    (tmp_path / name).write_text('const P = "Noise_IK_25519_ChaChaPoly_BLAKE2s";\n')
+    holds, _ = me.key_exchange_check(str(tmp_path))
+    assert [h.file for h in holds] == [name]
