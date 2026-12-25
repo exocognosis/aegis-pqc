@@ -1,0 +1,56 @@
+{
+  "scope": "aegis-rust-tls",
+  "version": "1",
+  "title": "Aegis-PQC Rust TLS key exchange scope, version 1",
+  "summary": "Moves outgoing Rust TLS to a preferred hybrid X25519MLKEM768 key exchange with a fixed template, for the exact shapes listed here. No model is called. A SHIP needs the crate's own tests, a ClientHello test that fails on the original code by its key shares, and a 100% kill of the listed mutants. Everything else is a HOLD with the reason.",
+  "policies": [
+    {
+      "policy": "TLS-KEX -> HYBRID-X25519MLKEM768 (Rust rustls)",
+      "languages": [
+        "Rust"
+      ],
+      "patterns": [
+        "RS-TLS-PREFER-001",
+        "RS-TLS-WEBSOCKET-001"
+      ]
+    }
+  ],
+  "eligibility_evidence": [
+    "manifest_tls_feature"
+  ],
+  "exclude_paths": [
+    "vendor/*",
+    "*/vendor/*",
+    "third_party/*",
+    "*/third_party/*",
+    "_vendor/*",
+    "*/_vendor/*",
+    "node_modules/*",
+    "*/node_modules/*",
+    "*_pb2.py",
+    "*_pb2_grpc.py",
+    "*/generated/*",
+    "generated/*",
+    "*/migrations/*",
+    "migrations/*",
+    "setup.py",
+    "conftest.py",
+    "*/conftest.py"
+  ],
+  "max_files_per_item": 8,
+  "verification": [
+    "Verify the attestation with `python3 tools/aegis-verify.py bundle <record> --trust <signer fingerprint> --require-scope <scope hash>`.",
+    "Read the key shares in the bundle's `mutation_gate.handshake`: the original code, the patched code and every mutant, as sent on the wire in the sandbox.",
+    "Re-run the crate's test suite with the patch; a human reviews and applies every patch."
+  ],
+  "out_of_scope": [
+    "Certificates and signatures: server and client authentication stay classical.",
+    "Servers, and any connection the driver does not open.",
+    "What a deployed peer negotiates: the test reads the ClientHello only; no remote endpoint is contacted.",
+    "reqwest, tonic, hyper, sqlx, AWS SDK and other clients that choose their own TLS configuration.",
+    "rustls older than 0.23, rustls on ring only, custom `kx_groups`, `rustls-tls-webpki-roots`, and call shapes other than `connect_async`.",
+    "The system gates of `aegis remediate` (mode equivalence, entropy): they do not read Rust and are not in the bundle.",
+    "Packages without a library target: the test cannot call into a program.",
+    "On-chain code, consensus verifiers and address derivation."
+  ]
+}

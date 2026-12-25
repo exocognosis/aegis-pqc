@@ -44,6 +44,70 @@ def test_manifest_corroborated_by_code(tmp_path):
     assert "code_corroborated" in dep["evidence"] and dep["confidence"] >= 0.8
 
 
+CARGO_TLS = """\
+[package]
+name = "relay"
+
+[dependencies]
+tokio-tungstenite = { version = "0.26", features = ["native-tls", "url"] }
+sqlx = { version = "0.8", features = [
+    "postgres",
+    "tls-rustls",  # a comment
+] }
+reqwest = "0.12"
+ureq = { version = "2", default-features = false }
+http = { package = "reqwest", version = "0.12" }
+tokio = { version = "1", features = ["full"] }
+rustls = { version = "0.23", features = ["tls12"] }
+tungstenite = { version = "0.26", features = ["no-tls"] }
+
+[dependencies.tonic]
+version = "0.12"
+features = ["tls"]
+
+[target.'cfg(unix)'.dependencies]
+redis = { version = "0.27", features = ["tokio-rustls-comp"] }
+
+[dev-dependencies]
+kube = { version = "0.96", features = ["openssl-tls"] }
+
+[features]
+default = []
+secure = ["reqwest/rustls-tls"]
+"""
+
+
+def test_cargo_tls_enabled_through_features(tmp_path):
+    """TLS that a transport crate brings in is TLS too: `tokio-tungstenite` with `native-tls` was not reported."""
+    inv = _scan(tmp_path, {"Cargo.toml": CARGO_TLS})
+    assert {f["rule"] for f in inv["findings"]} == {"TLS_CLASSICAL"}
+    score = {f["line"]: f["confidence"] for f in inv["findings"]}
+    lines = {n: text.split(" ")[0] for n, text in enumerate(CARGO_TLS.splitlines(), 1)}
+    confirmed = {lines[n] for n, c in score.items() if c >= 0.8}
+    review = {lines[n] for n, c in score.items() if c < 0.8}
+    assert confirmed == {"tokio-tungstenite", "sqlx", "reqwest", "http", "[dependencies.tonic]", "redis"}
+    # a dependency on rustls itself, a dev-dependency, and a feature somebody has to switch on
+    assert review == {"rustls", "kube", "secure"}
+
+
+def test_cargo_tls_workspace_inheritance(tmp_path):
+    """The workspace definition is reported once; a member is reported only when it turns TLS on itself."""
+    inv = _scan(tmp_path, {
+        "Cargo.toml": '[workspace.dependencies]\nreqwest = "0.11"\n',
+        "a/Cargo.toml": "[dependencies]\nreqwest.workspace = true\n",
+        "b/Cargo.toml": '[dependencies]\nreqwest = { workspace = true, features = ["json"] }\n',
+        "c/Cargo.toml": '[dependencies]\nreqwest = { workspace = true, features = ["rustls-tls-native-roots"] }\n',
+    })
+    assert _hits(inv) == {("Cargo.toml", 2, "TLS_CLASSICAL"), ("c/Cargo.toml", 2, "TLS_CLASSICAL")}
+
+
+def test_cargo_tls_reaches_the_cbom(tmp_path):
+    from aegis.cbom import build_cbom
+    inv = _scan(tmp_path, {"Cargo.toml": '[dependencies]\ntokio-tungstenite = { version = "0.26", features = ["native-tls"] }\n'})
+    (tls,) = build_cbom(inv)["components"]
+    assert [(o["location"], o["line"]) for o in tls["evidence"]["occurrences"]] == [("Cargo.toml", 2)]
+
+
 def test_tls_config(tmp_path):
     inv = _scan(tmp_path, {
         "nginx.conf": "server {\n  # ssl_ciphers in a comment\n  ssl_protocols TLSv1.2 TLSv1.3;\n"

@@ -1,0 +1,2 @@
+- The migration plan names ML-KEM-768 (FIPS 203), not ML-DSA-65, as the standard for a classical TLS stack.
+- A remediation item whose file also holds an unconfirmed finding of another algorithm no longer stops the planner.

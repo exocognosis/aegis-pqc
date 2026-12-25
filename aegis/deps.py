@@ -33,6 +33,7 @@ patch: a model-written manifest must never reach a networked container.
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -754,6 +755,9 @@ def failure_reason(r, index_url: str, allow_hosts=(), over_cap: str | None = Non
     if m:
         return (f"no wheel available for '{m.group(1)}': sdist-only dependencies are not built (decision 5), "
                 "or the package/version is not on the index")
+    if "\nCaused by:\n" in text:  # cargo: the error line names the step, the last cause says why
+        head = next((ln for ln in text.splitlines() if ln.startswith("error:")), "error")
+        return f"{head}: {' '.join(text.rsplit('Caused by:', 1)[1].split())}"[:500]
     err = [ln for ln in text.splitlines() if "ERROR" in ln or "error" in ln.lower()]
     return (err[-1] if err else text[-300:] or f"exit {r.returncode}")[:500]
 
@@ -1056,6 +1060,7 @@ def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed
 
 CRATES_IO_SOURCES = ("registry+https://github.com/rust-lang/crates.io-index", "sparse+https://index.crates.io/")
 _TARGET_TABLES = ("bin", "test", "bench", "example")
+_TARGET_DIRS = {"bin": "src/bin", "test": "tests", "bench": "benches", "example": "examples"}
 _SKIP_DIRS = {"target", "vendor", "node_modules"}
 
 
@@ -1070,26 +1075,43 @@ class CargoVendor:
     image_id: str
     egress_hosts: list
     cached: bool = False
+    git_sources: tuple = ()   # commit-locked git sources in the set ("git+https://host/repo?rev=x#<commit>")
+    lock_text: str = ""       # the Cargo.lock the set was built from (the updated one after an unlocked run)
+    cargo_home: str | None = None  # set when the crates stay in cargo's own cache (see _keep_cargo_home); mounted at HOME_MOUNT
 
     VENDOR_MOUNT = "/deps/vendor"
+    HOME_MOUNT = "/deps/cargo"
 
     def release(self):
-        shutil.rmtree(os.path.dirname(self.vendor_dir), ignore_errors=True)
+        shutil.rmtree(os.path.dirname(self.cargo_home or self.vendor_dir), ignore_errors=True)
 
     def cargo_args(self, docker: bool) -> list[str]:
-        """Global cargo flags for phase (b): offline, crates.io replaced by the vendored directory."""
+        """Global cargo flags for phase (b): offline, crates.io and each git source replaced by the vendored directory."""
+        if self.cargo_home:
+            return ["--offline"]
         where = self.VENDOR_MOUNT if docker else self.vendor_dir
-        return ["--offline", "--config", 'source.crates-io.replace-with="aegis-vendored"',
+        args = ["--offline", "--config", 'source.crates-io.replace-with="aegis-vendored"',
                 "--config", f'source.aegis-vendored.directory="{where}"']
+        for name in sorted({s.split("#")[0] for s in self.git_sources}):
+            url, _, query = name[len("git+"):].partition("?")
+            keys = {"git": url, **dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv),
+                    "replace-with": "aegis-vendored"}
+            args += [a for k, v in keys.items() for a in ("--config", f'source."{name}".{k}="{v}"')]
+        return args
 
     def record(self) -> dict:
         return {"status": "resolved", "ecosystem": "cargo", "cached": self.cached, "mode": self.mode,
                 "manifest_sha3": self.manifest_sha3, "lock_sha3": self.lock_sha3, "resolved_sha3": self.vendor_sha3,
-                "image_id": self.image_id, "egress_hosts": list(self.egress_hosts), "crates": list(self.crates)}
+                "image_id": self.image_id, "egress_hosts": list(self.egress_hosts), "crates": list(self.crates),
+                **self._git()}
 
     def subject(self) -> dict:
         return {"mode": self.mode, "manifest_sha3": self.manifest_sha3, "resolved_sha3": self.vendor_sha3,
-                "package_count": len(self.crates)}
+                "package_count": len(self.crates), **self._git()}
+
+    def _git(self) -> dict:  # only when there are any, so records of crates.io-only sets are unchanged
+        return {**({"git_sources": list(self.git_sources)} if self.git_sources else {}),
+                **({"layout": "cargo-home"} if self.cargo_home else {})}
 
 
 def has_cargo_manifest(root: str) -> bool:
@@ -1111,22 +1133,109 @@ def _safe_rel(rel, where: str) -> str:
     return rel
 
 
-def _stage_cargo(root: str, staging: str) -> str:
-    """Copy every Cargo.toml (and the root Cargo.lock) into staging with empty target stubs. Returns the
-    manifest sha3. Refuses path dependencies that leave the repository and non-crates.io lockfile sources."""
-    h = hashlib.sha3_256()
-    for dirpath, dirnames, files in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in _SKIP_DIRS
-                             and not os.path.islink(os.path.join(dirpath, d)))
-        if "Cargo.toml" not in files:
+def _toml(root: str, rel: str) -> tuple[bytes, dict]:
+    raw = _read(root, rel)
+    try:
+        return raw, tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise ManifestError(f"{rel} does not parse: {e}") from None
+
+
+def _dependency_specs(doc: dict):
+    """(name, spec) of every dependency a manifest declares, `[workspace.dependencies]` and `[patch]` included."""
+    kinds = ("dependencies", "dev-dependencies", "build-dependencies")
+    ws = doc.get("workspace")
+    tables = [doc.get(k) for k in kinds] + [ws.get("dependencies") if isinstance(ws, dict) else None]
+    tables += [t.get(k) for t in (doc.get("target") or {}).values() if isinstance(t, dict) for k in kinds]
+    tables += list((doc.get("patch") or {}).values())
+    for t in tables:
+        yield from (t.items() if isinstance(t, dict) else ())
+
+
+def _cargo_closure(root: str, project: str = "") -> list[str]:
+    """Repository-relative directories whose Cargo.toml cargo reads for the project: its own, its workspace members,
+    their path dependencies (recursively), and the workspace root such a dependency inherits from. Other projects in
+    the repository, `exclude`d ones included, are neither staged nor judged."""
+    def has(rel):
+        p = os.path.join(root, rel, "Cargo.toml")
+        return os.path.isfile(p) and not os.path.islink(p)
+    top = os.path.normpath(project or ".")
+    if not has(top):
+        raise ManifestError("no Cargo.toml at " + ("the repository root" if top == "." else project))
+    ws = _toml(root, os.path.join(top, "Cargo.toml"))[1].get("workspace")
+    todo, out = [top], set()
+    if isinstance(ws, dict):
+        dropped = [os.path.normpath(os.path.join(top, _safe_rel(e, "workspace.exclude"))) for e in ws.get("exclude", [])]
+        for pattern in ws.get("members", []):
+            for hit in glob.glob(os.path.join(root, top, _safe_rel(pattern, "workspace.members"))):
+                rel = os.path.normpath(os.path.relpath(hit, root))
+                if not any(rel == d or rel.startswith(d + os.sep) for d in dropped):
+                    todo.append(rel)
+    while todo:
+        rel = todo.pop()
+        if rel in out or not has(rel):
             continue
-        rel_dir = os.path.relpath(dirpath, root)
+        out.add(rel)
+        for name, spec in _dependency_specs(_toml(root, os.path.join(rel, "Cargo.toml"))[1]):
+            if not (isinstance(spec, dict) and isinstance(spec.get("path"), str)):
+                continue
+            if not _inside(root, os.path.join(root, rel, spec["path"])):
+                raise ManifestError(f"{os.path.join(rel, 'Cargo.toml')}: path dependency {name} points outside the "
+                                    "repository")
+            dep = os.path.normpath(os.path.join(rel, spec["path"]))
+            todo.append(dep)
+            up = os.path.dirname(dep)
+            while up:  # `x.workspace = true` in the dependency reads the nearest enclosing workspace root
+                if has(up) and "workspace" in _toml(root, os.path.join(up, "Cargo.toml"))[1]:
+                    out.add(up)  # its manifest only: its members are followed when something depends on them
+                    break
+                up = os.path.dirname(up)
+    return sorted(out)
+
+
+_GIT_SOURCE = re.compile(r"^git\+https://([A-Za-z0-9.-]+)/[A-Za-z0-9._~/-]+(?:\?(?:rev|tag|branch)=[A-Za-z0-9._~/%+-]+)?"
+                         r"#(\S+)$")
+
+
+def _check_git_source(source: str, git_hosts) -> str:
+    """A lockfile git source that may be fetched: https, an allowlisted host, a full commit id."""
+    m = _GIT_SOURCE.match(source)
+    if not m:
+        raise ManifestError(f"Cargo.lock: git source {source.split('#')[0]} is not a plain https URL with a commit")
+    if m.group(1).lower() not in git_hosts:
+        raise ManifestError(f"Cargo.lock: git host {m.group(1)} is not allowed for this run")
+    if not re.fullmatch(r"[0-9a-f]{40}", m.group(2)):
+        raise ManifestError(f"Cargo.lock: git source {source} is not locked to a full commit id")
+    return source
+
+
+def _lock_git_sources(lock: bytes, git_hosts) -> tuple:
+    """The lockfile's git sources, each checked; ManifestError for any other source that is not crates.io."""
+    git_hosts = {x.lower() for x in git_hosts}
+    try:
+        pkgs = tomllib.loads(lock.decode("utf-8")).get("package", [])
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        raise ManifestError(f"Cargo.lock does not parse: {e}") from None
+    other = sorted({p["source"] for p in pkgs if p.get("source") and not p["source"].startswith(CRATES_IO_SOURCES)})
+    bad = [s for s in other if not (git_hosts and s.startswith("git+"))]
+    if bad:
+        raise ManifestError("Cargo.lock has sources other than crates.io: " + ", ".join(s.split("#")[0] for s in bad))
+    return tuple(_check_git_source(s, git_hosts) for s in other)
+
+
+def _stage_cargo(root: str, staging: str, project: str = "", git_hosts=()) -> tuple[str, tuple]:
+    """Copy the Cargo.toml files the project needs (and its Cargo.lock) into staging with empty target stubs. Returns
+    (manifest sha3, git sources). Refuses path dependencies that leave the repository and lockfile sources other than
+    crates.io, except commit-locked https git sources on a host in git_hosts (empty by default)."""
+    if project:
+        _safe_rel(project, "project")
+    git_hosts = {x.lower() for x in git_hosts}
+    h = hashlib.sha3_256()
+    lock_rel = os.path.normpath(os.path.join(project, "Cargo.lock"))
+    locked = cargo_lock_sha3(os.path.join(root, project)) is not None
+    for rel_dir in _cargo_closure(root, project):
         rel = os.path.normpath(os.path.join(rel_dir, "Cargo.toml"))
-        raw = _read(root, rel)
-        try:
-            doc = tomllib.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
-            raise ManifestError(f"{rel} does not parse: {e}") from None
+        raw, doc = _toml(root, rel)
         h.update(rel.encode() + b"\0" + raw + b"\0")
         out_dir = os.path.join(staging, rel_dir)
         os.makedirs(out_dir, exist_ok=True)
@@ -1142,7 +1251,14 @@ def _stage_cargo(root: str, staging: str) -> str:
                 for entry in doc.get(t, []) if isinstance(doc.get(t), list) else []:
                     if isinstance(entry, dict) and "path" in entry:
                         stubs.append(_safe_rel(entry["path"], rel))
-            build = doc["package"].get("build") if isinstance(doc["package"], dict) else None
+                    elif isinstance(entry, dict) and isinstance(entry.get("name"), str):  # cargo looks for it by name
+                        stubs.append(_safe_rel(f"{_TARGET_DIRS[t]}/{entry['name']}.rs", rel))
+            pkg = doc["package"] if isinstance(doc["package"], dict) else {}
+            bins = doc.get("bin") if isinstance(doc.get("bin"), list) else []
+            run = pkg.get("default-run")
+            if isinstance(run, str) and not any(isinstance(b, dict) and b.get("name") == run for b in bins):
+                stubs.append(_safe_rel(f"src/bin/{run}.rs", rel))  # cargo refuses a default-run it cannot find
+            build = pkg.get("build")
             if isinstance(build, str):
                 stubs.append(_safe_rel(build, rel))
         for s in stubs:
@@ -1152,34 +1268,52 @@ def _stage_cargo(root: str, staging: str) -> str:
             os.makedirs(os.path.dirname(p), exist_ok=True)
             if not os.path.exists(p):
                 open(p, "w").close()
-        tables = [doc.get(k, {}) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
-        ws = doc.get("workspace", {})
-        if isinstance(ws, dict):
-            tables.append(ws.get("dependencies", {}))
-        tables += [t.get(k, {}) for t in doc.get("target", {}).values() if isinstance(t, dict)
-                   for k in ("dependencies", "dev-dependencies", "build-dependencies")]
-        for t in tables:
-            for name, spec in (t.items() if isinstance(t, dict) else ()):
-                if isinstance(spec, dict) and "path" in spec:
-                    if not _inside(root, os.path.join(dirpath, str(spec["path"]))):
-                        raise ManifestError(f"{rel}: path dependency {name} points outside the repository")
-                if isinstance(spec, dict) and ("git" in spec or "registry" in spec or "registry-index" in spec):
-                    raise ManifestError(f"{rel}: dependency {name} is not from crates.io (git/alternate registries "
-                                        "are not supported for offline Rust tests yet)")
-    if not os.path.isfile(os.path.join(staging, "Cargo.toml")):
-        raise ManifestError("no Cargo.toml at the repository root")
-    if cargo_lock_sha3(root) is not None:
-        lock = _read(root, "Cargo.lock")
-        try:
-            pkgs = tomllib.loads(lock.decode("utf-8")).get("package", [])
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
-            raise ManifestError(f"Cargo.lock does not parse: {e}") from None
-        bad = sorted({p.get("source") for p in pkgs if p.get("source") and not p["source"].startswith(CRATES_IO_SOURCES)})
-        if bad:
-            raise ManifestError("Cargo.lock has sources other than crates.io: " + ", ".join(s.split("#")[0] for s in bad))
-        with open(os.path.join(staging, "Cargo.lock"), "wb") as fh:
+        for name, spec in _dependency_specs(doc):
+            if not isinstance(spec, dict):
+                continue
+            if "registry" in spec or "registry-index" in spec or ("git" in spec and not git_hosts):
+                raise ManifestError(f"{rel}: dependency {name} is not from crates.io (git/alternate registries "
+                                    "are not supported for offline Rust tests yet)")
+            if "git" in spec and not locked:
+                raise ManifestError(f"{rel}: git dependency {name} needs a committed Cargo.lock that pins its commit")
+    git = ()
+    if locked:
+        lock = _read(root, lock_rel)
+        git = _lock_git_sources(lock, git_hosts)
+        with open(os.path.join(staging, lock_rel), "wb") as fh:
             fh.write(lock)
-    return h.hexdigest()
+    return h.hexdigest(), git
+
+
+def _keep_cargo_home(home: str, lock: bytes) -> tuple[str, str, list]:
+    """(directory of the unpacked crates.io crates, sha3, crates) of a CARGO_HOME filled by `cargo fetch`. Used when
+    `cargo vendor` cannot lay the crates out: it has one directory per name and version, so the same version from
+    crates.io and from a git source collide. The hash covers what a build compiles: unpacked crates and git checkouts,
+    symlinks as their text, without git's own metadata. Only the cache directories are kept, so no cargo configuration."""
+    for name in os.listdir(home):
+        if name not in ("registry", "git"):
+            p = os.path.join(home, name)
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    src = os.path.join(home, "registry", "src")
+    index = sorted(os.listdir(src)) if os.path.isdir(src) else []
+    if len(index) != 1:
+        raise ResolveError("cargo fetch left no crates.io source directory")
+    h = hashlib.sha3_256()
+    for top in (src, os.path.join(home, "git", "checkouts")):
+        for dirpath, dirnames, files in os.walk(top):
+            dirnames[:] = sorted(d for d in dirnames if d != ".git")
+            links = [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]
+            for f in sorted(files + links):
+                p = os.path.join(dirpath, f)
+                if os.path.islink(p):
+                    data = b"link:" + os.readlink(p).encode()
+                else:
+                    with open(p, "rb") as fh:
+                        data = fh.read()
+                h.update(os.path.relpath(p, home).encode() + b"\0" + _sha3(data).encode() + b"\n")
+    crates = sorted(f"{p['name']}-{p['version']}" for p in tomllib.loads(lock.decode("utf-8")).get("package", [])
+                    if p.get("source"))
+    return os.path.join(src, index[0]), h.hexdigest(), crates
 
 
 def _tree_sha3(top: str) -> str:
@@ -1193,41 +1327,62 @@ def _tree_sha3(top: str) -> str:
     return h.hexdigest()
 
 
-def vendor_cargo(root: str, runner, extra_hosts=()) -> CargoVendor:
+def vendor_cargo(root: str, runner, extra_hosts=(), project: str = "", git_hosts=(), locked: bool = True) -> CargoVendor:
     """Phase (a) for Rust: vendor every crate the workspace needs. Raises ManifestError (refused before running)
-    or ResolveError (ran, failed). The caller owns the result and must release() it."""
+    or ResolveError (ran, failed). The caller owns the result and must release() it. project: the Cargo project's
+    directory inside root. git_hosts: hosts whose commit-locked git sources may be fetched (none by default).
+    locked=False lets cargo update the lockfile for manifests Aegis itself edited; `lock_text` carries the result."""
     hosts = sorted(set(ECOSYSTEM_HOSTS["Rust"]) | {h.strip().lower() for h in extra_hosts if h and h.strip()})
     staging = tempfile.mkdtemp(prefix="aegis-cargo-")
     keep = None
     try:
-        manifest_sha3 = _stage_cargo(root, staging)
+        manifest_sha3, git = _stage_cargo(root, staging, project, git_hosts)
+        if git:
+            hosts = sorted(set(hosts) | {_GIT_SOURCE.match(s).group(1).lower() for s in git})
+        lock_path = os.path.join(staging, project, "Cargo.lock")
         os.makedirs(os.path.join(staging, "tmp"), exist_ok=True)
         env = dict(_CARGO_ENV)
-        mode = "locked" if os.path.isfile(os.path.join(staging, "Cargo.lock")) else "resolved"
-        steps = ([] if mode == "locked" else [["cargo", "generate-lockfile"]])
-        steps.append(["cargo", "vendor", "--locked", "--versioned-dirs", "--quiet", "vendor"])
-        for argv in steps:
+        mode = "resolved" if not os.path.isfile(lock_path) else "locked" if locked else "relocked"
+        at = ["--manifest-path", f"{project}/Cargo.toml"] if project else []
+        steps = ([["cargo", "generate-lockfile", *at]] if mode == "resolved" else [])
+        steps.append(["cargo", "vendor", *([] if mode == "relocked" else ["--locked"]), "--versioned-dirs", "--quiet",
+                      *at, "vendor"])
+        fetched = False
+        while steps:
+            argv = steps.pop(0)
             try:
                 r = runner.add_dependencies(staging, argv, hosts, env)
             except OSError as e:
                 raise ResolveError(f"cargo could not start ({type(e).__name__}); use the Rust sandbox image "
                                    "(`aegis sandbox build --rust`)") from None
+            if argv[1] == "vendor" and not r.passed and "found duplicate version of package" in r.stderr:
+                fetched = True
+                steps.append(["cargo", "fetch", *([] if mode == "relocked" else ["--locked"]), "--quiet", *at])
+                continue
             if not r.passed:
                 raise ResolveError(f"`{' '.join(argv[:2])}`: " + failure_reason(r, "", hosts))
-        vendor = os.path.join(staging, "vendor")
+        vendor = os.path.join(staging, *(("tmp", "cargo") if fetched else ("vendor",)))
         if not os.path.isdir(vendor):
             raise ResolveError("cargo vendor ran but wrote no vendor directory")
-        with open(os.path.join(staging, "Cargo.lock"), "rb") as fh:
-            lock_sha3 = _sha3(fh.read())
+        with open(lock_path, "rb") as fh:
+            lock = fh.read()
+        if mode == "relocked":  # what cargo wrote is judged by the same source rules as what the repository had
+            _lock_git_sources(lock, git_hosts)
+        lock_sha3 = _sha3(lock)
         keep = tempfile.mkdtemp(prefix="aegis-vendor-")
-        dest = os.path.join(keep, "vendor")
+        dest = os.path.join(keep, "cargo" if fetched else "vendor")
         shutil.move(vendor, dest)
+        home = dest if fetched else None
+        if fetched:
+            dest, tree_sha3, crates = _keep_cargo_home(home, lock)
+        else:
+            tree_sha3, crates = _tree_sha3(dest), sorted(d for d in os.listdir(dest) if not d.startswith("."))
         try:
             image_id = runner.image_id()
         except Exception:  # identity is informational here; the vendor hash is what the bundle binds
             image_id = "unknown"
-        return CargoVendor(dest, mode, lock_sha3, manifest_sha3, _tree_sha3(dest),
-                           sorted(d for d in os.listdir(dest) if not d.startswith(".")), image_id, hosts)
+        return CargoVendor(dest, mode, lock_sha3, manifest_sha3, tree_sha3, crates, image_id, hosts,
+                           git_sources=git, lock_text=lock.decode("utf-8"), cargo_home=home)
     except BaseException:
         if keep:
             shutil.rmtree(keep, ignore_errors=True)
@@ -1317,7 +1472,10 @@ def go_manifest_key(tree: str) -> tuple:
     return (_file_sha3(tree, "go.mod"), _file_sha3(tree, "go.sum"))
 
 
-def _check_go_tree(root: str):
+def _check_go_tree(root: str, repo: str | None = None) -> list[str]:
+    """Refuse what the module cache cannot hold. repo: the enclosing repository when `replace` to a directory inside it
+    is accepted; the directories are returned (relative to root) so their go.mod files can be staged."""
+    local = []
     if not has_go_manifest(root):
         raise ManifestError("no go.mod at the repository root")
     if os.path.lexists(os.path.join(root, "go.work")):
@@ -1328,9 +1486,15 @@ def _check_go_tree(root: str):
     text = _read(root, "go.mod").decode("utf-8", "replace")
     for line in text.splitlines():
         s = line.split("//")[0]
-        if _GO_REPLACE_LOCAL.search(s):
+        if repo is not None and _GO_REPLACE_LOCAL.search(s):
+            target = s.split("=>", 1)[1].split()[0]
+            if os.path.isabs(target) or not _inside(repo, os.path.join(root, target)):
+                raise ManifestError(f"go.mod replaces a module with {target}, outside the repository")
+            local.append(target)
+        elif _GO_REPLACE_LOCAL.search(s):
             raise ManifestError("go.mod replaces a module with a local path (" + s.strip()[:120] + "); "
                                 "a local path is not fetched through the allowlisted proxy, so it is not supported")
+    return local
 
 
 def _go_modules(gosum: str) -> list:
@@ -1356,22 +1520,29 @@ def _cache_sha3(top: str) -> str:
     return h.hexdigest()
 
 
-def fill_go_modcache(root: str, runner, extra_hosts=()) -> GoModules:
+def fill_go_modcache(root: str, runner, extra_hosts=(), project: str = "", local_replace: bool = False) -> GoModules:
     """Phase (a) for Go: download every module go.mod/go.sum name into a fresh module cache. Raises ManifestError
-    (refused before running) or ResolveError (ran, failed). The caller owns the result and must release() it."""
-    _check_go_tree(root)
+    (refused before running) or ResolveError (ran, failed). The caller owns the result and must release() it.
+    project: the module's directory inside root. local_replace: accept `replace` to a directory inside root (only its
+    go.mod and go.sum are staged)."""
+    if project:
+        _safe_rel(project, "project")
+    repo, root = root, os.path.join(root, project) if project else root
+    local = _check_go_tree(root, repo if local_replace else None)
     hosts = sorted(set(ECOSYSTEM_HOSTS["Go"]) | {h.strip().lower() for h in extra_hosts if h and h.strip()})
     staging = tempfile.mkdtemp(prefix="aegis-gomod-")
     keep = None
     try:
         for name in ECOSYSTEM_FILES["Go"]:
-            if _file_sha3(root, name) is not None:
-                shutil.copyfile(os.path.join(root, name), os.path.join(staging, name))
+            for rel in [os.path.normpath(os.path.join(project, d)) for d in ["", *local]]:
+                if _file_sha3(os.path.join(repo, rel), name) is not None:
+                    os.makedirs(os.path.join(staging, rel), exist_ok=True)
+                    shutil.copyfile(os.path.join(repo, rel, name), os.path.join(staging, rel, name))
         os.makedirs(os.path.join(staging, "tmp"), exist_ok=True)
         docker = getattr(runner, "backend", "docker") == "docker"
         cache = "/deps/gomodcache" if docker else os.path.join(staging, "gomodcache")
         env = {**_GO_ENV, "GOMODCACHE": cache}
-        argv = ["go", "mod", "download"]
+        argv = ["go", *(["-C", project] if project else []), "mod", "download"]
         try:
             r = runner.add_dependencies(staging, argv, hosts, env)
         except OSError as e:
@@ -1389,8 +1560,8 @@ def fill_go_modcache(root: str, runner, extra_hosts=()) -> GoModules:
             shutil.move(host_cache, dest)
         else:
             os.makedirs(dest)  # a module with no requirements downloads nothing
-        sums = _file_sha3(staging, "go.sum")
-        gosum = _read(staging, "go.sum").decode("utf-8", "replace") if sums else ""
+        sums = _file_sha3(os.path.join(staging, project), "go.sum")
+        gosum = _read(os.path.join(staging, project), "go.sum").decode("utf-8", "replace") if sums else ""
         try:
             image_id = runner.image_id()
         except Exception:  # identity is informational here; the cache hash is what the bundle binds

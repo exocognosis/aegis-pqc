@@ -27,7 +27,8 @@ def plan(inventory, mode_equivalence=None):
         if any(f["harvest_now_decrypt_later"] for f in match): axes.append("HNDL")
         if any(f.get("tnfl_horizon")=="long-lived" for f in match): axes.append("TNFL-long-lived")
         elif any(f.get("trust_now_forge_later") for f in match): axes.append("TNFL")
-        surface = "key-agreement" if ("ECDH" in alg or "X25519" in alg) else "signature"
+        tls = any(f.get("rule") == "TLS_CLASSICAL" for f in match)  # what ML-KEM fixes in a TLS stack is the key exchange
+        surface = "key-agreement" if ("ECDH" in alg or "X25519" in alg or tls) else "signature"
         horizon = "long-lived" if any(f.get("tnfl_horizon")=="long-lived" for f in match) else "standard"
         std = select(surface, horizon, profile)
         steps.append({"algorithm":alg,"sites":count,"replacement":match[0]["replacement"],

@@ -80,7 +80,7 @@ def docker(monkeypatch):
     from aegis import __version__
     seen = {"built": [], "present": {}}
 
-    def build(tag=si.LOCAL_TAG, python=None, rust=False, go=False):
+    def build(tag=si.LOCAL_TAG, python=None, rust=False, go=False, toolchain=None, native_libs=False):
         seen["built"].append((tag, python, rust))
         seen.setdefault("go", []).append(go)
         seen["present"][tag] = __version__

@@ -35,6 +35,8 @@ EVIDENCE = {
                      "KeyFactory.getInstance(\"Ed25519\") or algorithm=\"RS256\"), not to a log/print/error call, "
                      "or in the module path of an import statement",
     "manifest_dependency": "a dependency manifest declares a package whose purpose is this primitive (aegis/noncode.py)",
+    "manifest_tls_feature": "a Cargo.toml dependency has TLS switched on through its features, so the build contains a "
+                            "TLS stack (aegis/noncode.py)",
     "code_corroborated": "a confirmed code finding of the same rule exists in the manifest's language",
     "pem_parsed": "a PEM certificate or key, parsed to name its key algorithm (header only when unparseable)",
     "config_key": "a TLS configuration directive (nginx/Apache, HAProxy, Envoy, Kubernetes Ingress)",
@@ -51,7 +53,8 @@ FLAGS = {
     "unlexed": "the file could not be lexed for this language; code evidence unknown",
     "unresolved_import": "the file imports no module bound to this rule: a bare-name match (demoted, not dropped)",
     "already_hybrid": "an Ed25519/X25519 finding whose enclosing function or, failing that, file also uses "
-                      "ML-KEM/ML-DSA (or names a hybrid construction such as mlkem768x25519): already hybrid",
+                      "ML-KEM/ML-DSA (or names a hybrid construction such as mlkem768x25519), or a rustls dependency with "
+                      "prefer-post-quantum enabled: already hybrid",
     "wire_identifier": "a matched string literal is a protocol or algorithm identifier (SSH key type or KEX name, "
                        "JOSE crv/alg value); rewriting it breaks interoperability",
     "non_code": "dependency manifest, TLS configuration or PEM object: inventoried and ranked, never a remediation "
@@ -69,6 +72,7 @@ CONFIDENCE_POINTS = {
     "import_resolved": 0.3,
     "ast_call_resolved": 0.2,
     "manifest_dependency": 0.5,
+    "manifest_tls_feature": 0.8,
     "code_corroborated": 0.3,
     "pem_parsed": 0.9,
     "config_key": 0.8,

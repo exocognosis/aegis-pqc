@@ -8,6 +8,8 @@ These are places a migration engineer must look at, but they are not code a patc
   quantum-vulnerable primitive (general-purpose crypto libraries such as `cryptography` or `ring` are not listed:
   their use is found in code). A dependency alone is below the confirmed threshold; it is corroborated (and
   confirmed) when code in the same language has a confirmed finding of the same rule.
+- Cargo features: a transport crate that has TLS switched on (`tokio-tungstenite` with `native-tls`, `reqwest` with its
+  default features) is a TLS finding on its own, because the feature compiles a TLS stack in.
 - TLS configuration: directive keys of nginx/Apache, HAProxy, Envoy and Kubernetes Ingress files.
 - PEM: certificates and keys, parsed with `cryptography` when available to name the key algorithm; also PEM blocks
   embedded in source files.
@@ -124,6 +126,82 @@ def _manifest_hits(kind: str, lines: list[str]):
             m = re.search(r"""["'][\w.-]+:([\w.-]+):""", s)
             if m and m.group(1).lower() in _MVN:
                 yield i, _MVN[m.group(1).lower()], m.group(1)
+
+
+# ---------------------------------------------------------------- TLS enabled through Cargo features
+_RS_TLS_BY_DEFAULT = {"reqwest", "ureq"}  # their default features include TLS
+_CARGO_TABLE = re.compile(r"\[(?P<owner>.+\.)?(?P<kind>dev-|build-)?dependencies(?:\.(?P<crate>[\w-]+))?\]$")
+
+
+def _tls_feature(name: str) -> bool:
+    words = re.split(r"[-_]", name.lower())
+    return bool({"tls", "rustls"} & set(words)) and words[0] != "no"
+
+
+def _cargo_entries(lines: list[str]):
+    """Yield (line_no, table header, key, value) for each entry of a Cargo.toml; a value may span lines. A
+    `[dependencies.<crate>]` table is one entry whose key is None and whose value is the whole table body."""
+    header, key, value, start = "", None, "", 0
+    for i, raw in enumerate(lines, 1):
+        s = raw.split("#", 1)[0].strip()
+        if not s:
+            continue
+        if key is not None:  # inside an unfinished value
+            value += " " + s
+        elif s.startswith("["):
+            if header and (m := _CARGO_TABLE.match(header)) and m["crate"]:
+                yield start, header, None, value
+            header, value, start = s, "", i
+            continue
+        elif (m := _CARGO_TABLE.match(header)) and m["crate"]:
+            value += " " + s
+            continue
+        elif "=" in s:
+            key, value = (x.strip() for x in s.split("=", 1))
+            start = i
+        else:
+            continue
+        if value.count("[") <= value.count("]") and value.count("{") <= value.count("}"):
+            yield start, header, key, value
+            key, value = None, ""
+    if (m := _CARGO_TABLE.match(header)) and m["crate"]:
+        yield start, header, None, value
+
+
+def _cargo_tls_hits(lines: list[str]):
+    """Yield (line_no, rule, what, evidence) for each dependency that has TLS switched on through its features.
+
+    A normal dependency is `manifest_tls_feature`. A dev- or build-dependency, and a feature of this crate that turns
+    TLS on in a dependency, may not be in the shipped build: those stay `manifest_dependency` (needs review)."""
+    for line, header, key, value in _cargo_entries(lines):
+        if header == "[features]":
+            on = [f for f in re.findall(r"""["']([^"']+)["']""", value) if "/" in f and _tls_feature(f.split("/", 1)[1])]
+            if on:
+                yield line, "TLS_CLASSICAL", f"feature {key} enables {', '.join(on)}", "manifest_dependency"
+            continue
+        table = _CARGO_TABLE.match(header)
+        if not table:
+            continue
+        key = table["crate"] or key
+        if "." in key:  # `reqwest.workspace = true`: reported where the workspace defines it
+            continue
+        renamed = re.search(r"""\bpackage\s*=\s*["']([\w-]+)["']""", value)
+        crate = (renamed.group(1) if renamed else key).lower()
+        if crate in _RS:  # the crate itself is already a finding; for rustls its features say what it offers
+            if crate == "rustls" and not table["kind"]:
+                if "prefer-post-quantum" in value:
+                    yield line, "TLS_CLASSICAL", "rustls with prefer-post-quantum", "manifest_dependency+hybrid"
+                elif re.search(r"\bdefault[-_]features\s*=\s*false", value):
+                    yield line, "TLS_CLASSICAL", "rustls without prefer-post-quantum", "manifest_tls_feature"
+            continue
+        listed = re.search(r"\bfeatures\s*=\s*\[([^\]]*)\]", re.sub(r"\bdefault[-_]features\b", "default", value))
+        on = [f for f in re.findall(r"""["']([^"']+)["']""", listed.group(1) if listed else "") if _tls_feature(f)]
+        if not on and crate in _RS_TLS_BY_DEFAULT and not re.search(
+                r"\bdefault[-_]features\s*=\s*false|\bworkspace\s*=\s*true", value):
+            on = ["default features"]
+        if on:
+            yield (line, "TLS_CLASSICAL", f"{crate} with {', '.join(on)}",
+                   "manifest_dependency" if table["kind"] else "manifest_tls_feature")
 
 
 # ---------------------------------------------------------------- TLS configuration
@@ -270,7 +348,15 @@ def scan_file(rel: str, text: str, kind: str, rules_meta: dict) -> list[dict]:
         hits, lang, ev = _pem_hits(lines), "Config", "pem_parsed"
     else:
         hits, lang, ev = _config_hits(fn.lower(), lines), "Config", "config_key"
-    return [_finding(rel, ln, rule, what, lines, lang, ev, kind, rules_meta) for ln, rule, what in hits]
+    out = [_finding(rel, ln, rule, what, lines, lang, ev, kind, rules_meta) for ln, rule, what in hits]
+    if fn == "Cargo.toml":
+        tls = list(_cargo_tls_hits(lines))
+        known = {(ln, rule) for ln, rule, _what, _ev in tls}  # the closer reading of a line replaces the plain one
+        out = [f for f in out if (f["line"], f["rule"]) not in known]
+        for ln, rule, what, tls_ev in tls:
+            tls_ev, _, hybrid = tls_ev.partition("+")
+            out.append({**_finding(rel, ln, rule, what, lines, lang, tls_ev, kind, rules_meta), "_hybrid": bool(hybrid)})
+    return out
 
 
 def embedded_pem(rel: str, text: str, language: str, rules_meta: dict, taken: set) -> list[dict]:
@@ -309,7 +395,7 @@ def annotate_non_code(findings: list[dict]) -> None:
         text_key = normalize_text(f["snippet"]) or what
         key = (f["rule"], path, "<file>", text_key)
         ordinal = seen.get(key, 0); seen[key] = ordinal + 1
-        flags = ["non_code"] + (["test"] if is_test_path(path) else ["test_like"] if is_test_like_path(path) else [])
+        flags = (["already_hybrid"] if f.pop("_hybrid", False) else []) + ["non_code"] + (["test"] if is_test_path(path) else ["test_like"] if is_test_like_path(path) else [])
         f["id"] = finding_id(f["rule"], path, "<file>", text_key, ordinal)
         f["symbol"] = "<file>"
         f["matched_text"] = text_key
