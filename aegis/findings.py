@@ -55,6 +55,9 @@ FLAGS = {
     "already_hybrid": "an Ed25519/X25519 finding whose enclosing function or, failing that, file also uses "
                       "ML-KEM/ML-DSA (or names a hybrid construction such as mlkem768x25519), or a rustls dependency with "
                       "prefer-post-quantum enabled: already hybrid",
+    "external_peer": "a Rust secp256k1 key exchange reached only through public functions that nothing in the repository calls "
+                     "outside its tests: the other side is someone else's software",
+    "key_carrier": "the file holds or passes keys of a Rust secp256k1 key exchange that another file computes",
     "wire_identifier": "a matched string literal is a protocol or algorithm identifier (SSH key type or KEX name, "
                        "JOSE crv/alg value); rewriting it breaks interoperability",
     "non_code": "dependency manifest, TLS configuration or PEM object: inventoried and ranked, never a remediation "

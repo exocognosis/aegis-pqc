@@ -30,8 +30,9 @@ re-anchors, explicit key management, CI and packaging.
 - [x] wire-compatibility: cross-service rollout sequencing (`aegis fleet`, [FLEET.md](FLEET.md))
 - [ ] wire-compatibility: protocol negotiation
 - [x] Python RSA and ECDSA signatures (pyca/cryptography) to ML-DSA-65 hybrids, staged rollout (`pilot-v6`); RSA encryption, ECDH and standard formats HOLD
+- [x] Rust secp256k1 key exchange (ECDH) to an ML-KEM-768 hybrid, across the crates of a workspace (`pilot-v7`)
 - [ ] Go, Rust and TypeScript RSA and ECDSA
-- [ ] RSA encryption and ECDH to ML-KEM
+- [ ] RSA encryption and other ECDH to ML-KEM
 - [ ] live run on a real repository (needs a spend approval)
 - [ ] qualification-v3 (fixtures for the v6 policies)
 

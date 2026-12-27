@@ -42,6 +42,7 @@ from ..planner import plan as make_plan
 from ..sandbox import SandboxResult, SandboxRunner
 from ..scanner import scan_path
 from . import eligibility as elig
+from . import kex_patch
 from . import mutants as mutgen
 from . import patch as patcher
 from .. import pqc_api
@@ -52,7 +53,7 @@ from . import rollout_shape
 from . import wire_contract
 from .context import ContextTooLarge, build_context
 from .treeutil import _copy_ignore, _item_inventory, _repo_ref, tree_files, tree_sha3
-from .workitems import ALLOWED_DEPS, WorkItem, is_test_path, policy_definition
+from .workitems import ALLOWED_DEPS, WorkItem, allowed_paths, is_test_path, policy_definition, reach_directory
 from .workitems import plan as plan_items
 
 TEST_EXT = {"Python": (".py",), "Go": ("_test.go",), "Rust": (".rs",)}
@@ -154,6 +155,12 @@ def _build_failed(r: SandboxResult, cmd: list[str]) -> bool:
     return bool(BUILD_FAILED.search(r.stdout + "\n" + r.stderr))
 
 
+def size_sites(tree: str, w: WorkItem) -> tuple[str, ...]:
+    """Code within the patch's reach that hard-codes a classical size the hybrid artifact will not fit."""
+    return tuple(size_budget.assumption_sites(tree, reach_directory(w, tree), w.policy.size_rule,
+                                              level=w.policy.security_level))
+
+
 def _tail(r: SandboxResult, n: int = 4000) -> str:
     text = (r.stdout + "\n" + r.stderr).strip()
     return ("timed out\n" if r.timed_out else "") + text[-n:]
@@ -217,7 +224,7 @@ class Orchestrator:
                  entropy_seeds: tuple = (0,), entropy_unseeded: int = 1, policy: str = policy_profile.DEFAULT):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
-        scope: pilot allow-list (default: aegis/scope/pilot-v6.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
+        scope: pilot allow-list (default: aegis/scope/pilot-v7.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
         signature items (None: from the scope; other policies and languages are always cutover, see Scope.strategy). scope_override: a non-empty reason lets
         out-of-scope items proceed (never failed policy preconditions); it is logged and signed.
         rule_first: try the matching deterministic template patch before the model (aegis/remediate/rule_first.py).
@@ -501,7 +508,7 @@ class Orchestrator:
             # in the item's directory the hybrid artifact cannot fit. Read before the patch, so a patch that only
             # widens a schema file cannot pass it: the deployed schema or protocol is not migrated by that edit.
             pol = works[it.id].policy
-            over = size_budget.check(tree, works[it.id].directory, pol.rule, level=pol.security_level)
+            over = size_budget.check(tree, works[it.id].directory, pol.size_rule, level=pol.security_level)
             if over:
                 it.verdict = "HOLD - " + size_budget.hold_reason(over, level=pol.security_level)
                 it.to("HOLD", f"size budget: {len(over)} limit(s)")
@@ -892,11 +899,10 @@ class Orchestrator:
                 it.to("HOLD", str(e)); it.verdict = f"HOLD - context too large: {e}"; return None
             it.to("CONTEXT_BUILT", f"{len(files)} files")
             req = PatchRequest(work_item=w.id, task=w.policy.task, policy=w.policy.id, files=files,
-                               allowed_paths=w.allowed_paths, allowed_dependencies=ALLOWED_DEPS.get(w.language, ()),
+                               allowed_paths=allowed_paths(w, tree), allowed_dependencies=ALLOWED_DEPS.get(w.language, ()),
                                feedback=feedback, examples=(CodeFile(ex_path, ex_src),),
                                rollout=self._rollout_info(tree, w, it),
-                               size_assumptions=tuple(size_budget.assumption_sites(tree, w.directory, w.policy.rule,
-                                                                                   level=w.policy.security_level)),
+                               size_assumptions=size_sites(tree, w),
                                **_sites(guard, w))
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_patch, req)
             if hold:
@@ -973,6 +979,11 @@ class Orchestrator:
                             + "\n".join(f"- {p} (scope pattern {g})" for p, g in excluded))
                 it.to("RETRY", f"patch touched {len(excluded)} scope-excluded path(s)"); return None, feedback, None
             it.to("PATCH_APPLIED", ", ".join(res.paths))
+            if w.policy.reach == "workspace":
+                errs = kex_patch.check(tree, scratch, reach_directory(w, tree), res.paths, w.files)
+                if errs:
+                    it.to("RETRY", f"key exchange patch: {len(errs)} problem(s): {errs[0]}"[:300])
+                    return None, "Your patch was rejected by Aegis:\n" + "\n".join(f"- {e}" for e in errs), None
             # Finding G: a call to a pqcrypto name that does not exist may pass the existing tests (staged,
             # accept-both: no ML-DSA key is ever made) and only fail in the test phase, which cannot fix the patch.
             feedback = pqc_api.check(scratch, res.paths) if w.language.lower() == "python" else None

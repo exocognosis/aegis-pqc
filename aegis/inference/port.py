@@ -293,8 +293,37 @@ def staged_prompts(policy: str | None) -> dict:
     return SYSTEM_PROMPTS_STAGED_SIG if policy in STAGED_SIG_POLICIES else SYSTEM_PROMPTS_STAGED
 
 
+# The Rust secp256k1 key exchange has no signature field and no stored key: those two paragraphs would mislead.
+KEX_RUST_POLICY = "ECDH-SECP256K1 -> HYBRID-SECP256K1-MLKEM768 (Rust)"
+_KEX_RUST_WIRE = (
+    "Preserving the public API means every existing public name, field and type stays; a function that has to receive or "
+    "return an ML-KEM value gets a new parameter, or a new sibling when tests or fixed digests pin the old one. Carry them in new fields next to the EC keys and refuse a message without "
+    "them, so nobody can fall back to the classical exchange. If software outside this repository is the other side of the "
+    "exchange, decline instead of patching and say why. ")
+_KEX_RUST_KEYS = (
+    "The ML-KEM key pair lives exactly as long as the ephemeral EC key pair of the same exchange: generate it with that "
+    "key, keep it where that key is kept, never store or reuse it. ")
+_KEX_RUST_TESTS = (
+    " Test the exchange end to end through the crate's public API: both sides derive the same key; change only the ML-KEM "
+    "ciphertext and the key differs or the open fails; a message without the ML-KEM key or ciphertext is refused. For every "
+    "function that hashes, signs or attests the ML-KEM key or the ciphertext, change only that value and assert that the "
+    "result changes. Put each file in the tests/ directory of the crate it tests.\n")
+
+
+def _kex_rust_prompts() -> dict:
+    p, t = SYSTEM_PROMPTS["propose_patch"], SYSTEM_PROMPTS["propose_tests"]
+    a, b = p.index("Preserving the public API means"), p.index("Persist any new key material")
+    p = p[:a] + _KEX_RUST_WIRE + p[b:].replace(_CUTOVER_KEY_PARAGRAPH, _KEX_RUST_KEYS)
+    return {"propose_patch": p, "propose_tests": t[:-len(_MARK)].rstrip("\n") + _KEX_RUST_TESTS + _MARK}
+
+
+SYSTEM_PROMPTS_KEX_RUST = _kex_rust_prompts()
+
+
 def system_prompt(op: str, req) -> str:
     """The cutover prompt, or the staged variant for the request's policy when the request carries a rollout."""
+    if getattr(req, "policy", None) == KEX_RUST_POLICY and op in SYSTEM_PROMPTS_KEX_RUST:
+        return SYSTEM_PROMPTS_KEX_RUST[op]
     staged = staged_prompts(getattr(req, "policy", None))
     if getattr(req, "rollout", None) and op in staged:
         return staged[op]

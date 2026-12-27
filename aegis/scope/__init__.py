@@ -1,6 +1,6 @@
 """Versioned pilot scope (allow-list) contract.
 
-The engine loads `pilot-v6.json` by default (`pilot-v1.json` to `pilot-v5.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
+The engine loads `pilot-v7.json` by default (`pilot-v1.json` to `pilot-v6.json` stay loadable with `--scope`, unchanged) for `aegis remediate` (and anything else that builds an Orchestrator).
 Loading is strict and fails closed: unknown keys, unknown policies, patterns or evidence names, or a missing file
 are errors, never "allow everything". The scope hash is SHA3-256 over the canonical JSON of the parsed document,
 and every key is meaningful, so the scope cannot change without its signed hash changing (bundle format 1.2)."""
@@ -19,7 +19,8 @@ from ..findings import EVIDENCE
 # v4: v3 plus Rust (RS-ED25519-001, ed25519-dalek; always cutover) now that Rust tests run offline on vendored crates.
 # v5: v4 plus Go Ed25519 (GO-ED25519-001; cutover, offline Go module cache) and Python X25519 -> X25519+ML-KEM-768.
 # v6: v5 plus staged Python RSA (PY-RSA-SIG-001) and ECDSA (PY-ECDSA-001) signatures.
-DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v6.json")
+# v7: v6 plus Rust secp256k1 key exchange (RS-ECDH-SECP256K1-001; cutover, patch may reach the whole Cargo workspace).
+DEFAULT_SCOPE = os.path.join(os.path.dirname(__file__), "pilot-v7.json")
 PILOT_V5 = os.path.join(os.path.dirname(__file__), "pilot-v5.json")
 PILOT_V4 = os.path.join(os.path.dirname(__file__), "pilot-v4.json")
 PILOT_V1 = os.path.join(os.path.dirname(__file__), "pilot-v1.json")

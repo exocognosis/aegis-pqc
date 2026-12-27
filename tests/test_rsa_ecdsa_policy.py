@@ -38,7 +38,7 @@ def test_new_policies_registered():
     for p in (rsa, ecdsa):
         assert p.forbidden_flags == DEFAULT_FLAGS + NEW_FLAGS
         assert "ML-DSA-65" in p.task and "rollout helper" in p.task
-    assert len({p.id for p in POLICIES}) == len(POLICIES) == 5  # Ed25519, X25519, X25519 (Go), RSA, ECDSA
+    assert len({p.id for p in POLICIES}) == len(POLICIES) == 6  # Ed25519, X25519, X25519 (Go), RSA, ECDSA, secp256k1 ECDH (Rust)
 
 
 @pytest.mark.parametrize("text,rsa,ecdsa", [

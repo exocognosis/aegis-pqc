@@ -45,7 +45,7 @@ def render(text: str, level: str) -> str:
         (r"ML-DSA-65", f"ML-DSA-{d}"), (r"ML_DSA_65", f"ML_DSA_{d}"), (r"ml-dsa-65", f"ml-dsa-{d}"), (r"MLDSA65", f"MLDSA{d}"),
         (rf"\b{src['dsa_sig']}\b", str(dst["dsa_sig"])), (rf"\b{src['dsa_pk']}\b", str(dst["dsa_pk"])),
         # ML-KEM spellings and the ciphertext length
-        (r"ml_kem_768", f"ml_kem_{k}"), (r"ML-KEM-768", f"ML-KEM-{k}"), (r"MLKEM768", f"MLKEM{k}"),
+        (r"ml_kem_768", f"ml_kem_{k}"), (r"ML-KEM-768", f"ML-KEM-{k}"), (r"MLKEM768", f"MLKEM{k}"), (r"MlKem768", f"MlKem{k}"),
         (rf"\b{src['kem_ct']}\b", str(dst["kem_ct"])), (rf"\b{src['kem_pk']}\b", str(dst["kem_pk"])),
         # Go crypto/mlkem suffixes: GenerateKey768, DecapsulationKey768, CiphertextSize768
         (r"(?<=Key)768\b|(?<=Size)768\b", k),

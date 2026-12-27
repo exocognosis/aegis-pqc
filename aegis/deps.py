@@ -872,6 +872,8 @@ ECOSYSTEM_HOSTS = {"Go": ("proxy.golang.org", "storage.googleapis.com", "sum.gol
 ECOSYSTEM_FILES = {"Go": ("go.mod", "go.sum"), "Rust": ("Cargo.toml", "Cargo.lock")}
 _GO_MODVER = re.compile(r"^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$")
 _CARGO_REQ = re.compile(r"^[~^=]?\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$")
+# Features the shipped example needs: key generation from the system's randomness, and secrets wiped when dropped.
+_CARGO_FEATURES = {"ml-kem": ("getrandom", "zeroize")}
 _GO_REQUIRE = re.compile(r"^\s*(?:require\s+)?([^\s()]+)\s+v\S+")
 # The networked step may not be steered by the operator's or the repository's tool config.
 _GO_ENV = {"GOPROXY": "https://proxy.golang.org", "GOSUMDB": "sum.golang.org", "GOTOOLCHAIN": "local",
@@ -975,7 +977,8 @@ def dependency_argv(language: str, deps: list[dict], allowed, import_paths=()) -
             raise ManifestError(f"adding dependencies is not supported for {language}")
     if language == "Go":
         return ["go", "get", *specs]
-    return ["cargo", "add", "--quiet", "--", *specs]
+    feats = [f"{s}/{x}" for s in specs for x in _CARGO_FEATURES.get(s.split("@")[0], ())]
+    return ["cargo", "add", "--quiet", *(["--features", ",".join(feats)] if feats else []), "--", *specs]
 
 
 @dataclass

@@ -13,11 +13,11 @@ def test_unknown_command_prints_usage(capsys):
 
 
 def test_remediate_rollout_help_names_the_current_scope(capsys):
-    """--rollout help says the scope decides, staged for Python signature policies in pilot-v6 (review M3)."""
+    """--rollout help says the scope decides, staged for Python signature policies in pilot-v7 (review M3)."""
     import pytest
     from aegis.cli import remediate_cmd
     with pytest.raises(SystemExit):
         remediate_cmd(["--help"])
     out = " ".join(capsys.readouterr().out.split())
     assert "pilot-v3" not in out
-    assert "staged for Python signature policies in pilot-v6" in out
+    assert "staged for Python signature policies in pilot-v7" in out

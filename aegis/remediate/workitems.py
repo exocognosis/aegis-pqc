@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import tomllib
 from dataclasses import dataclass, replace
 
 from .. import levels, providers
@@ -23,6 +24,7 @@ from ..suppress import silenced
 from ..go_template import HYBRID_GO, HYBRID_KEX_GO
 from ..hybrid_template import HYBRID_SIGNER
 from ..kex_template import HYBRID_KEX
+from ..rs_kex_template import HYBRID_KEX_RS
 from ..rs_template import HYBRID_RS
 from ..sig_templates import HYBRID_ECDSA, HYBRID_RSA
 from ..tls_template import HELPER as TLS_HELPER, HELPER_PATH
@@ -78,6 +80,17 @@ class Policy:
     crypto_provider: str = providers.DEFAULT
     # Dependencies a patch may add, when the policy has its own list; None means ALLOWED_DEPS for the language.
     dependencies: tuple | None = None
+    # Only findings the scanner gave this usage ("key-agreement"); "" takes every finding of the rule.
+    usage: str = ""
+    # Where a patch may write: "directory" (the item's own) or "workspace" (the .rs files of its Cargo workspace, at most
+    # max_patch_files of them), for a change that both ends of a protocol and the messages between them need.
+    reach: str = "directory"
+    max_patch_files: int = 0
+
+    @property
+    def size_rule(self) -> str:
+        """The key of this policy's artifact sizes (aegis/size_budget.py)."""
+        return "ECDH_SECP256K1" if self.usage == "key-agreement" else self.rule
 
     def at_level(self, level: str, provider: str = providers.DEFAULT) -> "Policy":
         provider = providers.check(provider)
@@ -173,6 +186,26 @@ POLICIES = (
                        _PY_EC_IMPORT + r"|\bec\.ECDSA\(|\b(?:ec\.)?EllipticCurve(?:PrivateKey|PublicKey)\b"),
            ),
            forbidden_flags=_SIG_FLAGS),
+    # The scanner's rule for the curve is ECDSA; `usage` keeps signatures out (they HOLD: no Rust ECDSA policy).
+    Policy("ECDH-SECP256K1 -> HYBRID-SECP256K1-MLKEM768 (Rust)", "ECDSA",
+           "Migrate this secp256k1 key exchange to a hybrid with ML-KEM-768 (FIPS 203). Keep the secp256k1 exchange, "
+           "encapsulate to a fresh ML-KEM-768 key of the same recipient beside it, and derive the key from both secrets, "
+           "with no path left that uses the secp256k1 secret alone. Add, do not replace: leave the EC key fields, "
+           "parameters and encodings as they are, and carry the ML-KEM-768 encapsulation key and ciphertext as bytes in "
+           "new fields and parameters next to them, through every message that carries the EC keys. Name these values "
+           "ml_kem_pk, ml_kem_ct and ml_kem_ss. Wherever the code signs, hashes or attests an ephemeral EC key, cover the "
+           "ML-KEM value that travels with it too: add a new function with its own label for that and call it instead, "
+           "and leave the old function and its fixed digests unchanged. Refuse a message without a valid ML-KEM value. "
+           "Unit tests inside the source files may get new setup, but every existing test and assertion stays; a call or "
+           "struct inside an assertion may only gain an argument or field named after the ML-KEM value it carries. Decline if the other side of the exchange is software outside this repository.",
+           {"Rust": ("example/hybrid_kex.rs", HYBRID_KEX_RS)},
+           patterns=(
+               Pattern("RS-ECDH-SECP256K1-001", "Rust",
+                       "secp256k1 crate ECDH: import of ecdh / SharedSecret, or SharedSecret::new(...)",
+                       r"\bsecp256k1::(?:\{.*)?\becdh\b|\bSharedSecret::new\s*\("),
+           ),
+           forbidden_flags=DEFAULT_FORBIDDEN_FLAGS + ("external_peer",),
+           usage="key-agreement", reach="workspace", max_patch_files=16),
 )
 
 
@@ -226,6 +259,8 @@ def policy_definition(p: Policy, language: str, rollout: str = "cutover") -> dic
         # Only off the default, so every L3 policy hash (and signed record) is unchanged.
         **({"security_level": p.security_level} if p.security_level != levels.DEFAULT else {}),
         **({"crypto_provider": p.crypto_provider} if p.crypto_provider != providers.DEFAULT else {}),
+        **({"usage": p.usage} if p.usage else {}),
+        **({"reach": p.reach, "max_patch_files": p.max_patch_files} if p.reach != "directory" else {}),
     }
 
 
@@ -248,6 +283,42 @@ class WorkItem:
         return (self.directory + "/",) if self.directory else ("",)
 
 
+def allowed_paths(item: WorkItem, tree: str) -> tuple[str, ...]:
+    """Path prefixes a patch for `item` may write under, in the repository copy `tree`."""
+    if item.policy.reach != "workspace":
+        return item.allowed_paths
+    d = reach_directory(item, tree)
+    return (d + "/",) if d else ("",)
+
+
+def reach_directory(item: WorkItem, tree: str) -> str:
+    """The item's directory or, for a workspace reach, the nearest directory at or above it whose Cargo.toml has a
+    [workspace] table (without one: the crate's own directory)."""
+    if item.policy.reach != "workspace":
+        return item.directory
+    d, crate = item.directory, None
+    while True:
+        try:
+            with open(os.path.join(tree, d, "Cargo.toml"), "rb") as fh:
+                doc = tomllib.load(fh)
+        except (OSError, ValueError):
+            doc = {}
+        if "workspace" in doc:
+            return d
+        if crate is None and "package" in doc:
+            crate = d
+        if not d:
+            return item.directory if crate is None else crate
+        d = os.path.dirname(d)
+
+
+def _policy_for(f: dict, pols: list):
+    """The policy written for this finding's usage and language, else for its language, else the rule's first one (whose
+    preconditions then HOLD the item)."""
+    fits = [p for p in pols if f["language"] in p.languages and p.usage in ("", f.get("usage"))]
+    return next((p for p in fits if p.usage), fits[0] if fits else pols[0] if pols else None)
+
+
 def plan(inventory: dict, security_level: str = levels.DEFAULT,
          crypto_provider: str = providers.DEFAULT) -> tuple[list[WorkItem], list[dict]]:
     """(work items, unplanned findings with a reason). Every finding is in exactly one of the two.
@@ -260,9 +331,7 @@ def plan(inventory: dict, security_level: str = levels.DEFAULT,
         for r in p.accepted_rules:
             by_rule.setdefault(r, []).append(p)
     for f in inventory["findings"]:
-        # The policy written for this language, else the rule's first one (whose preconditions then HOLD the item).
-        pols = by_rule.get(f["rule"], [])
-        pol = next((p for p in pols if f["language"] in p.languages), pols[0] if pols else None)
+        pol = _policy_for(f, by_rule.get(f["rule"], []))
         flags = set(f.get("context_flags", ()))
         reason = silenced(f) or ("not code: dependency manifest, TLS configuration or PEM object (inventoried, "
                                  "migrated through code and deployment changes)" if "non_code" in flags else
@@ -271,7 +340,8 @@ def plan(inventory: dict, security_level: str = levels.DEFAULT,
                   ("test" in flags or _is_test(f["file"])) else
                   "mention in a comment or docstring, not a usage" if "comment" in flags else
                   "already hybrid: ML-KEM / ML-DSA is used in the same function, class or file" if
-                  "already_hybrid" in flags else None)
+                  "already_hybrid" in flags else "computes no key exchange, only carries its keys: the item that migrates "
+                  "the exchange may extend this file" if "key_carrier" in flags else None)
         if reason:
             unplanned.append({"id": f.get("id"), "rule": f["rule"], "file": f["file"], "line": f["line"],
                               "reason": reason})

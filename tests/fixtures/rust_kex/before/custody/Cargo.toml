@@ -1,0 +1,10 @@
+[package]
+name = "custody"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ml-kem = { version = "0.3", features = ["getrandom", "zeroize"] }
+secp256k1 = { version = "0.30", features = ["rand", "std"] }
+sha3 = "0.11"

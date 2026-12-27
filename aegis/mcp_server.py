@@ -263,26 +263,31 @@ class AegisTools:
     def context(self, path: str, work_item: str) -> dict:
         from .inference.schemas import SCHEMAS
         from .remediate.context import ContextTooLarge, build_context
-        from .remediate.workitems import ALLOWED_DEPS
+        from types import SimpleNamespace
+        from .inference.port import SYSTEM_PROMPTS, system_prompt
+        from .remediate.workitems import ALLOWED_DEPS, allowed_paths
         repo = self.ws.resolve(path)
         w = self._work_item(repo, work_item)
+        own = {op: p for op in SYSTEM_PROMPTS if (p := system_prompt(op, SimpleNamespace(policy=w.policy.id))) != SYSTEM_PROMPTS[op]}
         try:
             files = build_context(repo, w)
         except ContextTooLarge as e:
             return {"work_item": work_item, "error": f"context too large: {e}"}
         ex_path, ex_src = w.policy.examples[w.language]
         return {"work_item": w.id, "policy": w.policy.id, "language": w.language, "task": w.policy.task,
-                "allowed_paths": list(w.allowed_paths), "allowed_dependencies": list(ALLOWED_DEPS.get(w.language, ())),
+                "allowed_paths": list(allowed_paths(w, repo)), "allowed_dependencies": list(ALLOWED_DEPS.get(w.language, ())),
                 "files": [{"path": f.path, "content": f.content} for f in files],
                 "example": {"path": ex_path, "content": ex_src},
                 "patch_schema": SCHEMAS["propose_patch"][1], "tests_schema": SCHEMAS["propose_tests"][1],
                 "requirements": ["Return a unified diff (a/ and b/ prefixes, exact context) against these files.",
-                                 "Keep every public name, signature and return type.",
+                                 "Keep every public name, signature and return type." if not own else
+                                 "Keep every existing public name and field; add new ones where the ML-KEM values need them.",
                                  "Both the classical and the PQC check must pass; a classical-only signature or "
                                  "secret must be rejected, so downgrade mutants are killed.",
                                  "Tests must pass on the migrated code, fail on the original, and kill every "
                                  "patch-derived mutant (equivalence, tamper rejection, classical rejection)."],
                 "attempts_used": self.budget.used(repo, w.id), "attempts_max": self.budget.max,
+                **({"instructions": own} if own else {}),
                 **self._rollout_context(repo, w)}
 
     def _rollout_context(self, repo: str, w) -> dict:

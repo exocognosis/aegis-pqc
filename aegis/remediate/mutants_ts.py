@@ -51,6 +51,7 @@ from .mutants import BUFFER_NAME, KEM_OPERAND, PQC_NAME
 
 VERIFY = re.compile(r"verify", re.IGNORECASE)
 KEM_EXTRA = re.compile(r"ml_?s(s|ecret|hared)\b|\bpq[A-Z_]|\bpqSS", re.IGNORECASE)
+KEM_SECRET = re.compile(r"(?:kem|ml|pq)\w*?_?(?:ss|secret|shared)\b", re.IGNORECASE)
 COMBINER = re.compile(r"(^|[.:])(append|write|sum\w*|update|chain\w*|extend_from_slice|extend|concat|join|"
                       r"hkdf\w*|kdf\w*|extract|expand|derive\w*|combine\w*|new_with_prefix)$", re.IGNORECASE)
 GUARD = re.compile(r"len\(|\.len\(\)|HasPrefix|HasSuffix|starts_with|ends_with|\bEqual\b|hdr|header|magic|"
@@ -404,6 +405,21 @@ class _Gen:
                  f"`{name}` returns success unconditionally")
 
     # ------------------------------------------------------------------ drop-pqc-from-combiner
+    def _unjudgeable(self, call, operand, seg: str) -> bool:
+        """No behaviour changes when a constant label is dropped (both sides drop it), or an ML-KEM key or ciphertext that
+        is hashed next to the ML-KEM secret: the secret already depends on it."""
+        if operand.type in ("string_literal", "raw_string_literal"):
+            return True
+        if KEM_SECRET.search(seg):
+            return False
+        fn = self._enclosing_fn(call)
+        for n in _walk(fn) if fn is not None else ():
+            if n.type == "call_expression" and n.child_by_field_name("arguments") is not None:
+                callee = self._callee_parts(n)[0]
+                if callee is not None and COMBINER.search(_t(callee)) and KEM_SECRET.search(_t(n.child_by_field_name("arguments"))):
+                    return True
+        return False
+
     def combiner(self, call):
         fn, name, _ = self._callee_parts(call)
         args = call.child_by_field_name("arguments")
@@ -413,6 +429,8 @@ class _Gen:
             inner = a.named_children[0] if a.type == "variadic_argument" and a.named_children else a
             seg = _t(inner)
             if not (KEM_OPERAND.search(seg) or KEM_EXTRA.search(seg)):
+                continue
+            if self.lang == "rust" and self._unjudgeable(call, inner, seg):
                 continue
             new = f"{seg}[:0]" if self.lang == "go" else f"&({seg})[..0]"
             self.replace("drop-pqc-from-combiner", inner, new, f"drop `{seg}` from `{_t(call)[:60]}`")

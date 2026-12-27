@@ -29,6 +29,8 @@ def hybrid_bytes(rule: str, level: str = levels.DEFAULT) -> dict:
         return {"signature": 64 + p["dsa_sig"], "public_key": 32 + p["dsa_pk"]}
     if rule == "ECDH_X25519":
         return {"ciphertext": 32 + p["kem_ct"], "public_key": 32 + p["kem_pk"]}
+    if rule == "ECDH_SECP256K1":  # compressed points; Policy.size_rule
+        return {"ciphertext": 33 + p["kem_ct"], "public_key": 33 + p["kem_pk"]}
     return {}
 
 
@@ -40,7 +42,7 @@ _EXT = (".sql", ".py", ".go", ".rs", ".proto", ".ts", ".js", ".java", ".kt")
 
 _KIND_WORDS = {
     "signature": re.compile(r"sig(nature)?s?\b|_sig_|signature", re.I),
-    "public_key": re.compile(r"pub(lic)?_?key|pubkey|verify_?key|verkey", re.I),
+    "public_key": re.compile(r"pub(lic)?_?key|pubkey|verify_?key|verkey|(?:\b|_)eph\w*_pk", re.I),
     "ciphertext": re.compile(r"cipher_?text|\bct\b|_ct\b|encap|kem", re.I),
     "token": re.compile(r"jwt|jws|signed_?token|id_?token", re.I),
 }
@@ -154,12 +156,14 @@ def hold_reason(found: list[Violation], limit: int = 5, level: str = levels.DEFA
 CLASSICAL_BYTES = {
     "ED25519": {"signature": 64, "public_key": 32},
     "ECDH_X25519": {"public_key": 32, "ciphertext": 32},
+    "ECDH_SECP256K1": {"public_key": 33, "ciphertext": 33},
 }
 COOKIE_MAX = 4096  # the per-cookie limit browsers enforce (RFC 6265 section 6.1 minimum)
 _LIB_SIZE = {
     "ED25519": re.compile(r"\bed25519\.(SignatureSize|PublicKeySize)\b|\b(SIGNATURE_LENGTH|PUBLIC_KEY_LENGTH)\b"),
     "ECDH_X25519": re.compile(r"\bX25519_?(?:KEY|PUBLIC_KEY)_?(?:SIZE|LEN|LENGTH)\b|\bcurve25519\.(?:PointSize|ScalarSize)\b",
                               re.I),
+    "ECDH_SECP256K1": re.compile(r"\bsecp256k1::constants::PUBLIC_KEY_SIZE\b"),
 }
 _SIZE_CTX = (r"len\(\s*{n}\w*\s*\)\s*(?:==|!=|<|>|<=|>=)\s*{v}\b",   # len(sig) == 64
              r"\.len\(\)\s*(?:==|!=|<|>|<=|>=)\s*{v}\b",              # sig.len() != 64

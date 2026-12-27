@@ -39,6 +39,8 @@ def check(item: WorkItem, inventory: dict, scope: Scope, override: bool = False,
         where = f"{f['file']}:{f['line']} ({fid})"
         if f["rule"] not in pol.accepted_rules:
             failures.append(f"{where}: rule {f['rule']} not accepted by policy")
+        if pol.usage and f.get("usage") != pol.usage:
+            failures.append(f"{where}: not {pol.usage}")
         if f["language"] not in pol.languages:
             failures.append(f"{where}: language {f['language']} not supported by policy")
         flags = set(f.get("context_flags", ()))

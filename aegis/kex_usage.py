@@ -12,9 +12,11 @@ Rule ids and finding ids never change.
 """
 import re
 
+from . import rust_kex
+
 RULES = ("ED25519", "ECDSA")
 # ECDH that can only be on this curve's keys.
-_KEX = re.compile(r"\.ecdh\s*\(|\bECDH\s*\(|\bpointQ\s*\*|\*\s*[\w.()]+\.d\b|\.multiply\s*\(")
+_KEX = re.compile(r"\.ecdh\s*\(|\becdh::SharedSecret\b|\bSharedSecret::new\s*\(|\bECDH\s*\(|\bpointQ\s*\*|\*\s*[\w.()]+\.d\b|\.multiply\s*\(")
 # Key-agreement words that X25519/X448 code also uses: evidence only in a file with no X25519/X448 in it.
 _KEX_GENERIC = re.compile(r"\.exchange\s*\(|\bscalar_?mult|\bshared_(?:secret|key|point)\b|\bderive_shared\b|"
                           r"\bkey_agreement\b")
@@ -49,4 +51,5 @@ def reclassify(findings, cache):
             continue
         f.update(trust_now_forge_later=False, tnfl_horizon="n/a", tnfl_reason=REASON, category="key-agreement",
                  harvest_now_decrypt_later=True, replacement=REPLACEMENT, standard="FIPS 203",
-                 algorithm="Ed25519/ECDH" if r == "ED25519" else "ECDSA/ECDH", usage="key-agreement")
+                 algorithm="Ed25519/ECDH" if r == "ED25519" else "ECDH (key exchange)", usage="key-agreement")
+    rust_kex.annotate(findings, cache)

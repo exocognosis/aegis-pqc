@@ -20,6 +20,7 @@ aegis.remediate.eligibility aegis.remediate.workitems aegis.remediate.wire_contr
 aegis.remediate.mutants aegis.remediate.mutants_ts aegis.fleet.config_edit aegis.fleet.discover aegis.fleet.forge
 aegis.fleet.operator_key aegis.fleet.state aegis.mode_equivalence aegis.system_gates aegis.taint_sinks aegis.kex_usage
 aegis.candidate aegis.tls_template aegis.remediate.treeutil aegis.remediate.tls_rust aegis.remediate.tls_run
+aegis.rust_kex aegis.rs_kex_template aegis.remediate.kex_patch
 """.split()
 
 

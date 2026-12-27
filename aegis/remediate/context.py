@@ -106,6 +106,10 @@ def excerpt(rel: str, text: str, item: WorkItem) -> str:
     return body
 
 
+_RUST_PUBLIC = re.compile(r"(?m)^\s*pub\s+(?:async\s+)?(?:fn|struct|enum)\s+(\w+)")
+_RUST_EPHEMERAL = re.compile(r"\beph(?:emeral)?_\w+|\w_eph(?:emeral)?(?:_\w+)?\b|\bsecp256k1::PublicKey\b")
+
+
 def _walk(root):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
@@ -134,16 +138,24 @@ def _manifests(root: str, item: WorkItem) -> list[str]:
 
 def build_context(root: str, item: WorkItem) -> tuple[CodeFile, ...]:
     stems = {os.path.splitext(os.path.basename(f))[0] for f in item.files}
+    wide = item.policy.reach == "workspace"
+    if wide:  # the callers of the exchange, and the messages that carry its keys
+        stems = {n for f in item.files for n in _RUST_PUBLIC.findall(_read(root, f))} or stems
     pattern = re.compile(r"\b(" + "|".join(map(re.escape, sorted(stems))) + r")\b") if stems else None
-    targets, refs, tests = list(item.files), [], []
+    targets, refs, tests, carriers = list(item.files), [], [], []
     for rel in _walk(root):
         if rel in item.files or pattern is None:
             continue
         if pattern.search(_read(root, rel)):
             (tests if is_test_path(rel) else refs).append(rel)
+        elif wide and rel.endswith(".rs") and not is_test_path(rel) and _RUST_EPHEMERAL.search(_read(root, rel)):
+            carriers.append(rel)
+    if wide:  # smallest first: under the cap, one long file would push out several short ones
+        for group in (refs, carriers):
+            group.sort(key=lambda rel: (os.path.getsize(os.path.join(root, rel)), rel))
     manifests = _manifests(root, item)
     out, total = [], 0
-    for rel in targets + manifests + refs + tests:
+    for rel in targets + manifests + refs + carriers + tests:
         text = _read(root, rel)
         if rel in targets and len(text) > MAX_FILE_CHARS:
             text = excerpt(rel, text, item)  # imports + enclosing scopes of the findings, real line numbers

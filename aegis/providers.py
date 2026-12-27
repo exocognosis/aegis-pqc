@@ -23,6 +23,7 @@ import re
 
 from . import levels
 from .go_template import HYBRID_GO, HYBRID_GO_CIRCL
+from .rs_kex_template import HYBRID_KEX_RS
 from .rs_template import HYBRID_RS, HYBRID_RS_AWSLC
 
 DEFAULT = "pqcrypto"
@@ -108,6 +109,8 @@ def render(text: str, provider: str) -> str:
 
 def source(language: str, text: str, level: str, provider: str) -> str:
     """A shipped L3 template for one language, level and backend selection."""
+    if text == HYBRID_KEX_RS and for_language(provider, language) == "aws-lc-rs":
+        raise ValueError("no aws-lc-rs example for the secp256k1 key exchange; use the default Rust backend (ml-kem)")
     out = levels.render(_SWAP.get((text, for_language(provider, language)), text), level)
     if language == "Go" and re.search(r"\bmlkem\.\w*Key512\b", out):
         raise ValueError("Go crypto/mlkem has no ML-KEM-512; use security level L3 or L5")

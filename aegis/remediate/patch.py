@@ -24,6 +24,7 @@ import tomllib
 from dataclasses import dataclass, field
 
 from .. import rollout_helper
+from . import workitems
 from .workitems import ALLOWED_DEPS, WorkItem, is_test_path
 
 FORBIDDEN_PREFIXES = (".github/", ".gitlab-ci", ".circleci/", ".git/")
@@ -81,7 +82,7 @@ def diff_paths(diff: str) -> tuple[list[tuple[str, str]], list[str]]:
 
 def check(diff: str, item: WorkItem, proposal: dict, tree: str) -> ApplyResult:
     pairs, errors = diff_paths(diff)
-    paths = []
+    paths, allowed_paths = [], workitems.allowed_paths(item, tree)
     for old, new in pairs:
         touched = [_strip(x) for x in (old, new) if x != "/dev/null"]
         helper = next((x for x in touched if _shadows_helper(x)), None)
@@ -107,8 +108,12 @@ def check(diff: str, item: WorkItem, proposal: dict, tree: str) -> ApplyResult:
             manifest = os.path.join(os.path.dirname(p), LOCKFILES[base]).replace("\\", "/").lstrip("/")
             if manifest not in {_strip(n) for _, n in pairs}:
                 errors.append(f"{p}: lockfile changed without a change to {manifest}")
-        elif not any(p.startswith(a) for a in item.allowed_paths):
-            errors.append(f"outside the work item's allowed paths {list(item.allowed_paths)}: {p}")
+        elif not any(p.startswith(a) for a in allowed_paths):
+            errors.append(f"outside the work item's allowed paths {list(allowed_paths)}: {p}")
+        elif item.policy.reach == "workspace" and not p.endswith(".rs"):
+            errors.append(f"only .rs files may be changed for this policy: {p}")
+    if item.policy.max_patch_files and len(set(paths)) > item.policy.max_patch_files:
+        errors.append(f"the patch changes {len(set(paths))} files; at most {item.policy.max_patch_files} are allowed")
     declared = set(proposal.get("touches", []))
     if declared != set(paths):
         errors.append(f"declared touches {sorted(declared)} do not match the diff {sorted(set(paths))}")

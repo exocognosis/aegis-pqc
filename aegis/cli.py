@@ -650,10 +650,10 @@ def remediate_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis remediate")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v6.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v7.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"],
                     help="rollout strategy for Python signature items (Ed25519, RSA, ECDSA) (default: the scope's "
-                         "rollout, staged for Python signature policies in pilot-v6); Go, Rust and key-exchange "
+                         "rollout, staged for Python signature policies in pilot-v7); Go, Rust and key-exchange "
                          "items are always cutover")
     _policy_arg(ap)
     ap.add_argument("--security-level", choices=["L1", "L3", "L5"], default=None,
@@ -810,7 +810,7 @@ def preflight_cmd(argv):
     import argparse
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
-    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v6.json)")
+    ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v7.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"]); _policy_arg(ap)
     ap.add_argument("--scope-override", metavar="REASON")
     a=ap.parse_args(argv)
