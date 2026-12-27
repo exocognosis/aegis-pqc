@@ -31,6 +31,8 @@ from .openai_compat import _endpoint_ok
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_TOKENS = 64000  # includes the model's thinking, which 16000 left too little room beside a large patch
+COMPAT_MAX_TOKENS = 16000  # many compatible servers cap output lower, and not all of them stream
 PLATFORMS = ("anthropic", "bedrock", "vertex", "foundry")
 COMPAT = "anthropic-compat"
 COMPAT_KEY_ENV = "AEGIS_ANTHROPIC_COMPAT_API_KEY"
@@ -54,7 +56,7 @@ class AnthropicPort(BasePort):
     supports_tools = True
 
     def __init__(self, platform: str = "anthropic", model: str | None = None, client=None,
-                 fallbacks: bool = True, max_tokens: int = 16000, base_url: str | None = None,
+                 fallbacks: bool = True, max_tokens: int | None = None, base_url: str | None = None,
                  api_key_env: str = COMPAT_KEY_ENV, **client_kw):
         if platform not in PLATFORMS + (COMPAT,):
             raise ValueError(f"unknown platform {platform!r}")
@@ -81,13 +83,24 @@ class AnthropicPort(BasePort):
                 client = make_client(platform, **client_kw)
         self.client = client
         self.fallbacks = fallbacks and platform == "anthropic"
-        self.max_tokens = max_tokens
+        self.max_tokens = max_tokens or (COMPAT_MAX_TOKENS if self.compat else MAX_TOKENS)
 
     def _output_config(self, effort, fmt=None) -> dict | None:
         cfg = {} if self.compat else {"effort": effort}
         if fmt is not None:
             cfg["format"] = fmt
         return cfg or None
+
+    def _send(self, kwargs: dict):
+        if self.compat:
+            return self.client.messages.create(**kwargs)
+        # The SDK refuses a large max_tokens unless the reply is streamed; it still returns one complete message.
+        if self.fallbacks:
+            stream = self.client.beta.messages.stream(betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
+        else:
+            stream = self.client.messages.stream(**kwargs)
+        with stream as s:
+            return s.get_final_message()
 
     def endpoint_host(self):
         # The SDK client knows its endpoint (api.anthropic.com, the Bedrock/Vertex/Foundry regional host, or a proxy).
@@ -105,10 +118,7 @@ class AnthropicPort(BasePort):
             "messages": [{"role": "user", "content": user}],
             "output_config": self._output_config(effort, {"type": "json_schema", "schema": schema}),
         }
-        if self.fallbacks:
-            resp = self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
-        else:
-            resp = self.client.messages.create(**kwargs)
+        resp = self._send(kwargs)
 
         usage = {}
         u = getattr(resp, "usage", None)
@@ -142,10 +152,7 @@ class AnthropicPort(BasePort):
         if tools is not None:
             kwargs["tools"] = [{"name": t.name, "description": t.description, "input_schema": t.parameters}
                                for t in tools]
-        if self.fallbacks:
-            resp = self.client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
-        else:
-            resp = self.client.messages.create(**kwargs)
+        resp = self._send(kwargs)
 
         usage = {}
         u = getattr(resp, "usage", None)

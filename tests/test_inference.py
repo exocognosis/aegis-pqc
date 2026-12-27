@@ -1,5 +1,6 @@
 """InferencePort contract tests (remediation v1, week 1). No network, no real model."""
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace as NS
 
 import pytest
@@ -135,6 +136,7 @@ def test_scrub_leaves_ordinary_code_alone():
 class FakeMessages:
     def __init__(self, resp): self.resp, self.kwargs = resp, None
     def create(self, **kw): self.kwargs = kw; return self.resp
+    def stream(self, **kw): self.kwargs = kw; return nullcontext(NS(get_final_message=lambda: self.resp))
 
 
 def fake_client(resp):
