@@ -8,6 +8,26 @@ aegis sandbox build --rust --native-libs --toolchain 1.90.0   # the version in t
 aegis tls-hybrid <repo> --project rust/main --package my-crate --driver drive.rs --out out
 ```
 
+## As a step of `aegis remediate`
+
+`aegis remediate` and `aegis preflight` find these crates themselves; `aegis tls-hybrid` is the same engine for one crate.
+
+```bash
+aegis preflight <repo> --out pre      # lists each crate: READY, or what it still needs
+aegis remediate <repo> --out out --tls-driver my-crate=drive.rs --tls-features my-crate=ws
+```
+
+- The step runs after the work items, and also when no work item is ready. It calls no model.
+- Each result is a row under `tls` in the signed `remediation-run.json`. The row cites, by hash, the crate's own signed record
+  in `out/tls/<crate>/`, next to its `change.patch` and `attestation.json`. The patches are not applied to `out/tree`, and
+  each one is made against the original repository: two that change the same `Cargo.lock` may need a merge.
+- Workspace members that inherit one `rustls` line are run once. The row names the others under `also_covers`: they get the
+  same change, but only the named crate's ClientHello was measured.
+- The exit code is 0 only when every work item is a `SHIP` and every TLS row is a `SHIP` or `ALREADY-HYBRID`.
+- `--no-tls` leaves the step out. So does `--only`, which reruns single work items, and `--sandbox none` makes it a `HOLD`.
+- TLS HOLDs are in the run record, not in `escalations.jsonl`. `aegis mcp` and `aegis fleet` do not run this step.
+- Under `--policy cnsa-2.0` it is a `HOLD`: X25519MLKEM768 uses ML-KEM-768.
+
 ## What it handles
 
 | Pattern | Before | Change |
@@ -19,7 +39,16 @@ Any other shape is a `HOLD` with the reason. The full list is in `aegis/scope/ru
 
 The package needs a library target: the test is an integration test, and it cannot call into a program. A crate that builds its
 own TLS connector, or that chooses its provider in another way, is a `HOLD` too. When `tokio-tungstenite`
-is optional and the crate builds without it, the patched crate must still do so.
+is optional and the crate builds without it, the patched crate must still do so: the new dependencies are optional too,
+and the features that turn on `tokio-tungstenite` turn them on.
+
+A client behind a cargo feature that is off by default needs `--features NAME` (`--tls-features CRATE=NAME` in
+`remediate`). The features are on in every build and test, they are in the signed bundle under
+`mutation_gate.handshake.cargo_features`, and the added test is compiled only when they are on.
+
+A crate whose own tests need hardware or a network the sandbox does not have needs `--tls-test-skip CRATE=TEST` in
+`aegis remediate`, with the exact names `cargo test` prints, module path
+included (`evidence::boots_with_tpm`, not `boots_with_tpm`). The signed record names them: run them where they can run before you merge.
 
 ## The driver
 
@@ -71,5 +100,5 @@ The test must pass, and must fail when the same code runs with `GODEBUG=tlsmlkem
 ## Git dependencies
 
 By default a lockfile source other than crates.io is refused. `--allow-git-host github.com` accepts git dependencies from that
-host if `Cargo.lock` pins them to a full commit over https. The sources are listed in the signed bundle. `aegis remediate`
-does not have this option.
+host if `Cargo.lock` pins them to a full commit over https. The sources are listed in the signed bundle. In
+`aegis remediate` the option covers the work items too.

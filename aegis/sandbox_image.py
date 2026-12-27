@@ -179,6 +179,21 @@ def is_go(repo: str) -> bool:
     return os.path.isfile(os.path.join(repo, "go.mod"))
 
 
+def image_for_project(repo: str, language: str, project: str = "") -> str | None:
+    """The image for one project's tests. Rust: the build with the toolchain the project pins, when `aegis sandbox build
+    --rust --toolchain` made one (the sandbox downloads none), else the default Rust image."""
+    if language == "Go":
+        return GO_LOCAL_TAG
+    if language == "Rust":
+        tc = pinned_toolchain(repo, project)
+        return next((t for t in (rust_tag(tc), rust_tag(tc, True)) if tc and image_present(t)), RUST_LOCAL_TAG)
+    try:
+        tag = local_tag(python_for(repo))
+    except ValueError:
+        return None
+    return tag if image_present(tag) else None
+
+
 def image_for(repo: str | None) -> str | None:
     """The image for a repository when neither --image nor AEGIS_SANDBOX_IMAGE is set, chosen per repository at run
     time (no global state): the Go image for a root go.mod; the Rust image for a Cargo workspace (cargo is not in the Python image); else the local

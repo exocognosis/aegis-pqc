@@ -1,19 +1,23 @@
 """Copying, hashing and describing the tree a run works on. Shared by the orchestrator and the deterministic TLS run."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import os
 import re
 import shutil
 import subprocess
+import sys
 
 from .. import policy_profile
 from ..findings import ranked
 
 
-def _copy_ignore(repo: str):
+def _copy_ignore(repo: str, dangling: bool = False, seen: list | None = None):
     """Names never copied into the run tree. `<repo>/.aegis/mcp` holds earlier MCP runs (their trees, tests and
-    records); copying it would nest runs and let old migrated code be scanned and test-discovered."""
+    records); copying it would nest runs and let old migrated code be scanned and test-discovered.
+    dangling: also leave out links whose target does not exist, which copytree cannot follow (and whose own
+    `ignore_dangling_symlinks` resolves relative links from the wrong directory); their paths are added to seen."""
     base = shutil.ignore_patterns(".git", "__pycache__", ".venv", "target", "node_modules")
     top = os.path.realpath(os.path.join(repo, ".aegis"))
 
@@ -21,8 +25,29 @@ def _copy_ignore(repo: str):
         out = set(base(d, names))
         if os.path.realpath(d) == top and "mcp" in names:
             out.add("mcp")
+        for n in names if dangling else ():
+            p = os.path.join(d, n)
+            if n not in out and os.path.islink(p) and not os.path.exists(p):
+                out.add(n)
+                if seen is not None:
+                    seen.append(os.path.relpath(p, repo).replace(os.sep, "/"))
         return out
     return ignore
+
+
+_clonefile = getattr(ctypes.CDLL(None, use_errno=True), "clonefile", None) if sys.platform == "darwin" else None
+
+
+def _clone(src, dst):
+    """shutil.copy2, but on macOS an APFS clone where that works: same content, mode and times, and no disk space until
+    one side changes. Every mutant gets its own copy of the tree, Cargo's build output (gigabytes) included."""
+    if _clonefile is None or _clonefile(os.fsencode(src), os.fsencode(dst), 0) != 0:
+        shutil.copy2(src, dst)
+    return dst
+
+
+def copy_tree(src: str, dst: str) -> None:
+    shutil.copytree(src, dst, copy_function=_clone)
 
 
 def _tree_walk(root: str):

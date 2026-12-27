@@ -138,6 +138,15 @@ def test_docker_argv_mounts_vendor_read_only_without_network(tmp_path):
     assert "CARGO_NET_OFFLINE=true" in argv and "CARGO_HOME=/tmp/cargo-home" in argv
 
 
+def test_rust_doc_tests_get_a_temporary_directory_they_can_run_in(tmp_path):
+    """rustdoc runs each doc test from TMPDIR; every other --tmpfs stays noexec, and only Rust and Go runs get one that is not."""
+    argv = docker_argv(str(tmp_path), "img", ["cargo", "test"], SandboxLimits(), "n", cargo_vendor=str(tmp_path / "v"))
+    mounts = [argv[i + 1] for i, x in enumerate(argv) if x == "--tmpfs"]
+    assert "TMPDIR=/rsexec" in argv and [m for m in mounts if ",exec," in m] == [m for m in mounts if m.startswith("/rsexec:rw,nosuid,exec,size=")]
+    plain = docker_argv(str(tmp_path), "img", ["pytest"], SandboxLimits(), "n")
+    assert not any("exec," in x and "/rsexec" in x for x in plain) and not any(x.startswith("TMPDIR=") for x in plain)
+
+
 def test_run_puts_offline_source_replacement_before_subcommand(tmp_path, monkeypatch):
     seen = {}
     sb = SandboxRunner(backend="docker", image="img")

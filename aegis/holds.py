@@ -65,6 +65,8 @@ HOLD_KINDS = (
      "that does."),
     ("replay_divergence", "replay", "A replayed transcript or answer book no longer matches what the engine asks. "
      "Record it again on this engine version."),
+    ("tls crate not found", "precondition", "A --tls-driver or --tls-features option names a crate the repository does "
+     "not have, or one with no TLS client. Correct the name in the option."),
     ("internal", "internal", "An internal error stopped the run and nothing was applied. Report it with the run "
      "record."),
 )

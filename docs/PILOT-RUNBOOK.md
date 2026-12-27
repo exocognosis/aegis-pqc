@@ -236,6 +236,11 @@ Other options you may need:
 | `--image TAG` | `$AEGIS_SANDBOX_IMAGE`, else the signed `ghcr.io/exocognosis/aegis-sandbox-python:<version>` | Pass a mirror or `aegis-sandbox-python:local` from `aegis sandbox build`. |
 | `--attempts N` / `--test-attempts N` | 4 / 3 | Patch and test retry budgets per work item. |
 | `--index-url URL` | PyPI | Package index for the dependency-resolve phase. The repository can never choose it. |
+| `--test-exclude CRATE` | none | Leave this crate out of a Rust workspace's tests, for one that cannot build without a network. Refused for a crate that a work item or its patch changes, and recorded in the signed test command. Repeatable. |
+| `--test-skip TEST` | none | Leave out one Go or Rust test by its exact name (Rust: with its module path, `module::test`), for one the sandbox cannot run (it needs a network, raw sockets, Docker or a TPM). Refused for a test in a work item's own package. The signed test command records it; the run record also names a skipped test in any other crate the patch changes. Repeatable. |
+| `--allow-git-host HOST` | none | Accept Rust git dependencies from this host when `Cargo.lock` pins them to a full commit. Repeatable. |
+| `--sandbox-tmp SIZE`, `--sandbox-memory SIZE` | `512m`, `2g` | Raise for large builds ("no space left on device"). The temporary space counts as memory, so raise both. |
+| `--sandbox-timeout SECONDS` | `600` | Limit for one test run. |
 | `--egress-host HOST` | none | An extra host the resolve phase may reach, e.g. a separate file host for your index. |
 | `--no-resolve-deps` | off | Skip the resolve phase. Use it only if the repository has no third-party dependencies, or they are baked into your image. |
 | `--require-locked-deps` | off | HOLD unless dependencies are hash-locked (`uv.lock`, `poetry.lock`, `requirements.txt` with `--hash`). |

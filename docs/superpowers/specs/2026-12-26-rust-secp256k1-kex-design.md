@@ -76,5 +76,3 @@ would not help. Recorded key-exchange traffic can be decrypted later, so these a
   arbitrary helpers. Mutants and human review cover the rest.
 - A `let mut` ML-KEM buffer that is never filled is not noticed by the checks; the tests must catch it.
 - Cutover only: upgraded nodes refuse nodes that are not upgraded.
-- `ml-kem` can be added to a workspace member only with per-crate dependency support in `aegis/deps.py`, which is separate
-  work.

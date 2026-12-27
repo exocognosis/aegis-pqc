@@ -210,7 +210,7 @@ POLICIES = (
 
 
 # Policies carried out by a fixed template without a model (aegis/remediate/tls_run.py). They are not in POLICIES, so
-# `plan` and `aegis remediate` keep listing TLS findings as inventoried only.
+# they never become work items: `aegis remediate` runs them as its TLS step (aegis/remediate/tls_step.py).
 TLS_POLICY = Policy(
     "TLS-KEX -> HYBRID-X25519MLKEM768 (Rust rustls)", "TLS_CLASSICAL",
     "Make the crate's outgoing TLS prefer the hybrid X25519MLKEM768 key exchange (FIPS 203) through rustls and "

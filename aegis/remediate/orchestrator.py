@@ -16,6 +16,8 @@ repository's own tests in the sandbox, and decides.
 from __future__ import annotations
 
 import contextlib
+import copy
+import dataclasses
 import datetime
 import difflib
 import hashlib
@@ -34,6 +36,7 @@ from ..holds import hold_action
 from . import test_outcome
 from .. import deps as depres
 from .. import rollout_helper
+from .. import sandbox_image
 from .. import scope as scopes
 from .. import mode_equivalence, policy_profile, size_budget, system_gates
 from ..inference import PatchRequest, PRRequest, TestRequest
@@ -45,6 +48,7 @@ from . import eligibility as elig
 from . import kex_patch
 from . import mutants as mutgen
 from . import patch as patcher
+from . import projects
 from .. import pqc_api
 from . import rescan
 from . import rule_first
@@ -52,7 +56,7 @@ from . import rollout_record
 from . import rollout_shape
 from . import wire_contract
 from .context import ContextTooLarge, build_context
-from .treeutil import _copy_ignore, _item_inventory, _repo_ref, tree_files, tree_sha3
+from .treeutil import copy_tree, _copy_ignore, _item_inventory, _repo_ref, tree_files, tree_sha3
 from .workitems import ALLOWED_DEPS, WorkItem, allowed_paths, is_test_path, policy_definition, reach_directory
 from .workitems import plan as plan_items
 
@@ -131,18 +135,25 @@ def with_next_step(verdict: str) -> str:
 
 
 def test_command(tree: str, backend: str) -> list[str] | None:
-    py = "python" if backend == "docker" else sys.executable
-    if os.path.exists(os.path.join(tree, "go.mod")):
-        return ["go", "test", "./..."]
-    if os.path.exists(os.path.join(tree, "Cargo.toml")):
-        # Per-tree target dir, whatever CARGO_TARGET_DIR says: mutant copies keep their source mtimes, so a
-        # target dir shared between trees lets cargo reuse another tree's build (a mutant's, say) as fresh.
-        return ["cargo", "test", "--quiet", "--target-dir", "target"]
-    for dirpath, dirnames, files in os.walk(tree):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "target", "venv")]
-        if any(f.startswith("test_") and f.endswith(".py") or f.endswith("_test.py") for f in files):
-            return [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE", "--continue-on-collection-errors"]
-    return None
+    """The repository root's own test command. A work item is judged by its own project's (projects.command)."""
+    return projects.command(tree, projects.default_target(tree), backend)
+
+
+@dataclass
+class _Env:
+    """What judges the work items of one target (projects.Target), prepared from the pristine repository."""
+    target: projects.Target
+    cmd: list[str] | None = None
+    sandbox: SandboxRunner | None = None
+    deps: object = None
+    known: frozenset = frozenset()
+    reason: str | None = None  # environment HOLD for every item of the target
+    record: dict = field(default_factory=dict)
+
+
+# rustup trying to download the toolchain a project pins, which the read-only, offline sandbox does not allow
+NO_TOOLCHAIN = re.compile(r"syncing channel updates for|toolchain '[^']+' is not installed")
+NO_SPACE = re.compile(r"no space left on device", re.IGNORECASE)
 
 
 BUILD_FAILED = re.compile(r"\[build failed\]|\[setup failed\]|error: could not compile|^error\[E\d+\]", re.MULTILINE)
@@ -221,7 +232,8 @@ class Orchestrator:
                  deps_cache_max_bytes: int = depres.DEFAULT_CACHE_MAX_BYTES, egress_hosts=(),
                  rule_first: bool = False, rollout: str | None = None, max_baseline_failures: int = 0,
                  ci_feedback: str | None = None, security_level: str = "L3", crypto_provider: str = "pqcrypto",
-                 entropy_seeds: tuple = (0,), entropy_unseeded: int = 1, policy: str = policy_profile.DEFAULT):
+                 entropy_seeds: tuple = (0,), entropy_unseeded: int = 1, policy: str = policy_profile.DEFAULT,
+                 tls=None, git_hosts=(), test_exclude=(), test_skip=()):
         """equivalent_mutants: {mutant fingerprint: human justification}. A surviving mutant listed here is
         recorded as equivalent (with its justification, inside the signed gate result) instead of a survivor.
         scope: pilot allow-list (default: aegis/scope/pilot-v7.json). rollout: "staged" or "cutover" for Python Ed25519, RSA and ECDSA
@@ -232,7 +244,12 @@ class Orchestrator:
         turns it on unless --no-rule-first.
         max_baseline_failures: tolerate up to this many tests that already fail before any change (pytest only, at
         least one test passing). They are then ignored by every later judgment and signed into each bundle (format
-        1.4); 0 (default) holds on any baseline failure."""
+        1.4); 0 (default) holds on any baseline failure.
+        tls: the TLS step (aegis/remediate/tls_step.py), run after the work items; None leaves TLS findings inventoried
+        only. `aegis remediate` sets it.
+        git_hosts: hosts whose git dependencies Rust projects may use when Cargo.lock pins them to a full commit (none by
+        default; `--allow-git-host`)."""
+        self.tls = tls
         if type(max_baseline_failures) is not int or max_baseline_failures < 0:
             raise ValueError("max_baseline_failures must be a non-negative integer")
         self.max_baseline_failures = max_baseline_failures
@@ -253,7 +270,12 @@ class Orchestrator:
         self.security_level = (levels.check(security_level) if policy == policy_profile.DEFAULT
                                else policy_profile.PROFILES[policy]["security_level"])
         self.crypto_provider = providers.check(crypto_provider)
-        self.port, self.sandbox = port, sandbox
+        self.port, self.sandbox, self._base_sandbox = port, sandbox, sandbox
+        self.git_hosts = tuple(git_hosts)
+        self.test_exclude, self.test_skip = tuple(test_exclude), tuple(test_skip)
+        self.target = projects.Target("Python")  # whose tests judge the current item (_use)
+        self.project = ""  # directory of the project whose environment is in use (_use)
+        self._envs: list[_Env] = []
         self.equivalent = dict(equivalent_mutants or {})
         self.budgets = budgets or Budgets()
         self.allow_unsandboxed = allow_unsandboxed
@@ -327,7 +349,8 @@ class Orchestrator:
         junit = (f"{test_outcome.JUNIT_PREFIX}{secrets.token_hex(8)}.xml"
                  if "pytest" in cmd and self.max_baseline_failures > 0 else None)  # cap 0: nothing reads it
         try:
-            r = self.sandbox.run(tree, cmd + test_outcome.junit_args(junit) if junit else cmd, deps=self._deps_for(tree))
+            r = self.sandbox.run(tree, cmd + test_outcome.junit_args(junit) if junit else cmd, deps=self._deps_for(tree),
+                                 **({"workdir": self.project} if self.project else {}))
         finally:
             xml = test_outcome.take_junit(tree, junit) if junit else None
         if not r.isolated and not self.allow_unsandboxed:
@@ -355,7 +378,7 @@ class Orchestrator:
         """The dependency set for a tree. Rust: the vendor set built from that tree's Cargo.lock (a patch that added
         crates has its own), else the pristine one."""
         if isinstance(self.deps, depres.CargoVendor):
-            key = depres.cargo_lock_sha3(tree)
+            key = self._key(depres.cargo_lock_sha3(os.path.join(tree, self.project)))
             if key not in self._cargo_vendors:
                 # A lockfile no vendor set was built from (the patch edited Cargo.lock itself): vendor it now. Only the
                 # tree's Cargo.toml files and lockfile are staged, never its code. The manifests may be patch-edited, but
@@ -363,42 +386,58 @@ class Orchestrator:
                 # Cargo.lock change only next to one, and `--locked` refuses a lockfile the manifests don't produce, so
                 # what gets fetched stays the allowlist plus its crates.io dependency closure.
                 try:
-                    self._cargo_vendors[key] = depres.vendor_cargo(tree, self.sandbox, self.egress_hosts)
+                    self._cargo_vendors[key] = self._vendor(tree)
                 except (depres.ManifestError, depres.ResolveError):
                     self._cargo_vendors[key] = self.deps  # the offline test run then fails and says which crate
             return self._cargo_vendors[key]
         if isinstance(self.deps, depres.GoModules):
-            key = depres.go_manifest_key(tree)
+            key = self._key(depres.go_manifest_key(os.path.join(tree, self.project)))
             if key not in self._go_caches:
                 # A go.mod/go.sum no cache was built from (the patch edited them): fill it now. Only those two files
                 # are staged, never the tree's code. The patch applier admits only allowlisted modules at plain
                 # versions in go.mod; local-path replaces, go.work and vendor/ are refused again here.
                 try:
-                    self._go_caches[key] = depres.fill_go_modcache(tree, self.sandbox, self.egress_hosts)
+                    self._go_caches[key] = self._go_cache(tree)
                 except (depres.ManifestError, depres.ResolveError):
                     self._go_caches[key] = self.deps  # the offline test run then fails and says which module
             return self._go_caches[key]
         return self.deps
 
+    def _key(self, manifests):
+        """A dependency set belongs to its project: two projects without a lockfile must not share one."""
+        return (self.project, manifests) if self.project else manifests
+
+    def _vendor(self, root: str) -> depres.CargoVendor:
+        return depres.vendor_cargo(root, self.sandbox, self.egress_hosts, project=self.project, git_hosts=self.git_hosts)
+
+    def _go_cache(self, root: str) -> depres.GoModules:
+        return depres.fill_go_modcache(root, self.sandbox, self.egress_hosts, project=self.project)
+
     def _release_deps(self):
-        for v in {id(v): v for v in [self.deps, *self._cargo_vendors.values(), *self._go_caches.values()]
+        for v in {id(v): v for v in [self.deps, *(e.deps for e in self._envs), *self._cargo_vendors.values(),
+                                     *self._go_caches.values()]
                   if v is not None}.values():
             v.release()  # Python: the cache entry may be evicted again; Rust/Go: the per-run vendor/cache dir is removed
         self._cargo_vendors = {}
         self._go_caches = {}
+        self._envs = []
 
-    def _resolve_deps(self, repo: str) -> tuple[dict, str | None]:
+    def _resolve_deps(self, repo: str, target: projects.Target | None = None) -> tuple[dict, str | None]:
         """Phase (a). Reads manifests from the ORIGINAL repository (never a patched tree, and before the copy
-        dereferences symlinks). Returns (run-record entry, HOLD reason or None). Sets self.deps on success."""
+        dereferences symlinks). Returns (run-record entry, HOLD reason or None). Sets self.deps on success.
+        target: whose dependencies (default: the repository root's own project)."""
+        self.deps = None
         if not self.resolve_deps:
             return {"status": "disabled"}, None
-        if depres.has_go_manifest(repo):
+        lang = target.language if target else "Go" if depres.has_go_manifest(repo) else \
+            "Rust" if depres.has_cargo_manifest(repo) else "Python"
+        if lang == "Go":
             try:
                 if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
                     raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
-                self.deps = depres.fill_go_modcache(repo, self.sandbox, self.egress_hosts)
+                self.deps = self._go_cache(repo)
                 # Keyed by the manifests it was built from, so the baseline run uses exactly this cache.
-                self._go_caches = {depres.go_manifest_key(repo): self.deps}
+                self._go_caches[self._key(depres.go_manifest_key(os.path.join(repo, self.project)))] = self.deps
                 return self.deps.record(), None
             except depres.ManifestError as e:
                 reason = f"dependency manifest not resolvable: {e}"
@@ -407,14 +446,15 @@ class Orchestrator:
             except PermissionError as e:
                 reason = str(e)
             return {"status": "failed", "ecosystem": "go", "reason": reason}, reason
-        if depres.has_cargo_manifest(repo):
+        if lang == "Rust":
             try:
                 if self.sandbox.backend != "docker" and not self.allow_unsandboxed:
                     raise PermissionError("dependency resolution was not isolated; pass allow_unsandboxed=True to accept")
-                self.deps = depres.vendor_cargo(repo, self.sandbox, self.egress_hosts)
+                self.deps = self._vendor(repo)
                 # Keyed by the lockfile it was built from, and by the repository's own (None when the lockfile was
                 # generated in phase (a)), so the baseline run uses exactly this set.
-                self._cargo_vendors = {self.deps.lock_sha3: self.deps, depres.cargo_lock_sha3(repo): self.deps}
+                for sha3 in (self.deps.lock_sha3, depres.cargo_lock_sha3(os.path.join(repo, self.project))):
+                    self._cargo_vendors[self._key(sha3)] = self.deps
                 return self.deps.record(), None
             except depres.ManifestError as e:
                 reason = f"dependency manifest not resolvable: {e}"
@@ -443,24 +483,29 @@ class Orchestrator:
             reason = f"dependency resolution failed: {e}"
         return {"status": "failed", "reason": reason, "index_url": depres.redact_url(self.index_url)}, reason
 
-    def run(self, repo: str, out_dir: str, only=None) -> dict:
+    def run(self, repo: str, out_dir: str, only=None, held: dict | None = None) -> dict:
         """only: work item ids to run (None = all). Other items are listed as not requested and never reach the
-        port (used by `aegis mcp`, where an external agent submits one work item at a time)."""
+        port (used by `aegis mcp`, where an external agent submits one work item at a time).
+        held: {work item id: HOLD verdict} a preflight of this repository just gave; those items keep it, and when that
+        leaves nothing to run, dependency resolution and the baseline tests are not repeated."""
         # Agent loop only (a port with bind_tree): the repo's symlinks, refused and hidden by its explorer.
         self._denied = _repo_symlinks(repo) if getattr(self.port, "bind_tree", None) is not None else frozenset()
         recorder = self._record_transcript()
-        tree, inv, items, works, record, live, cmd, reason = self._prepare(repo, out_dir, only)
-        if reason:
-            for it in live:
-                it.to("HOLD", reason); it.verdict = f"HOLD - {reason}"
-        else:
-            for it in live:
-                it.baseline_tolerated = len(self.known)
-                self._run_item(tree, works[it.id], it, cmd, inv)
+        tree, inv, items, works, record, live, envs = self._prepare(repo, out_dir, only, held)
+        for it in live:
+            env = envs[it.id]
+            if env.reason:
+                it.to("HOLD", env.reason); it.verdict = f"HOLD - {env.reason}"
+                continue
+            self._use(env)
+            it.baseline_tolerated = len(self.known)
+            self._run_item(tree, works[it.id], it, env.cmd, inv)
 
         self._release_deps()
         record["finished_utc"] = _now()
         record["items"] = [_item_record(i) for i in items]
+        if self.tls is not None and (rows := self.tls.run(repo, out_dir)):
+            record["tls"], record["finished_utc"] = rows, _now()
         if any(i.rollout and i.rollout.get("strategy") == "staged" and i.verdict == "SHIP" for i in items):
             print(rollout_record.NOTICE)
         record["agent_transcript"] = _save_transcript(recorder, out_dir)
@@ -475,15 +520,16 @@ class Orchestrator:
         self.last_candidate = _export_candidate(repo, tree, items, out_dir, self.base_commit)
         return record
 
-    def _prepare(self, repo: str, out_dir: str, only):
+    def _prepare(self, repo: str, out_dir: str, only, held: dict | None = None):
         """Everything a run does before any work item reaches the port: copy, scan, plan, eligibility, dependency
         resolution (phase a) and the baseline tests. Shared by run() and preflight(), so the two never disagree.
-        Returns (tree, inventory, items, works, record, live items, test command, environment HOLD reason or None)."""
+        Returns (tree, inventory, items, works, record, live items, {item id: _Env} of the live items)."""
         os.makedirs(out_dir, exist_ok=True)
         tree = os.path.join(out_dir, "tree")
         if os.path.exists(tree):
             shutil.rmtree(tree)
-        shutil.copytree(repo, tree, ignore=_copy_ignore(repo))
+        dead: list = []  # links whose target is missing, usually into a submodule that is not checked out
+        shutil.copytree(repo, tree, ignore=_copy_ignore(repo, dangling=True, seen=dead))
         # The repository's own files, listed before any test runs: subject tree hashes cover only these plus what
         # SHIPped items changed, never files the test suite writes while Aegis runs it (logs, transcripts).
         self.source_files = tree_files(tree)
@@ -496,7 +542,8 @@ class Orchestrator:
         record = {"tool": "aegis-pqc", "kind": "remediation-run", "policy_profile": self.policy, "started_utc": _now(),
                   "model": asdict(self.port.describe()) if self.port is not None else None, "sandbox": self.sandbox.backend, "items": items,
                   "scope": self.scope.ref(bool(self.scope_override), self.scope_override),
-                  "finding_ids": sorted(f["id"] for f in inv["findings"]), "unplanned": unplanned}
+                  "finding_ids": sorted(f["id"] for f in inv["findings"]), "unplanned": unplanned,
+                  **({"skipped_links": sorted(dead)} if dead else {})}
         # Eligibility before anything else: an ineligible item never reaches a model.
         for it in items:
             it.eligibility = elig.check(works[it.id], inv, self.scope, bool(self.scope_override),
@@ -530,28 +577,101 @@ class Orchestrator:
             for it in items:
                 if it.id not in wanted and it.state != "HOLD":
                     it.verdict = "NOT REQUESTED"
+        for it in items:
+            if held and it.id in held and it.state != "HOLD" and it.verdict != "NOT REQUESTED":
+                it.verdict = held[it.id]
+                it.to("HOLD", held[it.id])
         live = [it for it in items if it.state != "HOLD" and it.verdict != "NOT REQUESTED"]
 
-        cmd = test_command(tree, self.sandbox.backend)
-        # Phase (a): resolve once, from the pristine copy, before any patch exists.
-        self.deps = None
-        dep_hold = None
+        if held is not None and not live:
+            cmd = test_command(tree, self.sandbox.backend)
+            self.deps, self.known = None, frozenset()
+            record.update(dependencies={"status": "skipped", "note": "no work item is ready"}, test_command=cmd,
+                          baseline_tests_pass=False, baseline={"status": "not run", "note": "no work item is ready"})
+            return tree, inv, items, works, record, live, {}
+        # One environment per project that owns a live item, each prepared before any patch exists: an item is never
+        # judged by tests that do not cover it.
+        owner = {it.id: projects.target_of(tree, it.language, it.directory) for it in live}
+        root = projects.default_target(tree)
+        order = sorted(set(owner.values()), key=lambda t: (t != root, -list(owner.values()).count(t), t.language,
+                                                           t.project, t.problem)) or [root]
+        self._envs = [self._environment(repo, tree, t, [works[i] for i, o in owner.items() if o == t]) for t in order]
+        record.update(self._envs[0].record)
+        if len(self._envs) > 1:
+            record["projects"] = [{"language": e.target.language, "project": e.target.project,
+                                   "items": sorted(i for i, o in owner.items() if o == e.target), **e.record}
+                                  for e in self._envs]
+        by_target = {e.target: e for e in self._envs}
+        self._use(self._envs[0])
+        return tree, inv, items, works, record, live, {i: by_target[o] for i, o in owner.items()}
+
+    def _use(self, env: _Env):
+        """Make env's sandbox, dependencies, project and tolerated failures the current ones."""
+        self.sandbox, self.deps, self.known, self.project = env.sandbox, env.deps, env.known, env.target.project
+        self.target = env.target
+
+    def _sandbox_for(self, repo: str, target: projects.Target) -> SandboxRunner:
+        """The run's sandbox, with the image the target needs unless an operator chose one."""
+        sb = self._base_sandbox
+        default = sandbox_image.default_image()
+        if sb.backend != "docker" or os.environ.get("AEGIS_SANDBOX_IMAGE") or \
+                sb.image not in (default, sandbox_image.image_for(repo)) or \
+                (sb.image == default and target.language not in projects.COMPILED):
+            return sb
+        image = sandbox_image.image_for_project(repo, target.language, target.project)
+        if image is None or image == sb.image:
+            return sb
+        own = copy.copy(sb)
+        own.image = image
+        return own
+
+    def _environment(self, repo: str, tree: str, target: projects.Target, works: list) -> _Env:
+        """Dependency resolution (phase a) and the baseline tests for one target."""
+        packages = [projects.cargo_package(tree, w.directory) for w in works] if target.language == "Rust" else ()
+        judged = target
+        if target.language == "Rust" and (own := projects.left_out(tree, packages, self.test_exclude)):
+            judged = dataclasses.replace(target, problem=f"--test-exclude names {', '.join(own)}, which this work item changes")
+        if target.language == "Go" and (own := projects.skipped_in(tree, [w.directory for w in works], self.test_skip)):
+            judged = dataclasses.replace(target, problem=f"--test-skip names {', '.join(own)}, a test of the work item's own package")
+        if target.language == "Rust" and (own := projects.rust_skipped_in(tree, packages, self.test_skip)):
+            judged = dataclasses.replace(target, problem=f"--test-skip names {', '.join(own)}, a test of the work item's own crate")
+        env = _Env(target, projects.command(tree, judged, self._base_sandbox.backend, packages, self.test_exclude, self.test_skip),
+                   self._sandbox_for(repo, target))
+        self._use(env)
+        cmd, rec = env.cmd, env.record
         if cmd is None:
-            record["dependencies"] = {"status": "skipped", "note": "no tests to run"}
+            rec["dependencies"] = {"status": "skipped", "note": "no tests to run"}
+            env.reason = "no existing tests found" + (f": {judged.problem}" if judged.problem else "")
         else:
-            record["dependencies"], dep_hold = self._resolve_deps(repo)
-        baseline = None if cmd is None or dep_hold else self._run_tests(tree, cmd)
-        record["test_command"] = cmd
-        record["baseline_tests_pass"] = bool(baseline and baseline.passed)
-        self.known = frozenset()
-        reason = "no existing tests found" if cmd is None else dep_hold
+            rec["dependencies"], env.reason = self._resolve_deps(repo, target)
+            env.deps = self.deps
+        baseline = None if env.reason else self._run_tests(tree, cmd)
+        rec["test_command"] = cmd
+        if target.project:
+            rec["test_directory"] = target.project
+        rec["baseline_tests_pass"] = bool(baseline and baseline.passed)
         if baseline is not None:
             outcome = test_outcome.parse(baseline, "pytest" in cmd)
-            record["baseline"] = test_outcome.baseline_record(outcome, baseline)
+            rec["baseline"] = test_outcome.baseline_record(outcome, baseline)
             if not baseline.passed:
-                self.known, reason = self._accept_baseline(baseline, outcome, "pytest" in cmd)
-            record["baseline"]["known_failures_tolerated"] = bool(self.known)
-        return tree, inv, items, works, record, live, cmd, reason
+                env.known, env.reason = self._accept_baseline(baseline, outcome, "pytest" in cmd)
+            rec["baseline"]["known_failures_tolerated"] = bool(env.known)
+        if env.reason and cmd is not None:
+            if baseline is not None and NO_SPACE.search(baseline.stdout + baseline.stderr):
+                env.reason += ("; the sandbox ran out of temporary space: raise it with --sandbox-tmp, and "
+                               "--sandbox-memory to match (the space counts as memory)")
+            elif baseline is not None and target.language == "Rust" and NO_TOOLCHAIN.search(baseline.stderr):
+                tc = sandbox_image.pinned_toolchain(repo, target.project)
+                env.reason += (f"; the sandbox image does not have the Rust toolchain the project pins ({tc or 'unknown'})"
+                               + (f": build it with `aegis sandbox build --rust --toolchain {tc}`" if tc else ""))
+            elif baseline is not None and baseline.timed_out and not outcome.failing:
+                env.reason += "; allow more time with --sandbox-timeout"
+            absent = projects.missing_submodules(repo)
+            if absent:
+                env.reason += (f"; git submodules not checked out: {', '.join(absent[:5])}"
+                               + (f" and {len(absent) - 5} more" if len(absent) > 5 else "")
+                               + " (`git submodule update --init`)")
+        return env
 
     def preflight(self, repo: str, out_dir: str) -> dict:
         """What run() checks before any model call, and nothing after: the bundle signer, eligibility, dependency
@@ -561,7 +681,7 @@ class Orchestrator:
         fills is reused by the run that follows."""
         from ..signing import signer_ready
         self._denied = frozenset()
-        tree, inv, items, works, record, live, cmd, reason = self._prepare(repo, out_dir, None)
+        tree, inv, items, works, record, live, envs = self._prepare(repo, out_dir, None)
         self._release_deps()
         hint = signer_ready(policy_profile.PROFILES[self.policy]["signer"])
         signer_hold = f"HOLD - signer unavailable: {hint}" if hint else None
@@ -569,8 +689,8 @@ class Orchestrator:
         for it in items:
             if it.state == "HOLD":
                 verdict = it.verdict
-            elif reason:
-                verdict = f"HOLD - {reason}"
+            elif it.id in envs and envs[it.id].reason:
+                verdict = f"HOLD - {envs[it.id].reason}"
             else:
                 verdict = signer_hold or "READY"
             row = {"id": it.id, "policy": it.policy, "language": it.language, "directory": it.directory,
@@ -581,12 +701,13 @@ class Orchestrator:
         report = {"tool": "aegis-pqc", "kind": "preflight", "checked_utc": _now(), "repo": self.repo_ref,
                   "base_commit": self.base_commit, "sandbox": self.sandbox.backend,
                   "signer": {"ready": not hint, **({"hint": hint} if hint else {})},
-                  "dependencies": record["dependencies"], "test_command": cmd,
+                  "dependencies": record["dependencies"], "test_command": record["test_command"],
                   "baseline_tests_pass": record["baseline_tests_pass"], "items": rows,
                   "ready": [r["id"] for r in rows if r["verdict"] == "READY"],
                   "note": "No model was called. READY means the environment checks passed; the gate still decides."}
-        if "baseline" in record:
-            report["baseline"] = record["baseline"]
+        report.update({k: record[k] for k in ("baseline", "test_directory", "projects", "skipped_links") if k in record})
+        if self.tls is not None and (planned := self.tls.plan(repo)):
+            report["tls"] = planned
         shutil.rmtree(tree, ignore_errors=True)
         with open(os.path.join(out_dir, "preflight.json"), "w") as f:
             json.dump(report, f, indent=2)
@@ -610,12 +731,12 @@ class Orchestrator:
         and every later item starts from them."""
         with tempfile.TemporaryDirectory() as keep:
             pre = os.path.join(keep, "pre")
-            shutil.copytree(tree, pre)
+            copy_tree(tree, pre)
             try:
                 self._run_item_in(tree, pre, w, it, cmd, inv)
             finally:
                 if it.state == "HOLD":
-                    shutil.rmtree(tree, ignore_errors=True); shutil.copytree(pre, tree)
+                    shutil.rmtree(tree, ignore_errors=True); copy_tree(pre, tree)
             if it.state != "HOLD" and it.bundle:
                 self.source_files |= _item_changed(it)
 
@@ -648,7 +769,7 @@ class Orchestrator:
             post_helper = None
             if retry:
                 post_helper = os.path.join(keep, "post_helper")
-                shutil.copytree(tree, post_helper)
+                copy_tree(tree, post_helper)
             feedback = ("The previous pull request for this change failed CI. Fix what the log reports; every "
                         "gate still applies.\n" + self.ci_feedback) if self.ci_feedback else ""
             while True:
@@ -664,7 +785,7 @@ class Orchestrator:
                 if retry and it.attempts < self.budgets.patch_attempts:
                     it.to("RETRY", verdict)
                     try:
-                        shutil.rmtree(tree); shutil.copytree(post_helper, tree)
+                        shutil.rmtree(tree); copy_tree(post_helper, tree)
                     except Exception as e:  # _run_item restores the pre-item tree on HOLD; never a partial tree
                         it.to("HOLD", f"tree restore between retries failed: {type(e).__name__}")
                         it.verdict = "HOLD - internal: tree restore between late-check retries failed"
@@ -962,7 +1083,7 @@ class Orchestrator:
         (None, None, dependency-HOLD reason)."""
         with tempfile.TemporaryDirectory() as td:
             scratch = os.path.join(td, "tree")
-            shutil.copytree(tree, scratch)
+            copy_tree(tree, scratch)
             res = patcher.apply(proposal["diff"], w, proposal, scratch)
             if not res.ok:
                 feedback = res.feedback(); it.to("RETRY", feedback); return None, feedback, None
@@ -979,6 +1100,13 @@ class Orchestrator:
                             + "\n".join(f"- {p} (scope pattern {g})" for p, g in excluded))
                 it.to("RETRY", f"patch touched {len(excluded)} scope-excluded path(s)"); return None, feedback, None
             it.to("PATCH_APPLIED", ", ".join(res.paths))
+            if w.language == "Rust":
+                if own := projects.excluded_by(scratch, res.paths, self.test_exclude):
+                    return None, None, (f"--test-exclude names {', '.join(own)}, which the patch changes, so its tests must "
+                                        "run")
+                changed = {projects.cargo_package(scratch, os.path.dirname(p)) for p in res.paths if p.endswith(".rs")}
+                if own := projects.rust_skipped_in(scratch, changed, self.test_skip):
+                    it.to("CHANGED_CRATE_TESTS_SKIPPED", f"left out by --test-skip in crates the patch changes: {', '.join(own)}")
             if w.policy.reach == "workspace":
                 errs = kex_patch.check(tree, scratch, reach_directory(w, tree), res.paths, w.files)
                 if errs:
@@ -998,7 +1126,7 @@ class Orchestrator:
                 it.to("RETRY", "tests failed"); return None, feedback, None
             it.to("TESTS_PASS")
             # Promote the scratch result into the working tree.
-            shutil.rmtree(tree); shutil.copytree(scratch, tree)
+            shutil.rmtree(tree); copy_tree(scratch, tree)
         it.applied_diff = proposal["diff"] + added
         it.to("PATCHED")
         return it.applied_diff, None, None
@@ -1011,12 +1139,15 @@ class Orchestrator:
         files = depres.ECOSYSTEM_FILES.get(w.language)
         if not files:
             return "", None
+        # The crate that compiles the item needs the dependency; its workspace holds the lockfile.
+        package = (projects.cargo_package(scratch, w.directory) or self.project) if w.language == "Rust" else self.project
+        files = depres.manifest_files(w.language, self.project, package)
         try:
-            missing = depres.missing_dependencies(w.language, scratch, proposal.get("new_dependencies", []))
+            missing = depres.missing_dependencies(w.language, os.path.join(scratch, package), proposal.get("new_dependencies", []))
         except depres.ManifestError as e:
             return "", str(e)
         added_go = "\n".join(_added_lines(proposal["diff"], ".go"))
-        raised = (depres.raise_go_directive(scratch, providers.go_minimum([added_go]))
+        raised = (depres.raise_go_directive(os.path.join(scratch, self.project), providers.go_minimum([added_go]))
                   if w.language == "Go" else None)
         if not missing:
             return self._raise_go(scratch, it, proposal, paths, raised) if raised else ("", None)
@@ -1030,12 +1161,13 @@ class Orchestrator:
         imports = re.findall(r'"([A-Za-z0-9._~/-]+)"', added_go)
         try:
             change = depres.add_dependencies(w.language, scratch, missing, self.sandbox,
-                                             ALLOWED_DEPS.get(w.language, ()), imports, self.egress_hosts)
+                                             ALLOWED_DEPS.get(w.language, ()), imports, self.egress_hosts,
+                                             project=self.project, package=package, git_hosts=self.git_hosts)
         except (depres.ManifestError, depres.ResolveError) as e:
             return "", f"{names}: {e}"
         if raised:
-            before, after = change.files["go.mod"]
-            change.files["go.mod"] = (before, depres.raise_go_directive_text(after, raised[2]) or after)
+            before, after = change.files[files[0]]
+            change.files[files[0]] = (before, depres.raise_go_directive_text(after, raised[2]) or after)
         diff = _manifest_diff(change.files)
         # The model's diff passed the strict rules when it was applied; a go directive change here is Aegis's own `go get`.
         errs = patcher._check_manifest(proposal["diff"] + diff, files[0], w.language, go_raise=w.language == "Go")
@@ -1051,39 +1183,40 @@ class Orchestrator:
         if w.language == "Rust" and isinstance(self.deps, depres.CargoVendor):
             # The new crates must be on disk for the offline test run: vendor the patched lockfile (manifests only).
             try:
-                v = depres.vendor_cargo(scratch, self.sandbox, self.egress_hosts)
+                v = self._vendor(scratch)
             except (depres.ManifestError, depres.ResolveError) as e:
                 return "", f"{names}: vendoring the added crates failed: {e}"
-            self._cargo_vendors[v.lock_sha3] = v
+            self._cargo_vendors[self._key(v.lock_sha3)] = v
             it.dependency_change["vendor"] = v.record()
         if w.language == "Go" and isinstance(self.deps, depres.GoModules):
             # The new modules must be on disk for the offline test run: fill the cache from the patched go.mod/go.sum.
             try:
-                m = depres.fill_go_modcache(scratch, self.sandbox, self.egress_hosts)
+                m = self._go_cache(scratch)
             except (depres.ManifestError, depres.ResolveError) as e:
                 return "", f"{names}: caching the added modules failed: {e}"
-            self._go_caches[depres.go_manifest_key(scratch)] = m
+            self._go_caches[self._key(depres.go_manifest_key(os.path.join(scratch, self.project)))] = m
             it.dependency_change["modcache"] = m.record()
-        it.to("DEPENDENCIES_ADDED", f"{names} via {' '.join(change.argv[:2])}")
+        it.to("DEPENDENCIES_ADDED", f"{names} via {'go get' if w.language == 'Go' else ' '.join(change.argv[:2])}")
         return diff, None
 
     def _raise_go(self, scratch: str, it: ItemRun, proposal: dict, paths, raised) -> tuple[str, str | None]:
         """The patch imports a post-quantum standard library package that go.mod's `go` directive predates. Aegis
         raises that one directive (a model may not); nothing is downloaded and the required modules do not change."""
         before, after, version = raised
-        if "go.mod" in paths:
+        gomod = depres.manifest_files("Go", self.project)[0]
+        if gomod in paths:
             return "", (f"the patch edits go.mod, and its code needs `go {version}`; leave the manifest to Aegis")
-        files = {"go.mod": (before, after)}
+        files = {gomod: (before, after)}
         diff = _manifest_diff(files)
-        errs = patcher._check_manifest(proposal["diff"] + diff, "go.mod", "Go", go_raise=True)
+        errs = patcher._check_manifest(proposal["diff"] + diff, gomod, "Go", go_raise=True)
         if errs:
             return "", "raising the go directive changed go.mod in a way the patch rules refuse: " + "; ".join(errs)
-        with open(os.path.join(scratch, "go.mod"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(scratch, gomod), "w", encoding="utf-8") as fh:
             fh.write(after)
         rec = depres.DependencyChange("Go", [], [], [], files, getattr(self.sandbox, "backend", "?")).record()
         it.dependency_change = {**rec, "go_directive": version, "manifest_diff": diff}
         if isinstance(self.deps, depres.GoModules):
-            self._go_caches[depres.go_manifest_key(scratch)] = self.deps  # same modules, so the same cache
+            self._go_caches[self._key(depres.go_manifest_key(os.path.join(scratch, self.project)))] = self.deps  # same modules, so the same cache
         it.to("GO_DIRECTIVE_RAISED", f"go {version}")
         return diff, None
 
@@ -1104,6 +1237,12 @@ class Orchestrator:
                 errs.append(f"{p}: tests must check behaviour, not inspect source ({', '.join(hits)})")
         return errs
 
+    def _near_tests(self, scratch: str, cmd: list[str], paths: list[str]) -> list[str] | None:
+        """A smaller test command to try on each mutant first (projects.narrow), or None. It must pass on the unmutated
+        code: otherwise its failure would say nothing about a mutant."""
+        near = None if self.known else projects.narrow(scratch, self.target, cmd, paths)
+        return near if near and near != cmd and self._run_tests(scratch, near).passed else None
+
     def _test_phase(self, tree, pre, w, it, cmd, diff, muts) -> dict | None:
         feedback = ""
         while it.test_attempts < self.budgets.test_attempts:
@@ -1113,7 +1252,7 @@ class Orchestrator:
             except ContextTooLarge as e:
                 it.to("HOLD", str(e)); it.verdict = f"HOLD - context too large: {e}"; return None
             req = TestRequest(work_item=w.id, task=w.policy.task, diff=diff, files=files,
-                              test_command=" ".join(cmd), feedback=feedback,
+                              test_command=(f"cd {self.project} && " if self.project else "") + " ".join(cmd), feedback=feedback,
                               rollout=self._test_rollout_info(tree, w, it), policy=w.policy.id)
             inferred, hold, held = call_or_hold_with_leaves(self.port.propose_tests, req)
             if hold:
@@ -1137,7 +1276,7 @@ class Orchestrator:
                 it.to("RETRY", feedback); continue
             with tempfile.TemporaryDirectory() as td:
                 scratch, unpatched = os.path.join(td, "patched"), os.path.join(td, "unpatched")
-                shutil.copytree(tree, scratch); shutil.copytree(pre, unpatched)
+                copy_tree(tree, scratch); copy_tree(pre, unpatched)
                 for root in (scratch, unpatched):
                     _write_files(root, tp["files"])
                 r = self._run_tests(scratch, cmd)
@@ -1151,12 +1290,17 @@ class Orchestrator:
                     it.to("RETRY", "new tests pass on unpatched code"); continue
                 it.to("DIFF_TESTS_PASS")
                 survivors, equivalent, stillborn = [], [], []
+                near = self._near_tests(scratch, cmd, [m.path for m in muts] + [f["path"] for f in tp["files"]])
+                if near:
+                    it.to("MUTANT_TESTS_FIRST", " ".join(near) + "; the whole suite judges every mutant these miss")
                 for m in muts:
                     mt = os.path.join(td, m.id)
-                    shutil.copytree(scratch, mt)
+                    copy_tree(scratch, mt)
                     with open(os.path.join(mt, m.path), "w", encoding="utf-8") as fh:
                         fh.write(m.source)
-                    mr = self._run_tests(mt, cmd)
+                    mr = self._run_tests(mt, near or cmd)
+                    if near and self._judge(mr, self.known, unparsable=True):
+                        mr = self._run_tests(mt, cmd)
                     if self._judge(mr, self.known, unparsable=True):
                         (equivalent if m.fingerprint in self.equivalent else survivors).append(m)
                     elif _build_failed(mr, cmd):
@@ -1181,7 +1325,7 @@ class Orchestrator:
                                 + mutant_diffs(scratch, survivors)
                                 + "\nNext step: " + hold_action("HOLD - mutation gate")["next_step"])
                     it.to("RETRY", f"{len(survivors)} of {len(muts)} mutants survived"); continue
-                shutil.rmtree(tree); shutil.copytree(scratch, tree)
+                shutil.rmtree(tree); copy_tree(scratch, tree)
             judged = len(muts) - len(equivalent)
             it.to("MUTANTS_KILLED", f"{judged}/{judged} killed, {len(equivalent)} marked equivalent")
             ops = {}

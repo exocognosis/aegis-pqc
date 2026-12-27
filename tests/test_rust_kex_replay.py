@@ -36,7 +36,7 @@ def _after(tmp_path, edit=None):
     return out
 
 
-def _run(tmp_path, edit=None, drop_test=None):
+def _run(tmp_path, edit=None, drop_test=None, **options):
     before = FIX / "before"
     w = _items(before)["custody/src"]
     diff, touches = make_diff(str(before), str(_after(tmp_path, edit)))
@@ -52,7 +52,7 @@ def _run(tmp_path, edit=None, drop_test=None):
           "touched_files": touches, "new_dependencies": []}
     port = RecordedPort([json.dumps(x) for x in (patch, tests, pr)])
     o = Orchestrator(port, SandboxRunner(backend="none", limits=SandboxLimits(timeout_s=600)),
-                     Budgets(patch_attempts=1, test_attempts=1), allow_unsandboxed=True)
+                     Budgets(patch_attempts=1, test_attempts=1), allow_unsandboxed=True, **options)
     record = o.run(str(before), str(tmp_path / "out"))
     return {i["directory"]: i for i in record["items"]}, tmp_path / "out"
 
@@ -89,3 +89,17 @@ def test_tests_that_ignore_the_binding_do_not_pass_the_mutation_gate(tmp_path):
     it = _run(tmp_path, drop_test="hybrid_binding.rs")[0]["custody/src"]
     assert it["verdict"].startswith("HOLD - mutation"), it["verdict"]
     assert {"ml_kem_pk", "ml_kem_ct"} <= set(re.findall(r"drop `(\w+)` from `h.update", json.dumps(it["survivors"])))
+
+
+@needs_cargo
+def test_a_crate_the_patch_changes_cannot_be_left_out_of_the_tests(tmp_path):
+    it = _run(tmp_path, test_exclude=["service"])[0]["custody/src"]
+    assert it["verdict"].startswith("HOLD") and "--test-exclude names service, which the patch changes" in it["verdict"]
+
+
+@needs_cargo
+def test_a_skipped_test_in_a_crate_the_patch_changes_is_named_in_the_record(tmp_path):
+    it = _run(tmp_path, test_skip=["the_root_key_arrives"])[0]["custody/src"]
+    assert it["verdict"].startswith("SHIP"), it["verdict"]
+    notes = [t["note"] for t in it["transitions"] if t["state"] == "CHANGED_CRATE_TESTS_SKIPPED"]
+    assert notes == ["left out by --test-skip in crates the patch changes: the_root_key_arrives"]

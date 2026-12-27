@@ -80,6 +80,7 @@ def _user() -> list[str]:
 
 
 GO_EXEC_TMP = "/goexec"
+RUST_EXEC_TMP = "/rsexec"
 BUILD_MOUNT = "/aegis-build"  # build output of a run that rebuilds one tree many times (SandboxRunner.build_volume)
 
 
@@ -106,7 +107,11 @@ def docker_argv(tree: str, image: str, cmd: list[str], limits: SandboxLimits, na
     if cargo_vendor or cargo_home:  # cargo_home: cargo's own filled cache instead of a vendored directory
         argv += [*(["-v", f"{os.path.abspath(cargo_home)}:/deps/cargo:ro", "-e", "CARGO_HOME=/deps/cargo"] if cargo_home else
                    ["-v", f"{os.path.abspath(cargo_vendor)}:/deps/vendor:ro", "-e", "CARGO_HOME=/tmp/cargo-home"]),
-                 "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never"]
+                 "-e", "CARGO_NET_OFFLINE=true", "-e", "CARGO_TERM_COLOR=never",
+                 # No debug info and no incremental state: a fraction of the disk and link time, the same tests.
+                 "-e", "CARGO_PROFILE_DEV_DEBUG=0", "-e", "CARGO_INCREMENTAL=0",
+                 # rustdoc links and runs each doc test in TMPDIR, and /tmp is noexec: same exec tmpfs as Go's below.
+                 "--tmpfs", f"{RUST_EXEC_TMP}:rw,nosuid,exec,size={limits.tmp_size}", "-e", f"TMPDIR={RUST_EXEC_TMP}"]
     if go_modcache:
         from .deps import GoModules, go_offline_env
         goenv = go_offline_env(GoModules.CACHE_MOUNT, "/tmp")

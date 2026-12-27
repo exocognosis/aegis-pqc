@@ -126,6 +126,29 @@ def _enabled(table: dict, spec: dict) -> set:
     return out
 
 
+def feature_gates(crate: Crate, dep: str) -> list[str]:
+    """The crate features that name an optional dependency; [] when it is always built (or only has its implicit one)."""
+    raw = (crate.manifest.get("dependencies") or {}).get(dep)
+    if not (isinstance(raw, dict) and raw.get("optional") is True):
+        return []
+    return sorted(f for f, on in (crate.manifest.get("features") or {}).items()
+                  if any(x in (dep, f"dep:{dep}") or x.startswith(dep + "/") for x in on))
+
+
+def check_features(crate: Crate, features, dep: str | None, flag: str) -> None:
+    """TlsHold for a feature the crate does not have, or when `dep` is behind features that are all off."""
+    table = crate.manifest.get("features") or {}
+    optional = {k for k, v in (crate.manifest.get("dependencies") or {}).items()
+                if isinstance(v, dict) and v.get("optional") is True}
+    for f in features:
+        if f not in table and f not in optional:
+            raise TlsHold(f"{crate.name} has no feature {f}")
+    gates = feature_gates(crate, dep) if dep else []
+    if gates and not set(gates) & _enabled(table, {"features": list(features)}):
+        raise TlsHold(f"{dep} is only built with one of the features {', '.join(gates)}, and none of them is on by "
+                      f"default: choose with {flag}")
+
+
 # ------------------------------------------------------------------ sources
 
 def _sources(root: str, crate: Crate) -> dict:
@@ -231,6 +254,20 @@ def _checked(before: str, after: str, header: tuple, expected: dict) -> str:
     return after
 
 
+def _extend_feature(text: str, feature: str, more: list) -> str:
+    """Append entries to one array of [features], keeping its layout."""
+    a, b = _entry_span(text, "[features]", feature)
+    old = text[a:b]
+    m = re.search(r"\[(.*?)(,?)(\s*)\]", old, re.S)
+    if not m or not m.group(1).strip():
+        raise TlsHold(f"feature {feature} has no list to extend")
+    indent = re.search(r"\n([ \t]*)\S[^\n]*$", m.group(1))
+    sep = f",\n{indent.group(1)}" if indent else ", "
+    new = old[:m.end(1)] + "".join(f'{sep}"{x}"' for x in more) + m.group(2) + old[m.start(3):]
+    return _checked(text, text[:a] + new + text[b:], ("features",),
+                    {feature: [*next(iter(tomllib.loads(old).values())), *more]})
+
+
 def prefer(root: str, crate: Crate, vendor_dir: str) -> Edit:
     spec = spec_of(crate, "rustls")
     if spec is None:
@@ -330,8 +367,11 @@ def _reroute(rel: str, text: str) -> tuple[str, int]:
     return raw.decode(), sum(1 for e in edits if b"hybrid_tls::connect_async" in e[2])
 
 
-def _declare_module(text: str) -> str:
-    """Add `mod hybrid_tls;` to a crate root, in a group of its own."""
+def _declare_module(text: str, gates=()) -> str:
+    """Add `mod hybrid_tls;` to a crate root, in a group of its own, behind the features that build its dependencies."""
+    conds = [f'feature = "{g}"' for g in gates]
+    decl = ((f"#[cfg({conds[0]})]\n" if len(conds) == 1 else f"#[cfg(any({', '.join(conds)}))]\n") if conds else "").encode()
+    decl += b"mod hybrid_tls;"
     root = _parse(text)
     kids = [c for c in root.children if c.type not in ("line_comment", "block_comment")]
     if any(c.type == "mod_item" and b"hybrid_tls" in c.text.split(b"{")[0] for c in kids):
@@ -341,12 +381,12 @@ def _declare_module(text: str) -> str:
     raw = text.encode()
     if mods or uses:
         at = (mods or uses)[-1].end_byte
-        return (raw[:at] + b"\n\nmod hybrid_tls;" + raw[at:]).decode()
+        return (raw[:at] + b"\n\n" + decl + raw[at:]).decode()
     inner = [c for c in root.children if c.type == "inner_attribute_item" or c.text.startswith((b"//!", b"/*!"))]
     at = inner[-1].end_byte if inner else 0
     while 0 < at < len(raw) and raw[at - 1:at] != b"\n":
         at += 1
-    return (raw[:at] + (b"\n" if at else b"") + b"mod hybrid_tls;\n" + (b"" if raw[at:at + 1] == b"\n" else b"\n")
+    return (raw[:at] + (b"\n" if at else b"") + decl + b"\n" + (b"" if raw[at:at + 1] == b"\n" else b"\n")
             + raw[at:]).decode()
 
 
@@ -403,10 +443,15 @@ def websocket(root: str, crate: Crate, version: str) -> Edit:
              else raw["version"], "features": [WS_ROOTS, *keep]}
     before = _read(root, crate.manifest_path)
     a, b = _entry_span(before, "[dependencies]", "tokio-tungstenite")
-    added = {"tokio-tungstenite": entry, **NEW_DEPS}
+    gates = feature_gates(crate, "tokio-tungstenite")  # an optional client stays optional, with all it needs
+    new = {k: {**v, "optional": True} for k, v in NEW_DEPS.items()} if gates else NEW_DEPS
+    added = {"tokio-tungstenite": entry, **new}
     text = "".join(_render(k, v) for k, v in added.items())
-    files[crate.manifest_path] = _checked(before, before[:a] + text + before[b:], ("dependencies",),
-                                          {k: v["version"] if set(v) == {"version"} else v for k, v in added.items()})
+    after = _checked(before, before[:a] + text + before[b:], ("dependencies",),
+                     {k: v["version"] if set(v) == {"version"} else v for k, v in added.items()})
+    for g in gates:
+        after = _extend_feature(after, g, [f"dep:{k}" for k in NEW_DEPS])
+    files[crate.manifest_path] = after
 
     muts = []
     def add(op, path, source, what):
@@ -422,10 +467,10 @@ def websocket(root: str, crate: Crate, version: str) -> Edit:
             parts = files[rel].split(new)
             add("call-site-reverted", rel, new.join(parts[:i + 1]) + "tokio_tungstenite::connect_async" + new.join(parts[i + 1:]),
                 f"call site {i + 1} in {rel} uses tokio_tungstenite's own connector")
-    files[top] = _declare_module(files.get(top, sources[top]))
+    files[top] = _declare_module(files.get(top, sources[top]), gates)
     for i, m in enumerate(muts):  # a mutant of the crate root must keep the module declaration
         if m.path == top:
-            muts[i] = Mutant(m.id, m.operator, m.path, m.line, _declare_module(m.source), m.description)
+            muts[i] = Mutant(m.id, m.operator, m.path, m.line, _declare_module(m.source, gates), m.description)
     return Edit(WEBSOCKET, files, muts, tuple(sites))
 
 
@@ -439,4 +484,4 @@ def pick(root: str, crate: Crate) -> str:
 
 
 __all__ = ["PREFER", "WEBSOCKET", "TlsHold", "Crate", "Edit", "find_crate", "pick", "prefer", "websocket",
-           "websocket_versions", "default_driver", "ManifestError"]
+           "websocket_versions", "default_driver", "feature_gates", "check_features", "ManifestError"]

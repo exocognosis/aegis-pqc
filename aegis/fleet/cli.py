@@ -287,7 +287,7 @@ def _next(a, argv):
         _out(f"pr {r['url']}: {r.get('state') or 'error: ' + r['error']}")
         failed |= "error" in r
     dry = not a.execute
-    sandbox = SandboxRunner(backend=a.sandbox, image=a.image)
+    sandbox = SandboxRunner(backend=a.sandbox, image=a.image, limits=aegis_cli._limits(a))
     budgets = Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts)
     orch_opts = {"allow_unsandboxed": a.allow_unsandboxed, **aegis_cli._deps_opts(a)}
     cap = a.max_repos if a.max_repos is not None else fleet.defaults.get("max_repos_per_run", 5)

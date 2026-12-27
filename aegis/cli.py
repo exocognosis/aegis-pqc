@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 
 from .attest import bundle
@@ -59,7 +60,7 @@ def main(argv=None):
     if argv and argv[0] in COMMANDS:
         return _resolve(COMMANDS[argv[0]])(argv[1:])
     if not argv or argv[0] not in ("scan",):
-        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence] [--policy nist-default|cnsa-2.0]\n  python -m aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE]\n  python -m aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis tls-hybrid <repo> --out <dir> (--package CRATE | --go-package ./PATH) [--project DIR] [--driver FILE]   (docs/TLS-HYBRID.md)\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
+        print("Usage:\n  python -m aegis scan <repo> [--out dir] [--suppressions FILE] [--baseline FILE] [--write-baseline FILE] [--mode-equivalence] [--policy nist-default|cnsa-2.0]\n  python -m aegis plan <repo> [--policy nist-default|cnsa-2.0] [--out FILE]\n  python -m aegis cbom <repo> [--policy nist-default|cnsa-2.0] [--out FILE] [--name NAME]\n  python -m aegis migrate <py-ed25519-service> [out-dir]\n  python -m aegis migrate-rs <rs-ed25519-service> [out-dir]\n  python -m aegis keygen [bundle|anchor|operator|all|--show]\n  python -m aegis setup <repo>   (bundle key if none, sandbox image for the repo; run once)\n  python -m aegis remediate <repo> --out <dir> [--provider NAME (docs/INFERENCE.md) [--base-url URL] [--api-key-env VAR]] [--agent-loop [--tool-mode native|json] [--max-turns N] [--max-tool-calls N] [--token-ceiling N]] [--agent-transcript FILE] [--scope FILE] [--scope-override REASON] [--answers DIR] [--no-tls] [--tls-driver CRATE=FILE] [--tls-features CRATE=NAME]\n  python -m aegis supervisor <repo> --out <dir> [--once | --interval S] [--max-attempts N] [--dry-run] [-- <remediate options>]\n  python -m aegis preflight <repo> --out <dir> [--sandbox/--image/dependency options]\n  python -m aegis tls-hybrid <repo> --out <dir> (--package CRATE | --go-package ./PATH) [--project DIR] [--driver FILE] [--features NAME]   (one crate; `remediate` runs this step itself; docs/TLS-HYBRID.md)\n  python -m aegis qualify --out <dir> [--fixtures DIR] [--repo PATH] [provider options]\n  python -m aegis verify-bundle <attestation-bundle.json> --trust <fingerprint> [--max-baseline-failures N]\n  python -m aegis reanchor <file> [--tsa URL] | reanchor verify <anchor.json> <file> --trust <ml-fp> --trust <slh-fp> [--tsa-trust <sha256>] [--anchored-not-after <ISO-8601>] [--require-tsa]")
         return 2
     root=argv[1] if len(argv)>1 else "."
     out="reports"
@@ -481,6 +482,29 @@ def _provider_choices():
     return ["anthropic","bedrock","vertex","foundry","anthropic-compat","openai-compat",*PROVIDER_PRESETS]
 
 
+def _size(text):
+    import argparse
+    if not re.fullmatch(r"[1-9]\d{0,5}[mg]", text):
+        raise argparse.ArgumentTypeError(f"expected a size such as 512m or 4g, got {text!r}")
+    return text
+
+
+def _seconds(text):
+    import argparse
+    if not re.fullmatch(r"[1-9]\d{0,5}", text):
+        raise argparse.ArgumentTypeError(f"expected a number of seconds, got {text!r}")
+    return int(text)
+
+
+def _limits(a):
+    """The sandbox's resource limits: the defaults, with what the operator raised."""
+    from dataclasses import replace
+
+    from .sandbox import SandboxLimits
+    given = {"tmp_size": a.sandbox_tmp, "memory": a.sandbox_memory, "timeout_s": a.sandbox_timeout}
+    return replace(SandboxLimits(), **{k: v for k, v in given.items() if v})
+
+
 def _provider_args(ap):
     ap.add_argument("--provider", default="anthropic", choices=_provider_choices(),
                     help="a Claude platform, a named endpoint (hosted or local), or any endpoint speaking the "
@@ -492,6 +516,17 @@ def _provider_args(ap):
                     "the named endpoint's, AEGIS_OPENAI_COMPAT_API_KEY or AEGIS_ANTHROPIC_COMPAT_API_KEY). Keys are "
                     "never passed as flags")
     ap.add_argument("--sandbox", default="docker", choices=["docker","none"])
+    ap.add_argument("--allow-git-host", action="append", default=[], metavar="HOST",
+                    help="accept Rust git dependencies from HOST when Cargo.lock pins them to a full commit (repeatable)")
+    ap.add_argument("--test-exclude", action="append", default=[], metavar="CRATE", type=_crate,
+                    help="leave CRATE out of a Rust workspace's tests, for one that cannot build offline; refused for a "
+                         "crate a work item changes, and recorded in the signed test command (repeatable)")
+    ap.add_argument("--test-skip", action="append", default=[], metavar="TEST", type=_test_name,
+                    help="leave out one Go or Rust test by its exact name (Rust: with its module path, module::test), for one the "
+                         "sandbox cannot run (network, raw sockets, Docker, a TPM); refused for a test in a work item's own package, and recorded in the signed test command (repeatable)")
+    ap.add_argument("--sandbox-tmp", type=_size, metavar="SIZE", help="temporary space for builds and tests (default 512m; it counts as memory)")
+    ap.add_argument("--sandbox-memory", type=_size, metavar="SIZE", help="memory limit (default 2g)")
+    ap.add_argument("--sandbox-timeout", type=_seconds, metavar="SECONDS", help="limit for one test run (default 600)")
     ap.add_argument("--image", default=None, help="sandbox image (default: $AEGIS_SANDBOX_IMAGE or the signed ghcr.io image for this version)")
     ap.add_argument("--allow-unsandboxed", action="store_true")
     ap.add_argument("--index-url", default=None, help="package index for the dependency-resolve phase (operator-set; "
@@ -599,7 +634,7 @@ def _make_base_port(a):
     try:
         import anthropic  # noqa: F401
     except ImportError:
-        raise SystemExit(f"--provider {a.provider} needs the Anthropic SDK: pip install 'aegis-pqc[agents]'") from None
+        raise _MissingSDK(f"--provider {a.provider} needs the Anthropic SDK: pip install 'aegis-pqc[agents]'") from None
     from .inference.adapters import AnthropicPort
     kw={}
     if a.provider=="bedrock" and a.region: kw["aws_region"]=a.region
@@ -612,12 +647,75 @@ def _make_base_port(a):
         _usage_error(f"--base-url: {e}")
 
 
+def _crate(value):
+    import argparse
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", value): raise argparse.ArgumentTypeError(f"not a crate name: {value!r}")
+    return value
+
+
+def _test_name(value):
+    import argparse
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*", value):
+        raise argparse.ArgumentTypeError(f"not a Go or Rust test name: {value!r}")
+    return value
+
+
 def _deps_opts(a):
     from .deps import DEFAULT_INDEX
     return {"deps_cache": a.deps_cache, "index_url": a.index_url or DEFAULT_INDEX, "resolve_deps": not a.no_resolve_deps,
             "require_locked": a.require_locked_deps,
             "deps_max_resolve_bytes": int(a.deps_max_resolve_gib * 1024 ** 3),
-            "deps_cache_max_bytes": int(a.deps_cache_max_gib * 1024 ** 3), "egress_hosts": a.egress_host}
+            "deps_cache_max_bytes": int(a.deps_cache_max_gib * 1024 ** 3), "egress_hosts": a.egress_host,
+            "git_hosts": tuple(getattr(a, "allow_git_host", ())), "test_exclude": tuple(getattr(a, "test_exclude", ())),
+            "test_skip": tuple(getattr(a, "test_skip", ()))}
+
+
+class _MissingSDK(SystemExit):
+    """The model SDK is not installed. Fatal only when a work item needs the model."""
+
+
+def _tls_args(ap):
+    ap.add_argument("--no-tls", action="store_true", help="leave out the Rust TLS step (docs/TLS-HYBRID.md)")
+    ap.add_argument("--tls-driver", action="append", default=[], metavar="CRATE=FILE",
+                    help="a file with `fn drive(port: u16)` that makes CRATE open wss://localhost:<port> (repeatable)")
+    ap.add_argument("--tls-features", action="append", default=[], metavar="CRATE=NAME[,NAME]",
+                    help="cargo features to turn on for CRATE's TLS client, beside the default ones (repeatable)")
+    ap.add_argument("--tls-test-skip", action="append", default=[], metavar="CRATE=TEST[,TEST]",
+                    help="leave out tests of CRATE by exact name in the TLS step, for ones the sandbox cannot run (a TPM, a "
+                         "live network); the signed record names them (repeatable)")
+
+
+def _tls_step(a, only=None):
+    """The TLS step for remediate and preflight, or None (--no-tls, or a rerun of single work items)."""
+    pairs={}
+    for flag, given in (("--tls-driver", a.tls_driver), ("--tls-features", a.tls_features), ("--tls-test-skip", a.tls_test_skip)):
+        for x in given:
+            name, _, value = x.partition("=")
+            if not (name and value): _usage_error(f"{flag}: expected CRATE=VALUE, got {x!r}")
+            had=pairs.setdefault(flag, {})
+            had[name]=had[name]+","+value if flag=="--tls-test-skip" and name in had else value
+    skips={k: tuple(sorted(set(v.split(",")))) for k, v in pairs.get("--tls-test-skip", {}).items()}
+    for t in (t for v in skips.values() for t in v):
+        if not re.fullmatch(r"[A-Za-z_]\w*(::\w+)*", t): _usage_error(f"--tls-test-skip: not a Rust test name: {t!r}")
+    drivers={}
+    for name, path in pairs.get("--tls-driver", {}).items():
+        try:
+            with open(path, encoding="utf-8") as f: drivers[name]=f.read()
+        except (OSError, UnicodeDecodeError) as e: _usage_error(f"--tls-driver: cannot read {path} ({type(e).__name__})")
+    if a.no_tls or only: return None
+    from .remediate import tls_step
+    return tls_step.TlsStep(tls_step.docker_runner(a.sandbox), drivers,
+                            {k: tuple(f for f in v.split(",") if f) for k, v in pairs.get("--tls-features", {}).items()},
+                            policy=a.policy, git_hosts=a.allow_git_host, extra_hosts=a.egress_host, skip_tests=skips)
+
+
+def _print_tls(rows, out=None):
+    for r in rows or []:
+        print(f"TLS  {r['package'] or r['directory'] or '.'}  {r['pattern'] or '-'}  {r['verdict']}")
+        ks=r.get("key_share") or {}
+        if ks: print("  ClientHello key shares: " + " -> ".join(str(ks[k]) for k in ("original", "patched") if k in ks))
+        if r.get("also_covers"): print(f"  same manifest line as {', '.join(r['also_covers'])} (their ClientHello is not measured)")
+        if out and r.get("patch"): print(f"  patch: {out}/{r['patch']}")
 
 
 def _verify_run_cmd(argv):
@@ -642,6 +740,8 @@ def _verify_run_cmd(argv):
     if ok:
         for it in rec.get("items", []):
             print(f"  {it.get('id')}  {it.get('verdict')}")
+        for t in rec.get("tls", []):
+            print(f"  TLS {t.get('package')}  {t.get('verdict')}")
     return 0 if ok else 1
 
 
@@ -679,11 +779,13 @@ def remediate_cmd(argv):
     ap.add_argument("--only", action="append", metavar="WORK_ITEM",
                     help="run only this work item (repeatable); others are listed as not requested. "
                          "Used by `aegis supervisor` to rerun a held item")
+    _tls_args(ap)
     ap.add_argument("--escalate-issues", metavar="OWNER/REPO",
                     help="opt-in: open one GitHub issue (via gh) per HOLD work item and kind on OWNER/REPO, never "
-                         "duplicated across runs. Off by default; every HOLD is always written to "
+                         "duplicated across runs. Off by default; every work item HOLD is always written to "
                          "<out>/escalations.jsonl")
     a=ap.parse_args(argv)
+    tls=_tls_step(a, a.only)
     from . import policy_profile
     try: a.security_level=policy_profile.resolve_level(a.policy, a.security_level)
     except ValueError as e: print(e); return 2
@@ -704,16 +806,19 @@ def remediate_cmd(argv):
             print(f"--answers: not a directory: {a.answers}"); return 2
         port=AnswerBookPort(a.answers, model=a.answers_model)
     else:
-        port=_make_port(a)
-    runner=SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo))
-    ready=None
+        try: port, no_model=_make_port(a), None
+        except _MissingSDK as e:
+            if tls is None or not tls.plan(a.repo): raise
+            port, no_model=None, e  # the TLS step may be all there is to do, and it calls no model
+    runner=SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo), limits=_limits(a))
+    ready=held=None
     if not a.answers:
         # Zero-token preflight before any model call: the model is only called if at least one item can ship.
         # Replays (--answers) skip it so their numbered calls stay byte-identical.
         pre=Orchestrator(None, runner, Budgets(), allow_unsandboxed=a.allow_unsandboxed, scope=sc,
                          scope_override=a.scope_override,
                          rollout=a.rollout, max_baseline_failures=a.max_baseline_failures,
-                         security_level=a.security_level, crypto_provider=a.crypto_provider, policy=a.policy,
+                         security_level=a.security_level, crypto_provider=a.crypto_provider, policy=a.policy, tls=tls,
                          **_deps_opts(a)).preflight(a.repo, os.path.join(a.out, "preflight"))
         ready=[i for i in (pre.get("ready") or []) if not a.only or i in a.only]
         if not ready:
@@ -722,19 +827,26 @@ def remediate_cmd(argv):
             if not (pre.get("signer") or {}).get("ready", True):
                 print(f"no bundle signing key: run `aegis setup {a.repo}` (creates it once, never overwrites)")
             print(f"Preflight: no item is READY, so no model was called. Report: {a.out}/preflight/preflight.json")
-            return 1
-        print(f"Preflight: {len(ready)} READY item(s): {', '.join(ready)}")
+            if not pre.get("tls"):
+                return 1
+            port, ready = None, None  # the TLS step is all that is left; it calls no model
+            held={r["id"]: r["verdict"] for r in pre.get("items") or []}
+        else:
+            print(f"Preflight: {len(ready)} READY item(s): {', '.join(ready)}")
+            if no_model: raise no_model
     o=Orchestrator(port, runner,
                    Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts),
                    allow_unsandboxed=a.allow_unsandboxed, scope=sc, scope_override=a.scope_override, rollout=a.rollout,
                    rule_first=not a.no_rule_first and not getattr(a, "answers", None),
                    max_baseline_failures=a.max_baseline_failures, security_level=a.security_level,
-                   crypto_provider=a.crypto_provider, policy=a.policy, **_deps_opts(a))
+                   crypto_provider=a.crypto_provider, policy=a.policy, tls=tls, **_deps_opts(a))
     if a.escalate_issues:
         from .fleet.forge import GhCliForge
         o.escalation_forge, o.escalation_repo = GhCliForge(), a.escalate_issues
     print(f"Scope: {sc.id}@{sc.version} sha3={sc.sha3}" + (f"  OVERRIDE: {a.scope_override}" if a.scope_override else ""))
-    if ready is not None:
+    if held is not None:
+        rec=o.run(a.repo, a.out, held=held)
+    elif ready is not None:
         rec=o.run(a.repo, a.out, only=set(ready))
     else:
         rec=o.run(a.repo, a.out, only=set(a.only)) if a.only else o.run(a.repo, a.out)
@@ -744,6 +856,7 @@ def remediate_cmd(argv):
         if it.get("baseline_tolerated"):
             from .remediate.orchestrator import tolerated_note
             print("  " + tolerated_note(it["baseline_tolerated"]))
+    _print_tls(rec.get("tls"), a.out)
     print(f"Run record: {a.out}/remediation-run.json ({(rec.get('signature') or {}).get('status', 'UNSIGNED')})"
           f"  |  patched tree: {a.out}/tree")
     esc=getattr(o, "last_escalation", None) or {}
@@ -756,7 +869,9 @@ def remediate_cmd(argv):
         from .inference.adapters.answer_book import pending
         left=pending(a.answers)
         print(f"Answer book: {len(left)} request(s) awaiting an answer" + "".join(f"\n  {p}" for p in left))
-    return 0 if rec["items"] and all(it["verdict"]=="SHIP" for it in rec["items"]) else 1
+    done=[it["verdict"]=="SHIP" for it in rec["items"]]
+    done+=[t["verdict"]=="SHIP" or t["verdict"].startswith("ALREADY-HYBRID") for t in rec.get("tls", [])]
+    return 0 if done and all(done) else 1
 
 
 def setup_cmd(argv):
@@ -806,14 +921,15 @@ def setup_cmd(argv):
 def preflight_cmd(argv):
     """aegis preflight <repo> --out <dir>: the checks `aegis remediate` makes before any model call (bundle signer,
     eligibility, dependency resolution with the sandbox Python check, baseline tests), with no model call. Exit 0 when
-    at least one work item is READY, 1 otherwise."""
+    at least one work item or TLS crate is READY, 1 otherwise."""
     import argparse
     ap=argparse.ArgumentParser(prog="aegis preflight")
     ap.add_argument("repo"); ap.add_argument("--out", required=True); _provider_args(ap)
     ap.add_argument("--scope", help="pilot scope file (default: the bundled aegis/scope/pilot-v7.json)")
     ap.add_argument("--rollout", choices=["staged", "cutover"]); _policy_arg(ap)
-    ap.add_argument("--scope-override", metavar="REASON")
+    ap.add_argument("--scope-override", metavar="REASON"); _tls_args(ap)
     a=ap.parse_args(argv)
+    tls=_tls_step(a)
     from . import scope as scopes
     from .remediate.orchestrator import Orchestrator
     from .sandbox import SandboxRunner
@@ -821,9 +937,9 @@ def preflight_cmd(argv):
         sc=scopes.load(a.scope)
     except scopes.ScopeError as e:
         print(f"invalid scope: {e}"); return 2
-    o=Orchestrator(None, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo)), allow_unsandboxed=a.allow_unsandboxed,
+    o=Orchestrator(None, SandboxRunner(backend=a.sandbox, image=a.image or _si_image_for(a.repo), limits=_limits(a)), allow_unsandboxed=a.allow_unsandboxed,
                    scope=sc, scope_override=a.scope_override, rollout=a.rollout, policy=a.policy,
-                   max_baseline_failures=a.max_baseline_failures, **_deps_opts(a))
+                   max_baseline_failures=a.max_baseline_failures, tls=tls, **_deps_opts(a))
     rep=o.preflight(a.repo, a.out)
     print(f"Signer: {'ready' if rep['signer']['ready'] else 'NOT READY: ' + rep['signer'].get('hint', '')}")
     print(f"Dependencies: {rep['dependencies'].get('status')}  |  baseline tests pass: {rep['baseline_tests_pass']}")
@@ -831,8 +947,9 @@ def preflight_cmd(argv):
         print(f"{it['id']}  {it['policy']}  {it['directory'] or '.'}  {it['verdict']}")
         if it.get("next_step"):
             print(f"  {it['action']}: {it['next_step']}")
+    _print_tls(rep.get("tls"))
     print(f"Preflight report: {a.out}/preflight.json (no model was called)")
-    return 0 if rep["ready"] else 1
+    return 0 if rep["ready"] or any(t["verdict"]=="READY" for t in rep.get("tls", [])) else 1
 
 
 def qualify_cmd(argv):
@@ -860,7 +977,7 @@ def qualify_cmd(argv):
         port_for=lambda name: AnswerBookPort(os.path.join(a.answers, name), model=a.answers_model)
     else:
         port_for=lambda _name: _make_port(a)
-    rep=qualify(port_for, targets, a.out, SandboxRunner(backend=a.sandbox, image=a.image),
+    rep=qualify(port_for, targets, a.out, SandboxRunner(backend=a.sandbox, image=a.image, limits=_limits(a)),
                 Budgets(patch_attempts=a.attempts, test_attempts=a.test_attempts), allow_unsandboxed=a.allow_unsandboxed,
                 max_baseline_failures=a.max_baseline_failures, **_deps_opts(a))
     print(summary(rep)); print(f"Report: {a.out}/qualification-report.json")

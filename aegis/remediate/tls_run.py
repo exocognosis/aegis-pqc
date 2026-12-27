@@ -60,8 +60,12 @@ def _tail(r, n: int = 1500) -> str:
 
 
 class TlsRun:
-    def __init__(self, runner, scope=None, git_hosts=(), extra_hosts=(), log=lambda s: None):
+    def __init__(self, runner, scope=None, git_hosts=(), extra_hosts=(), log=lambda s: None,
+                 driver_flag="--driver FILE", features_flag="--features NAME", skip_tests=()):
+        """skip_tests: exact names of the crate's own tests the sandbox cannot run (say, a TPM); never the TLS test."""
+        self.skip_tests = tuple(sorted(skip_tests))
         self.runner, self.log = runner, log
+        self.driver_flag, self.features_flag, self.features = driver_flag, features_flag, ()  # flags: HOLD texts only
         self.scope = scope or scopes.load(scopes.RUST_TLS_SCOPE)
         self.git_hosts, self.extra_hosts = tuple(git_hosts), tuple(extra_hosts)
         self.clock = 0.0
@@ -117,10 +121,14 @@ class TlsRun:
             os.utime(p, (self.clock, self.clock))
 
     # -------------------------------------------------------------- Rust
+    def _own_tests(self):
+        return ("--", *(x for t in self.skip_tests for x in ("--skip", t)), "--exact") if self.skip_tests else ()
+
     def _cargo(self, *args, deps=None, sub="test"):
         # --config goes before the subcommand: after it, cargo would drop the offline source settings given there.
+        chosen = self.features if "--no-default-features" not in args else ()
         cmd = ["cargo", "--config", "profile.dev.debug=0", "--config", 'profile.dev.strip="debuginfo"',
-               sub, "--locked", "-p", self.crate.name,
+               sub, "--locked", "-p", self.crate.name, *(["--features", ",".join(chosen)] if chosen else []),
                *(["--target-dir", BUILD_MOUNT] if self.volume else []), *args]
         self.commands.add(" ".join(cmd))
         # No incremental files, so a large tree fits the disk. Each doc test links its own program (1.5 GB of memory for a
@@ -151,8 +159,10 @@ class TlsRun:
                 "no-hello"), seen
 
     def run(self, repo: str, out: str, package: str, project: str = "", driver: str | None = None,
-            pattern: str | None = None) -> dict:
+            pattern: str | None = None, features=()) -> dict:
+        """features: cargo features to turn on, beside the default ones, in every build and test of the crate."""
         self._start(repo, out)
+        self.features = tuple(features)
         self.item.update(policy=TLS_POLICY.id, package=package, project=project)
         self.deps, self.vendors, self.commands, kept = None, [], set(), None
         try:
@@ -221,45 +231,61 @@ class TlsRun:
             tls_rust.websocket(self.tree, self.crate, tls_rust.websocket_versions(self.tree, self.crate)[0])
         return pattern, w, inv, e
 
-    def _run(self, package, project, driver, pattern):
-        self.written, self.commands = {}, set()
-        self.crate = tls_rust.find_crate(self.tree, project, package)
-        self.item.update(directory=self.crate.directory, id="", files=[])
+    def ready(self, tree: str, crate, driver=None, pattern=None, features=()):
+        """(plan or None, why there is none, driver): every check that needs no build. TlsHold when one fails. A plan may
+        be missing with a driver given: the ClientHello can still show that the crate is hybrid already."""
+        self.tree, self.crate, self.features = tree, crate, tuple(features)
         if (self.crate.manifest.get("package") or {}).get("autotests") is False:
             raise TlsHold("the crate turns off automatic integration tests, which the ClientHello test needs")
         lib = (self.crate.manifest.get("lib") or {}).get("path", "src/lib.rs")
         if not os.path.exists(os.path.join(self.tree, self.crate.directory, lib)):
             raise TlsHold("the package has no library target, so an integration test cannot make it open a connection")
-        given = driver is not None
         driver = driver or tls_rust.default_driver(self.tree, self.crate)
         try:
             planned, why = self._plan(pattern), None
         except TlsHold as e:
             planned, why = None, str(e)
+        dep = {tls_rust.PREFER: "rustls", tls_rust.WEBSOCKET: "tokio-tungstenite"}.get(planned[0] if planned else pattern)
+        tls_rust.check_features(self.crate, self.features, dep, self.features_flag)
         if driver is None:
             raise TlsHold(why or "a driver is needed: a file with `fn drive(port: u16)` that makes the crate open "
-                          "wss://localhost:<port> through its public API (--driver)")
+                          f"wss://localhost:<port> through its public API ({self.driver_flag})")
         if not re.search(r"^(?:pub )?fn drive\(port: u16\)", driver, re.M):
             raise TlsHold("the driver must define `fn drive(port: u16)`")
         if peek := _PEEKING.search(driver):
             raise TlsHold(f"the driver may only use the crate's API, not read its source ({peek.group(0)})")
+        return planned, why, driver
+
+    def _run(self, package, project, driver, pattern):
+        self.written, self.commands = {}, set()
+        crate = tls_rust.find_crate(self.tree, project, package)
+        self.item.update(directory=crate.directory, id="", files=[])
+        given = driver is not None
+        planned, why, driver = self.ready(self.tree, crate, driver, pattern, self.features)
         self.log("vendoring crates")
         self.deps = self._vendor()
         self._toolchain("rustc", "--version")
         self._to("DEPENDENCIES", f"{len(self.deps.crates)} crates, {len(self.deps.git_sources)} git sources")
-        r = self._cargo()
+        r = self._cargo(*self._own_tests())
         if not r.passed:
             raise TlsHold("the crate's own tests do not pass in the sandbox before any change:\n" + _tail(r))
         self._to("BASELINE_TESTS_PASS")
         test_rel = tls_rust._join(self.crate.directory, "tests", tpl.HARNESS_NAME + ".rs")
         if os.path.exists(os.path.join(self.tree, test_rel)):
             raise TlsHold(f"{test_rel} already exists")
-        test_text = tpl.HARNESS + driver.rstrip("\n") + "\n"
+        # The driver uses an API these features build, so without them the shipped test must be skipped, not broken.
+        on = [f'feature = "{f}"' for f in self.features]
+        only = (f"#![cfg({on[0]})]\n" if len(on) == 1 else f"#![cfg(all({', '.join(on)}))]\n") if on else ""
+        test_text = only + tpl.HARNESS + driver.rstrip("\n") + "\n"
         self._write({test_rel: test_text})
         outcome, before = self._probe()
         shakes = {"original": before, "driver": "operator" if given else "aegis: rustls default provider",
                   "driver_sha3": _sha3(driver),
                   "test_sha3": _sha3(test_text)}
+        if self.features:
+            shakes["cargo_features"] = list(self.features)
+        if self.skip_tests:
+            shakes["tests_skipped"] = list(self.skip_tests)
         self.item["handshake"] = shakes
         if outcome == "hybrid":
             self._to(ALREADY, f"key shares {before['key_share']}")
@@ -279,7 +305,7 @@ class TlsRun:
         changed = {**edit.files, **self.lock_change}
         if bare and not self._cargo("--no-default-features", sub="check", deps=self.patched).passed:
             raise TlsHold("tokio-tungstenite is optional, and with the patch the crate no longer builds without it")
-        r = self._cargo(deps=self.patched)
+        r = self._cargo(*self._own_tests(), deps=self.patched)
         if not r.passed:
             raise TlsHold("tests fail with the patch:\n" + _tail(r))
         self._to("TESTS_PASS")
@@ -504,6 +530,8 @@ def cli_main(argv) -> int:
     what.add_argument("--go-package", metavar="./PATH", help="check that this Go package's connections are already hybrid")
     ap.add_argument("--driver", metavar="FILE", help="Rust: a file with `fn drive(port: u16)` that makes the crate open "
                     "wss://localhost:<port>. Go: the _test.go file with the check")
+    ap.add_argument("--features", default="", metavar="NAME[,NAME]",
+                    help="Rust: cargo features to turn on beside the default ones, for a client behind an optional feature")
     ap.add_argument("--pattern", choices=[p.id for p in TLS_POLICY.patterns])
     ap.add_argument("--allow-git-host", action="append", default=[], metavar="HOST",
                     help="accept git dependencies from HOST when Cargo.lock pins them to a full commit (default: none)")
@@ -528,7 +556,8 @@ def cli_main(argv) -> int:
     run = TlsRun(SandboxRunner(image=image, limits=LIMITS), git_hosts=a.allow_git_host, extra_hosts=a.egress_host,
                  log=lambda s: print("  " + s.split("\n")[0], flush=True))
     rec = (run.verify_go(a.repo, a.out, a.go_package, driver, a.driver, a.project) if a.go_package else
-           run.run(a.repo, a.out, a.package, a.project, driver, a.pattern))
+           run.run(a.repo, a.out, a.package, a.project, driver, a.pattern,
+                   features=tuple(f for f in a.features.split(",") if f)))
     verdict = rec["items"][0]["verdict"]
     print(verdict)
     print(f"Run record: {a.out}/remediation-run.json ({(rec.get('signature') or {}).get('status', 'UNSIGNED')})")

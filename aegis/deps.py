@@ -884,6 +884,13 @@ _CARGO_ENV = {"CARGO_REGISTRIES_CRATES_IO_PROTOCOL": "sparse", "CARGO_NET_OFFLIN
               "CARGO_TERM_COLOR": "never"}
 
 
+def manifest_files(language: str, project: str = "", package: str | None = None) -> tuple[str, str]:
+    """(manifest, lockfile), repository-relative: the package's own manifest and its project's lockfile."""
+    manifest, lock = ECOSYSTEM_FILES[language]
+    return tuple(os.path.normpath(os.path.join(d, f)).replace("\\", "/")
+                 for d, f in ((project if package is None else package, manifest), (project, lock)))
+
+
 def declared_dependencies(language: str, tree: str) -> set[str]:
     """Names the manifest at the tree root already requires (Go module paths; normalized crate names)."""
     files = ECOSYSTEM_FILES.get(language)
@@ -998,26 +1005,39 @@ class DependencyChange:
 
 
 def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed, import_paths=(),
-                     extra_hosts=()) -> DependencyChange:
+                     extra_hosts=(), project: str = "", package: str | None = None, git_hosts=()) -> DependencyChange:
     """Add `deps` to the manifest and lockfile at the root of `tree` (which is NOT modified: the caller re-checks
-    the result before copying it in). Raises ManifestError (refused before running) or ResolveError (ran, failed)."""
-    files = ECOSYSTEM_FILES.get(language)
-    if not files:
+    the result before copying it in). project: the Go module's or Cargo workspace's directory; package: the crate to add
+    to, when it is not the project's root (cargo then sees the workspace's manifests with empty stubs). Raises
+    ManifestError (refused before running) or ResolveError (ran, failed)."""
+    if language not in ECOSYSTEM_FILES:
         raise ManifestError(f"adding dependencies is not supported for {language}")
+    package = project if package is None else package
+    files = manifest_files(language, project, package)
     if not os.path.isfile(os.path.join(tree, files[0])):
-        raise ManifestError(f"no {files[0]} at the repository root to add dependencies to")
+        raise ManifestError(f"no {files[0]} to add dependencies to" if project or package else
+                            f"no {files[0]} at the repository root to add dependencies to")
     argv = dependency_argv(language, deps, allowed, import_paths)
+    whole = language == "Rust" and bool(project or package)
+    if whole:
+        argv[3:3] = ["--manifest-path", files[0]]
+    elif project:
+        argv[1:1] = ["-C", project]
     hosts = sorted(set(ECOSYSTEM_HOSTS[language]) | {h.strip().lower() for h in extra_hosts if h and h.strip()})
     staging = tempfile.mkdtemp(prefix="aegis-depadd-")
     try:
         before = {}
+        if whole:
+            _, git = _stage_cargo(tree, staging, project, git_hosts)
+            hosts = sorted(set(hosts) | {_GIT_SOURCE.match(s).group(1).lower() for s in git})
         for name in files:
             src = os.path.join(tree, name)
             if os.path.isfile(src) and not os.path.islink(src):
+                os.makedirs(os.path.dirname(os.path.join(staging, name)), exist_ok=True)
                 shutil.copyfile(src, os.path.join(staging, name))
                 before[name] = _read(tree, name).decode("utf-8", "replace")
         os.makedirs(os.path.join(staging, "tmp"))
-        if language == "Rust":  # cargo refuses a package without a target; never the repository's code
+        if language == "Rust" and not whole:  # cargo refuses a package without a target; never the repository's code
             os.makedirs(os.path.join(staging, "src"))
             with open(os.path.join(staging, "src", "lib.rs"), "w"):
                 pass
@@ -1034,13 +1054,13 @@ def add_dependencies(language: str, tree: str, deps: list[dict], runner, allowed
             if os.path.isfile(p):
                 with open(p, encoding="utf-8", errors="replace") as fh:
                     after[name] = fh.read()
-        if language == "Go" and "go.mod" in after:
+        if language == "Go" and files[0] in after:
             # `go get` in a code-less stub marks everything `// indirect`; the patch imports the declared modules
             # directly (what `go mod tidy` would write, without letting tidy see a tree that drops requires).
             for d in deps:
                 if any(p == d["name"] or p.startswith(d["name"] + "/") for p in import_paths):
-                    after["go.mod"] = re.sub(rf"(?m)^(\s*(?:require\s+)?{re.escape(d['name'])}\s+v\S+)\s+// indirect$",
-                                             r"\1", after["go.mod"])
+                    after[files[0]] = re.sub(rf"(?m)^(\s*(?:require\s+)?{re.escape(d['name'])}\s+v\S+)\s+// indirect$",
+                                             r"\1", after[files[0]])
         changed = {k: (before.get(k), v) for k, v in after.items() if before.get(k) != v}
         if files[0] not in changed:
             raise ResolveError(f"{argv[0]} ran but {files[0]} did not change")
@@ -1136,6 +1156,15 @@ def _safe_rel(rel, where: str) -> str:
     return rel
 
 
+def _target_path(path, crate: str, where: str) -> str:
+    """A crate's target path. Cargo lets it leave the crate (a bench kept in a sibling); it may not leave the repository."""
+    if isinstance(path, str) and path and not os.path.isabs(path):
+        full = os.path.normpath(os.path.join(crate, path.replace("\\", "/")))
+        if full != ".." and not full.startswith("../"):
+            return path
+    raise ManifestError(f"{where}: path {path!r} must be relative and inside the repository")
+
+
 def _toml(root: str, rel: str) -> tuple[bytes, dict]:
     raw = _read(root, rel)
     try:
@@ -1212,6 +1241,13 @@ def _check_git_source(source: str, git_hosts) -> str:
     return source
 
 
+def _git_hint(urls) -> str:
+    """How an operator accepts these git sources; nothing for one that is not plain https."""
+    hosts = sorted({m.group(1).lower() for u in urls if (m := re.match(r"(?:git\+)?https://([A-Za-z0-9.-]+)/", str(u)))})
+    return "" if not hosts else ("; to accept git dependencies that Cargo.lock pins to a full commit, add "
+                                 + " ".join(f"--allow-git-host {h}" for h in hosts))
+
+
 def _lock_git_sources(lock: bytes, git_hosts) -> tuple:
     """The lockfile's git sources, each checked; ManifestError for any other source that is not crates.io."""
     git_hosts = {x.lower() for x in git_hosts}
@@ -1222,7 +1258,8 @@ def _lock_git_sources(lock: bytes, git_hosts) -> tuple:
     other = sorted({p["source"] for p in pkgs if p.get("source") and not p["source"].startswith(CRATES_IO_SOURCES)})
     bad = [s for s in other if not (git_hosts and s.startswith("git+"))]
     if bad:
-        raise ManifestError("Cargo.lock has sources other than crates.io: " + ", ".join(s.split("#")[0] for s in bad))
+        raise ManifestError("Cargo.lock has sources other than crates.io: " + ", ".join(s.split("#")[0] for s in bad)
+                            + (_git_hint(bad) if all(s.startswith("git+") for s in bad) else ""))
     return tuple(_check_git_source(s, git_hosts) for s in other)
 
 
@@ -1249,11 +1286,11 @@ def _stage_cargo(root: str, staging: str, project: str = "", git_hosts=()) -> tu
             stubs.append("src/lib.rs")
             lib = doc.get("lib")
             if isinstance(lib, dict) and "path" in lib:
-                stubs.append(_safe_rel(lib["path"], rel))
+                stubs.append(_target_path(lib["path"], rel_dir, rel))
             for t in _TARGET_TABLES:
                 for entry in doc.get(t, []) if isinstance(doc.get(t), list) else []:
                     if isinstance(entry, dict) and "path" in entry:
-                        stubs.append(_safe_rel(entry["path"], rel))
+                        stubs.append(_target_path(entry["path"], rel_dir, rel))
                     elif isinstance(entry, dict) and isinstance(entry.get("name"), str):  # cargo looks for it by name
                         stubs.append(_safe_rel(f"{_TARGET_DIRS[t]}/{entry['name']}.rs", rel))
             pkg = doc["package"] if isinstance(doc["package"], dict) else {}
@@ -1274,9 +1311,11 @@ def _stage_cargo(root: str, staging: str, project: str = "", git_hosts=()) -> tu
         for name, spec in _dependency_specs(doc):
             if not isinstance(spec, dict):
                 continue
-            if "registry" in spec or "registry-index" in spec or ("git" in spec and not git_hosts):
-                raise ManifestError(f"{rel}: dependency {name} is not from crates.io (git/alternate registries "
-                                    "are not supported for offline Rust tests yet)")
+            if "registry" in spec or "registry-index" in spec:
+                raise ManifestError(f"{rel}: dependency {name} is not from crates.io (alternate registries are not "
+                                    "supported for offline Rust tests yet)")
+            if "git" in spec and not git_hosts:
+                raise ManifestError(f"{rel}: dependency {name} is not from crates.io{_git_hint([spec['git']])}")
             if "git" in spec and not locked:
                 raise ManifestError(f"{rel}: git dependency {name} needs a committed Cargo.lock that pins its commit")
     git = ()
