@@ -4,7 +4,7 @@ import pytest
 
 from aegis.inference.adapters import RecordedAgentAdapter
 from aegis.inference.port import CodeFile, PatchRequest, PortError
-from aegis.remediate.agent_loop import AgentLoopPort
+from aegis.remediate.agent_loop import AgentLoopPort, LoopBudgets
 
 DIFF = "--- a/auth/signer.py\n+++ b/auth/signer.py\n@@ -1 +1 @@\n-old\n+new\n"
 VALID_PATCH = {"work_item": "wi-1", "diff": DIFF, "touches": ["auth/signer.py"], "new_dependencies": [],
@@ -58,6 +58,15 @@ def test_replay_succeeds_when_hashes_match(tree, req, mode):
     inf = run(RecordedAgentAdapter(script(mode, sha)), tree, req, mode)
     assert inf.value["diff"] == DIFF
     assert not any(isinstance(v, float) for v in inf.meta.usage.values())
+
+
+@pytest.mark.parametrize("mode", ["native", "json"])
+@pytest.mark.parametrize("limit", [2, 3, 50])
+def test_a_transcript_replays_under_any_turn_limit(tree, req, mode, limit):
+    port = AgentLoopPort(RecordedAgentAdapter(script(mode, record_hash(tree, req, mode))), LoopBudgets(max_turns=limit),
+                         tool_mode=mode)
+    port.bind_tree(str(tree))
+    assert port.propose_patch(req).value["diff"] == DIFF
 
 
 @pytest.mark.parametrize("mode", ["native", "json"])

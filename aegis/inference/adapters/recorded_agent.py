@@ -4,10 +4,14 @@ script) fails closed with PortError("replay_divergence"). Used by tests and audi
 from __future__ import annotations
 
 import json
+import re
 
 from ..port import AgentTurn, BasePort, ModelDescriptor, PortError, ToolCall, _sha3
 
 _RESULT_PREFIX = "Result of "
+# What the loop adds to its newest message (AgentLoopPort._say_turns_left). It is not part of a tool's result, so a
+# transcript replays under any turn limit, and those recorded before the note existed still replay.
+TURNS_NOTE = re.compile(r"\n\n\[Aegis: (?:last turn|\d+ of \d+ turns left)\.(?: Submit now, or decline\.)?\]\Z")
 
 
 def _tool_results(messages: list) -> list[tuple[str | None, str]]:
@@ -21,6 +25,7 @@ def _tool_results(messages: list) -> list[tuple[str | None, str]]:
         content = m.get("content")
         if not isinstance(content, str):
             continue
+        content = TURNS_NOTE.sub("", content)
         if m.get("role") == "tool":
             out.append((m.get("name"), content))
         elif m.get("role") == "user" and content.startswith(_RESULT_PREFIX) and ":\n" in content:

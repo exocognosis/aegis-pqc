@@ -553,7 +553,9 @@ def _provider_args(ap):
                     help="let the model explore the repository with read-only tools before it submits (the gates are unchanged)")
     ap.add_argument("--tool-mode", default="native", choices=["native","json"],
                     help="json: tools called as JSON objects in plain text, for models without native tool calling")
-    ap.add_argument("--max-turns", type=int, default=8, metavar="N")
+    ap.add_argument("--max-turns", type=int, default=24, metavar="N",
+                    help="replies the model may give per phase in --agent-loop, reading included (default 24); it is told "
+                         "how many are left")
     ap.add_argument("--max-tool-calls", type=int, default=8, metavar="N")
     ap.add_argument("--token-ceiling", type=int, default=None, metavar="N")
     ap.add_argument("--agent-transcript", metavar="FILE",

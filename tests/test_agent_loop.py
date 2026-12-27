@@ -115,7 +115,7 @@ def test_too_many_tool_calls_in_one_turn(tree, patch_req):
     port.bind_tree(str(tree))
     port.propose_patch(patch_req)
     tool_msgs = [m["content"] for m in fake.seen[-1] if m["role"] == "tool"]
-    assert len(tool_msgs) == 3 and tool_msgs[2] == "too many tool calls in one turn (max 2)"
+    assert len(tool_msgs) == 3 and tool_msgs[2].startswith("too many tool calls in one turn (max 2)\n\n[Aegis: ")
     assert "too many" not in tool_msgs[1]
 
 
@@ -137,7 +137,7 @@ def test_json_mode_parses_actions(tree, patch_req):
     inf = port.propose_patch(patch_req)
     assert inf.value["work_item"] == "wi-1" and fake.tools_seen == [None, None, None]
     users = [m["content"] for m in fake.seen[-1] if m["role"] == "user"]
-    assert "Call one of the tools, or a submit tool." in users
+    assert any(u.startswith("Call one of the tools, or a submit tool.") for u in users)
     assert any(u.startswith("Result of list_files:") for u in users)
 
 
@@ -279,3 +279,45 @@ def test_first_message_uses_extended_scrub_single_shot_does_not(tree, patch_req)
     inf = port.propose_patch(req)
     assert "hunter2" not in fake.seen[0][0]["content"] and inf.leaves[0]["redactions"] == 1
     assert "hunter2hunter2" in render_user("propose_patch", req)[0]
+
+
+@pytest.mark.parametrize("mode", ["native", "json"])
+def test_the_model_is_told_its_turn_limit_and_what_is_left(tree, patch_req, mode):
+    def say(name, **args):
+        return turn(call(name, **args)) if mode == "native" else turn(text=json.dumps({"tool": name, "arguments": args}))
+
+    class Seen(FakeAdapter):
+        def converse(self, system, messages, tools, effort):
+            self.system = system
+            return super().converse(system, messages, tools, effort)
+
+    fake = Seen([say("list_files"), say("list_files"), say("list_files"), say("submit_patch", **VALID_PATCH),
+                 say("submit_patch", **VALID_PATCH)])
+    port = AgentLoopPort(fake, LoopBudgets(max_turns=5), tool_mode=mode)
+    port.bind_tree(str(tree))
+    port.propose_patch(patch_req)
+    port.propose_patch(replace(patch_req, feedback="tests failed"))
+    assert "at most 5 turns" in fake.system
+    last = [m[-1]["content"] for m in fake.seen]
+    assert "turns left" not in last[0]
+    assert last[1].endswith("[Aegis: 4 of 5 turns left.]") and last[2].endswith("[Aegis: 3 of 5 turns left.]")
+    assert last[3].endswith("[Aegis: 2 of 5 turns left. Submit now, or decline.]")
+    assert "tests failed" in last[4] and last[4].endswith("[Aegis: last turn. Submit now, or decline.]")
+    for a, b in zip(fake.seen, fake.seen[1:]):
+        assert b[:len(a)] == a  # history only grows
+
+
+def test_a_reply_without_a_tool_call_also_hears_what_is_left(tree, patch_req):
+    fake = FakeAdapter([turn(text="thinking"), turn(call("submit_patch", **VALID_PATCH))])
+    port = AgentLoopPort(fake, LoopBudgets(max_turns=6))
+    port.bind_tree(str(tree))
+    port.propose_patch(patch_req)
+    assert fake.seen[1][-1]["content"].endswith("[Aegis: 5 of 6 turns left.]")
+
+
+def test_the_default_turn_limit_matches_the_command_line():
+    import argparse
+    from aegis import cli
+    ap = argparse.ArgumentParser()
+    cli._provider_args(ap)
+    assert ap.parse_args([]).max_turns == LoopBudgets().max_turns == 24

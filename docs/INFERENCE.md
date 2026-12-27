@@ -65,7 +65,7 @@ Useful options (all in `aegis remediate --help`):
 | `--answers DIR` | | Replay a recorded answer book instead of calling a provider ([below](#replaying-without-an-api-answer-books)). |
 | `--agent-loop` | off | Let the model explore with read-only tools before it submits ([below](#agent-loop-bring-your-own-model)). |
 | `--tool-mode native\|json` | native | `json` for models without native tool calling. |
-| `--max-turns N` / `--max-tool-calls N` / `--token-ceiling N` | 8 / 8 / none | Agent-loop budgets. |
+| `--max-turns N` / `--max-tool-calls N` / `--token-ceiling N` | 24 / 8 / none | Agent-loop budgets. |
 | `--agent-transcript FILE` | | Replay a recorded agent run; implies `--agent-loop`. |
 
 ## Choosing a model provider
@@ -341,8 +341,9 @@ The named endpoints need `--model`; `--base-url` overrides their URL (https, or 
 matched on the parsed hostname). Keys come only from environment variables, never from a flag; `--api-key-env`
 chooses the variable.
 
-- **Budgets.** `--max-turns` (default 8), `--max-tool-calls` (default 8) and an optional `--token-ceiling`. Tool
-  results are capped at 64 KiB. A spent budget is a HOLD.
+- **Budgets.** `--max-turns` (default 24 per phase), `--max-tool-calls` (default 8 per turn) and an optional
+  `--token-ceiling`. The model is told its turn limit and, after each turn, how many are left. In JSON tool mode a turn
+  holds one tool call, so reading takes more turns. Tool results are capped at 64 KiB. A spent budget is a HOLD.
 - **Gates unchanged.** Every submission goes through the same guarded applier, sandbox, tests and mutation gate. The
   model never writes to the tree: tools only read. A late check (for example the wire contract) failing gives the
   model the reason and another try within the patch budget.

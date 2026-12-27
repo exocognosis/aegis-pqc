@@ -30,7 +30,7 @@ _DECLINE = ToolSpec("decline", "Give up on this work item; Aegis will hold it fo
 
 @dataclass(frozen=True)
 class LoopBudgets:
-    max_turns: int = 8
+    max_turns: int = 24
     max_tool_calls: int = 8
     max_tool_result_bytes: int = 65536
     token_ceiling: int | None = None
@@ -136,13 +136,23 @@ class AgentLoopPort:
     def _addendum(self, op: str, tools: list[ToolSpec]) -> str:
         submit = _PHASES[op][1]
         text = (f"\n\nYou may explore the repository with read-only tools, then finish by calling exactly one "
-                f"submit tool ({submit}) or `decline`. Aegis re-checks every submission.")
+                f"submit tool ({submit}) or `decline`. Aegis re-checks every submission.\n"
+                f"You have at most {self.budgets.max_turns} turns, one reply each. Reading and resubmitting after a "
+                f"rejection both use them, and running out holds the work item, so submit while turns are left.")
         if self.tool_mode == "json":
             listing = "\n".join(f"- {t.name}: {t.description} parameters: {json.dumps(t.parameters, sort_keys=True)}"
                                 for t in tools)
             text += ("\nTools are called by replying with exactly one JSON object and nothing else: "
                      '{"tool": "<name>", "arguments": {...}}. Available tools:\n' + listing)
         return text
+
+    def _say_turns_left(self, conv: _Conv) -> None:
+        """Add what is left to the newest message, before it is sent: earlier messages never change. A replayed transcript
+        is checked without this note (recorded_agent.TURNS_NOTE)."""
+        left = self.budgets.max_turns - conv.turns
+        if left > 0:
+            note = "last turn." if left == 1 else f"{left} of {self.budgets.max_turns} turns left."
+            conv.messages[-1]["content"] += f"\n\n[Aegis: {note}{' Submit now, or decline.' if left <= 2 else ''}]"
 
     def _run(self, op: str, req) -> Inferred[dict]:
         phase, submit_name = _PHASES[op]
@@ -166,6 +176,7 @@ class AgentLoopPort:
             pending_redactions += n
             feedback_sha3 = _sha3(fb.encode())
             conv.messages.append({"role": "user", "content": "Aegis checks rejected your last submission:\n" + fb})
+            self._say_turns_left(conv)
             stats.retries += 1
             reason = fb.strip().split("\n", 1)[0][:80]
             stats.retry_reasons[reason] = stats.retry_reasons.get(reason, 0) + 1
@@ -291,6 +302,7 @@ class AgentLoopPort:
                                          response_sha3=last[2], usage=usage_sum, latency_ms=latency,
                                          redactions=redactions_total, endpoint_host=host)
                     return Inferred(value=result_value, meta=meta, leaves=tuple(leaves))
+                self._say_turns_left(conv)
         except PortError as e:
             if getattr(e, "leaves", None) is None:
                 e.leaves = tuple(leaves)
